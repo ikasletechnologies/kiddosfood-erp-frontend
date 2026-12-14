@@ -32,6 +32,8 @@ import { useAuth } from "@/context/AuthContext";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { useLatestRequest } from "@/lib/hooks/useSearch";
 import { formatQty, matchesSearch } from "@/lib/search";
+import { RETURN_STATUS_LABEL } from "@/lib/purchase-return-status";
+import { GRN_REVIEW_BADGE, GRN_REVIEW_LABEL, grnBills, grnLineResult, grnQuantities, grnReviewStatus, grnStatusCounts, type GRNReviewStatus } from "@/lib/grn-status";
 
 // ── MiniCalendar ──────────────────────────────────────────────────────────────
 const MONTH_NAMES = ["January","February","March","April","May","June",
@@ -181,7 +183,24 @@ interface GRNItem {
   lotNumber?: string;
   warehouseId?: string;
   inventoryItem?: { name: string; unit: string; sku?: string; taxRate?: number; gstRate?: number; shelfLifeDays?: number };
+  // Inspection (required reason for any rejected quantity).
+  rejectionReason?: string;
+  inspectionNotes?: string;
+  // Balances per receipt type: original order vs replacement owed for rejected goods.
+  orderPending?: number;
+  orderDelivered?: number;
+  replacementPending?: number;
+  replacementReceived?: number;
 }
+
+type ReceiptMode = "ORDER" | "REPLACEMENT";
+const REJECTION_REASON_ERROR = "Enter a rejection reason for every rejected quantity.";
+const newSubmissionKey = () =>
+  (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `grn-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 function computeCommercialsFromPO(
   po: PO | null,
@@ -236,6 +255,64 @@ function computeCommercialsFromPO(
     freightCost: proRataFreight,
     finalPayable,
   };
+}
+
+// GRN KPI cards (New Receipt and Received History). GRN status cards call
+// onSelect (filter / open history); Purchase Bills opens the bills page.
+function GRNSummaryCards({ grns, active, onSelect, onOpenBills, loading = false }: {
+  grns: any[];
+  active?: string | null;
+  onSelect: (status: "ALL" | GRNReviewStatus) => void;
+  onOpenBills: () => void;
+  loading?: boolean;
+}) {
+  const counts = grnStatusCounts(grns);
+  const bills = grnBills(grns);
+  const cards = [
+    { key: "ALL", label: "Total GRNs", hint: "All receipts", dot: "bg-slate-400" },
+    { key: "APPROVED", label: GRN_REVIEW_LABEL.APPROVED, hint: "Every unit accepted", dot: "bg-emerald-500" },
+    { key: "PARTIAL", label: GRN_REVIEW_LABEL.PARTIAL, hint: "Some units rejected", dot: "bg-orange-500" },
+    { key: "REJECTED", label: GRN_REVIEW_LABEL.REJECTED, hint: "Nothing accepted", dot: "bg-rose-500" },
+    { key: "PENDING", label: GRN_REVIEW_LABEL.PENDING, hint: "Draft, not posted", dot: "bg-amber-500" },
+  ] as const;
+  const value = (n: number) => (loading ? "…" : n);
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3" role="group" aria-label="GRN summary">
+      {cards.map(card => {
+        const isActive = active === card.key;
+        return (
+          <button
+            key={card.key}
+            type="button"
+            aria-pressed={isActive}
+            onClick={() => onSelect(card.key)}
+            className={clsx(
+              "text-left bg-white dark:bg-card rounded-xl border px-4 py-3 shadow-sm transition-colors",
+              isActive ? "border-[#f58220] ring-1 ring-[#f58220]/30" : "border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20"
+            )}
+          >
+            <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              <span className={clsx("w-2 h-2 rounded-full", card.dot)} /> {card.label}
+            </span>
+            <span className="block text-xl font-bold text-slate-900 dark:text-white mt-1">{value(counts[card.key])}</span>
+            <span className="block text-[10px] text-slate-400">{card.hint}</span>
+          </button>
+        );
+      })}
+      <button
+        type="button"
+        onClick={onOpenBills}
+        className="text-left bg-white dark:bg-card rounded-xl border border-slate-200 dark:border-white/10 hover:border-[#f58220] px-4 py-3 shadow-sm transition-colors"
+        title="Open Purchase Bills"
+      >
+        <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <span className="w-2 h-2 rounded-full bg-blue-500" /> Purchase Bills
+        </span>
+        <span className="block text-xl font-bold text-slate-900 dark:text-white mt-1">{value(bills.count)}</span>
+        <span className="block text-[10px] text-slate-400">₹{bills.amount.toLocaleString("en-IN")} · {bills.unpaid} unpaid · Open →</span>
+      </button>
+    </div>
+  );
 }
 
 export default function GRNPage() {
@@ -407,6 +484,13 @@ export default function GRNPage() {
   const urlPOHandled = useRef(false);
   // Step-2 "find product in this PO" search text.
   const [lineSearch, setLineSearch] = useState("");
+  // This physical delivery: against the order or replacing rejected goods.
+  const [receiptMode, setReceiptMode] = useState<ReceiptMode>("ORDER");
+  const [deliveryDate, setDeliveryDate] = useState(todayISO());
+  const [vendorReference, setVendorReference] = useState("");
+  const [grnNotes, setGrnNotes] = useState("");
+  // One key per submission: a double click / retry returns the same GRN.
+  const submissionKeyRef = useRef<string>(newSubmissionKey());
   const [highlightLineId, setHighlightLineId] = useState<string | null>(null);
   const receiveInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -457,6 +541,22 @@ export default function GRNPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beginPOListRequest]);
 
+  // GRN list for the KPI cards on the New Receipt tab (quiet: no page spinner).
+  const [grnSummaryLoaded, setGrnSummaryLoaded] = useState(false);
+  const refreshGrnSummary = useCallback(async () => {
+    try {
+      const r = await grnApi.getAll();
+      setHistory(r.data || []);
+    } catch (err) {
+      console.error("Failed to load GRN summary:", err);
+    } finally {
+      setGrnSummaryLoaded(true);
+    }
+  }, []);
+  useEffect(() => {
+    if (view === "NEW") refreshGrnSummary();
+  }, [view, refreshGrnSummary]);
+
   // Fetch GRN History
   const loadHistory = useCallback(async () => {
     setLoading(true);
@@ -482,6 +582,11 @@ export default function GRNPage() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  // Deep link from a Purchase Order / PO Return: ?grnId= opens the GRN in history.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("grnId")) setView("HISTORY");
   }, []);
 
   // Fetch Pending POs or History based on view
@@ -533,12 +638,22 @@ export default function GRNPage() {
     }
     if (!req.isLatest()) return;
 
+    // Order delivery by default; replacement mode when only replacements are owed.
+    const mode: ReceiptMode = !summary?.canReceive && summary?.canReceiveReplacement ? "REPLACEMENT" : "ORDER";
+    setReceiptMode(mode);
+    setDeliveryDate(todayISO());
+    setVendorReference("");
+    setGrnNotes("");
+    submissionKeyRef.current = newSubmissionKey();
+
     setGrnItems(
       // Only this PO's own lines (matched by PO line id), one row per line.
       (po.poItems || []).filter((item, i, all) => all.findIndex(x => x.id === item.id) === i).map((item, idx) => {
         const gstRate = item.gstRate ?? 0;
         const line = lineById.get(item.id);
-        const remaining = summary?.canReceive && line ? Number(line.pendingQty) || 0 : 0;
+        const orderPending = summary?.canReceive && line ? Number(line.pendingQty) || 0 : 0;
+        const replacementPending = summary?.canReceiveReplacement && line ? Number(line.replacementPendingQty) || 0 : 0;
+        const remaining = mode === "ORDER" ? orderPending : replacementPending;
         const autoLotStr = baseLotStr ? formatLotPreview(baseLotStr, idx) : "[AUTO]";
         const shelfLife = (item.inventoryItem as any)?.shelfLifeDays;
         let defaultExp = "";
@@ -552,7 +667,13 @@ export default function GRNPage() {
           materialId: item.inventoryItem.id,
           quantity: item.quantity,
           remaining,
-          previouslyReceived: Number(line?.receivedQty) || 0,
+          orderPending,
+          orderDelivered: Number(line?.deliveredQty ?? line?.receivedQty) || 0,
+          replacementPending,
+          replacementReceived: Number(line?.replacementReceivedQty) || 0,
+          previouslyReceived: mode === "ORDER" ? Number(line?.deliveredQty ?? line?.receivedQty) || 0 : Number(line?.replacementReceivedQty) || 0,
+          rejectionReason: "",
+          inspectionNotes: "",
           receivedQty: remaining,
           acceptedQty: remaining,
           rejectedQty: 0,
@@ -570,6 +691,29 @@ export default function GRNPage() {
       })
     );
     setStep(2);
+  };
+
+  // Switch between an order delivery and a replacement delivery: each line's
+  // receivable balance changes, quantities reset to that balance.
+  const switchReceiptMode = (mode: ReceiptMode) => {
+    setReceiptMode(mode);
+    setGrnItems(prev => prev.map(item => {
+      const remaining = mode === "ORDER" ? item.orderPending ?? 0 : item.replacementPending ?? 0;
+      return {
+        ...item,
+        remaining,
+        previouslyReceived: mode === "ORDER" ? item.orderDelivered ?? 0 : item.replacementReceived ?? 0,
+        receivedQty: remaining,
+        acceptedQty: remaining,
+        rejectedQty: 0,
+        rejectionReason: "",
+        qtyError: undefined,
+      };
+    }));
+  };
+
+  const updateItemText = (idx: number, field: "rejectionReason" | "inspectionNotes", val: string) => {
+    setGrnItems(prev => prev.map((item, i) => (i === idx ? { ...item, [field]: val } : item)));
   };
 
   const updateItem = (idx: number, field: keyof GRNItem, val: number) => {
@@ -670,8 +814,12 @@ export default function GRNPage() {
   const handleCreateAndApprove = async (rejectionReason?: string, confirmed?: boolean) => {
     if (!selectedPO) return;
 
-    if (poSummary && !poSummary.canReceive) {
+    if (poSummary && receiptMode === "ORDER" && !poSummary.canReceive) {
       toast.error(poSummary.message || ALL_RECEIVED_MESSAGE);
+      return;
+    }
+    if (poSummary && receiptMode === "REPLACEMENT" && !poSummary.canReceiveReplacement) {
+      toast.error(poSummary.replacementMessage || "No replacement is pending for this Purchase Order.");
       return;
     }
     if (grnItems.some(item => (item.receivedQty || 0) > (item.remaining ?? 0) + 0.0001)) {
@@ -691,7 +839,17 @@ export default function GRNPage() {
     // Only lines being received now go on the GRN.
     const itemsToSubmit = allItems.filter(item => (item.receivedQty || 0) > 0);
     if (itemsToSubmit.length === 0) {
-      toast.error("Enter a Receive Now quantity for at least one item.");
+      toast.error("Enter a Delivered Now quantity for at least one item.");
+      return;
+    }
+    // Accepted + rejected must equal delivered, and every rejected quantity
+    // needs its reason (a full rejection uses the GRN-level reason).
+    if (itemsToSubmit.some(item => Math.abs((item.acceptedQty || 0) + (item.rejectedQty || 0) - (item.receivedQty || 0)) > 0.0001)) {
+      toast.error("Accepted + Rejected must equal the Delivered quantity on every line.");
+      return;
+    }
+    if (!rejectionReason && itemsToSubmit.some(item => (item.rejectedQty || 0) > 0 && !(item.rejectionReason || "").trim())) {
+      toast.error(REJECTION_REASON_ERROR);
       return;
     }
 
@@ -747,11 +905,19 @@ export default function GRNPage() {
       const res = await grnApi.receiveAgainstPO(selectedPO.id, {
         vendorId: selectedPO.vendorId || selectedPO.vendor?.id,
         rejectionReason: rejectionReason || undefined,
+        receiptType: receiptMode,
+        receivedAt: deliveryDate ? new Date(`${deliveryDate}T12:00:00`).toISOString() : undefined,
+        vendorReference: vendorReference.trim() || undefined,
+        notes: grnNotes.trim() || undefined,
+        idempotencyKey: submissionKeyRef.current,
         items: itemsToSubmit.map(item => ({
           poItemId: item.poItemId!,
           productId: item.materialId,
           receivedQty: item.receivedQty,
+          acceptedQty: item.acceptedQty,
           rejectedQty: item.rejectedQty,
+          rejectionReason: (item.rejectedQty || 0) > 0 ? (item.rejectionReason || "").trim() || undefined : undefined,
+          inspectionNotes: (item.inspectionNotes || "").trim() || undefined,
           price: item.price,
           priceOverrideReason: item.priceOverrideReason,
           vendorBatchNo: item.vendorBatchNo,
@@ -763,9 +929,15 @@ export default function GRNPage() {
       });
       const grnId = res.data.grn.id;
       setApprovedId(grnId);
+      // Next delivery gets a fresh submission key.
+      submissionKeyRef.current = newSubmissionKey();
+      if (res.data.duplicate) {
+        toast(`This delivery was already recorded as ${res.data.grn.grnNumber || "a GRN"}; nothing was posted twice.`);
+      }
       // Refresh the PO summary (received / pending / previous GRNs) and the
       // receivable PO list from the server.
       setPOSummary(res.data.summary);
+      refreshGrnSummary();
       // Stock changed: let any open stock views (e.g. Raw Material Stock) reload.
       window.dispatchEvent(new CustomEvent("erp:refresh-inventory"));
       loadPOs();
@@ -828,7 +1000,9 @@ export default function GRNPage() {
     return matchSearch && matchWarehouse && matchStatus;
   });
 
-  const filteredHistory = history.filter((grn) => {
+  // Everything except the status filter: the KPI cards count this set, and
+  // clicking a card applies the status on top of it.
+  const historyBase = history.filter((grn) => {
     // 1. Search filter: Vendor, Reference PO #, GRN #, items, lot numbers
     const term = historySearch.trim().toLowerCase();
     let matchSearch = true;
@@ -873,25 +1047,32 @@ export default function GRNPage() {
 
     const historyWarehouseId = grn.warehouseId || grn.procurementOrder?.warehouseId || grn.items?.[0]?.warehouseId || grn.items?.[0]?.warehouse?.id;
     const matchWarehouse = historyWarehouseFilter === "ALL" || historyWarehouseId === historyWarehouseFilter;
-    const matchStatus = historyStatusFilter === "ALL"
-      || (historyStatusFilter === "APPROVED" ? ["APPROVED", "COMPLETED"].includes(grn.status) : grn.status === historyStatusFilter);
-    return matchSearch && matchDate && matchWarehouse && matchStatus;
+    return matchSearch && matchDate && matchWarehouse;
   });
+  const filteredHistory = historyBase.filter(grn => historyStatusFilter === "ALL" || grnReviewStatus(grn) === historyStatusFilter);
+  const historyTableRef = useRef<HTMLElement>(null);
+  const applyHistoryCard = (status: "ALL" | GRNReviewStatus) => {
+    setHistoryStatusFilter(status);
+    historyTableRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
 
   const exportHistory = () => {
     const escapeCsv = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
     const rows = filteredHistory.map((grn) => {
       const warehouseName = grn.warehouse?.name || grn.procurementOrder?.warehouse?.name || grn.items?.[0]?.warehouse?.name || "";
+      const q = grnQuantities(grn);
       return [
-        formatERPNumber("GRN", grn.id, grn.createdAt),
+        grn.grnNumber || formatERPNumber("GRN", grn.id, grn.createdAt),
         formatDate(grn.receivedAt || grn.createdAt),
         grn.procurementOrder ? formatERPNumber("PO", grn.procurementOrder.poNumber || grn.procurementOrder.id, grn.procurementOrder.createdAt) : "",
         grn.procurementOrder?.vendor?.name || "",
         warehouseName,
-        grn.status || "",
+        q.received, q.accepted, q.rejected,
+        GRN_REVIEW_LABEL[grnReviewStatus(grn)],
+        (grn.invoices || []).map((b: any) => b.invoiceNumber).join(" "),
       ];
     });
-    const csv = [["GRN No.", "Receipt date", "PO No.", "Vendor", "Warehouse", "Status"], ...rows]
+    const csv = [["GRN No.", "Receipt date", "PO No.", "Vendor", "Warehouse", "Delivered", "Accepted", "Rejected", "Status", "Purchase bill"], ...rows]
       .map((row) => row.map(escapeCsv).join(","))
       .join("\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
@@ -980,18 +1161,34 @@ export default function GRNPage() {
               <div><label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Search</label><div className="relative"><SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" /><input aria-label="Search GRN, PO or vendor" value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} placeholder="Search GRN, PO or vendor" className="w-full h-10 pl-9 pr-9 border border-slate-200 dark:border-white/10 rounded-lg bg-white dark:bg-[#13151f] text-xs outline-none focus:border-[#f58220] focus:ring-2 focus:ring-orange-100" />{historySearch && <button type="button" onClick={() => setHistorySearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X size={14} /></button>}</div></div>
               <div><label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Date range</label><div className="grid grid-cols-2 gap-1"><input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="min-w-0 h-10 px-2 border border-slate-200 dark:border-white/10 rounded-lg bg-white dark:bg-[#13151f] text-[10px] outline-none focus:border-[#f58220]" /><input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="min-w-0 h-10 px-2 border border-slate-200 dark:border-white/10 rounded-lg bg-white dark:bg-[#13151f] text-[10px] outline-none focus:border-[#f58220]" /></div></div>
               <div><label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Warehouse</label><select value={historyWarehouseFilter} onChange={(e) => setHistoryWarehouseFilter(e.target.value)} className="w-full h-10 px-3 border border-slate-200 dark:border-white/10 rounded-lg bg-white dark:bg-[#13151f] text-xs outline-none focus:border-[#f58220]"><option value="ALL">All warehouses</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></div>
-              <div><label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Status</label><select value={historyStatusFilter} onChange={(e) => setHistoryStatusFilter(e.target.value)} className="w-full h-10 px-3 border border-slate-200 dark:border-white/10 rounded-lg bg-white dark:bg-[#13151f] text-xs outline-none focus:border-[#f58220]"><option value="ALL">All statuses</option><option value="PENDING">Pending approval</option><option value="APPROVED">Approved</option><option value="REJECTED">Fully rejected</option></select></div>
+              <div><label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Status</label><select value={historyStatusFilter} onChange={(e) => setHistoryStatusFilter(e.target.value)} className="w-full h-10 px-3 border border-slate-200 dark:border-white/10 rounded-lg bg-white dark:bg-[#13151f] text-xs outline-none focus:border-[#f58220]"><option value="ALL">All statuses</option>{(["PENDING", "APPROVED", "PARTIAL", "REJECTED", "CANCELLED"] as GRNReviewStatus[]).map(k => <option key={k} value={k}>{GRN_REVIEW_LABEL[k]}</option>)}</select></div>
             </div>
 
-            <section className="bg-white dark:bg-card border border-slate-200 dark:border-white/10 rounded-xl shadow-sm overflow-hidden">
-              <div className="px-4 py-3 flex items-center justify-between border-b border-slate-200 dark:border-white/10"><h2 className="text-sm font-bold text-slate-900 dark:text-white">GRN History</h2><div className="flex items-center gap-3"><span className="text-[10px] text-slate-400">{filteredHistory.length} receipts</span><button type="button" onClick={exportHistory} disabled={filteredHistory.length === 0} className="px-3 py-1.5 border border-slate-200 dark:border-white/10 rounded-md text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:border-[#f58220] hover:text-[#f58220] disabled:opacity-40">Export</button><button type="button" onClick={loadHistory} className="p-1.5 text-slate-400 hover:text-[#f58220]" title="Refresh"><RefreshCw className={clsx("h-4 w-4", loading && "animate-spin")} /></button></div></div>
-              <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-xs"><thead><tr className="bg-slate-50 dark:bg-white/[0.03] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/10"><th className="px-4 py-2.5 text-left">GRN No.</th><th className="px-4 py-2.5 text-left">Receipt date</th><th className="px-4 py-2.5 text-left">PO No.</th><th className="px-4 py-2.5 text-left">Vendor</th><th className="px-4 py-2.5 text-left">Warehouse</th><th className="px-4 py-2.5 text-left">Status</th><th className="px-4 py-2.5 text-right">Action</th></tr></thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-white/5">{loading ? <tr><td colSpan={7} className="py-14 text-center"><Loader2Icon className="mx-auto h-5 w-5 animate-spin text-[#f58220]" /></td></tr> : filteredHistory.length === 0 ? <tr><td colSpan={7} className="py-14 text-center text-slate-500">No GRN history matches the current filters.</td></tr> : filteredHistory.map((grn) => { const warehouseName = grn.warehouse?.name || grn.procurementOrder?.warehouse?.name || grn.items?.[0]?.warehouse?.name || "—"; const isPending = grn.status === "PENDING" || grn.status === "DRAFT"; const isRejected = grn.status === "REJECTED"; return <tr key={grn.id} className={clsx("hover:bg-slate-50 dark:hover:bg-white/[0.02]", isPending && "bg-orange-50/40 dark:bg-orange-500/[0.03]")}><td className="px-4 py-3 font-semibold text-slate-800 dark:text-white">{grn.grnNumber || formatERPNumber("GRN", grn.id, grn.createdAt)}</td><td className="px-4 py-3 text-slate-600 dark:text-slate-400">{formatDate(grn.receivedAt || grn.createdAt)}</td><td className="px-4 py-3 text-slate-700 dark:text-slate-300">{grn.procurementOrder ? formatERPNumber("PO", grn.procurementOrder.poNumber || grn.procurementOrder.id, grn.procurementOrder.createdAt) : "—"}</td><td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-200">{grn.procurementOrder?.vendor?.name || "—"}</td><td className="px-4 py-3 text-slate-600 dark:text-slate-400">{warehouseName}</td><td className="px-4 py-3"><span className={clsx("inline-flex rounded-full px-2.5 py-1 text-[10px] font-medium", isRejected ? "bg-rose-100 text-rose-700" : isPending ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700")}>{isRejected ? "Fully rejected" : isPending ? "Pending approval" : "Approved"}</span></td><td className="px-4 py-3 text-right"><button type="button" onClick={() => setViewingGRNDetails(grn)} className="text-[11px] font-semibold text-blue-600 hover:underline">View details</button></td></tr>; })}</tbody>
+            {/* KPI cards: GRN status cards filter the table; Purchase Bills opens the bills */}
+            <GRNSummaryCards
+              grns={historyBase}
+              active={historyStatusFilter}
+              onSelect={applyHistoryCard}
+              onOpenBills={() => router.push("/purchases/invoices")}
+            />
+
+            <section ref={historyTableRef} className="bg-white dark:bg-card border border-slate-200 dark:border-white/10 rounded-xl shadow-sm overflow-hidden">
+              <div className="px-4 py-3 flex items-center justify-between border-b border-slate-200 dark:border-white/10"><h2 className="text-sm font-bold text-slate-900 dark:text-white">GRN History{historyStatusFilter !== "ALL" && <button type="button" onClick={() => setHistoryStatusFilter("ALL")} className="ml-2 align-middle inline-flex items-center gap-1 rounded-full bg-orange-50 dark:bg-orange-500/10 px-2 py-0.5 text-[10px] font-semibold text-[#f58220]">{GRN_REVIEW_LABEL[historyStatusFilter as GRNReviewStatus]} <X size={10} /></button>}</h2><div className="flex items-center gap-3"><span className="text-[10px] text-slate-400">{filteredHistory.length} receipts</span><button type="button" onClick={exportHistory} disabled={filteredHistory.length === 0} className="px-3 py-1.5 border border-slate-200 dark:border-white/10 rounded-md text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:border-[#f58220] hover:text-[#f58220] disabled:opacity-40">Export</button><button type="button" onClick={loadHistory} className="p-1.5 text-slate-400 hover:text-[#f58220]" title="Refresh"><RefreshCw className={clsx("h-4 w-4", loading && "animate-spin")} /></button></div></div>
+              <div className="overflow-x-auto"><table className="w-full min-w-[1040px] text-xs"><thead><tr className="bg-slate-50 dark:bg-white/[0.03] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/10"><th className="px-4 py-2.5 text-left">GRN No.</th><th className="px-4 py-2.5 text-left">Receipt date</th><th className="px-4 py-2.5 text-left">PO No.</th><th className="px-4 py-2.5 text-left">Vendor</th><th className="px-4 py-2.5 text-left">Warehouse</th><th className="px-4 py-2.5 text-right">Accepted / Delivered</th><th className="px-4 py-2.5 text-left">Status</th><th className="px-4 py-2.5 text-left">Purchase bill</th><th className="px-4 py-2.5 text-right">Action</th></tr></thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-white/5">{loading ? <tr><td colSpan={9} className="py-14 text-center"><Loader2Icon className="mx-auto h-5 w-5 animate-spin text-[#f58220]" /></td></tr> : filteredHistory.length === 0 ? <tr><td colSpan={9} className="py-14 text-center text-slate-500">No GRN history matches the current filters.</td></tr> : filteredHistory.map((grn) => { const warehouseName = grn.warehouse?.name || grn.procurementOrder?.warehouse?.name || grn.items?.[0]?.warehouse?.name || "—"; const review = grnReviewStatus(grn); const q = grnQuantities(grn); const isPending = review === "PENDING"; const bill = (grn.invoices || [])[0]; return <tr key={grn.id} className={clsx("hover:bg-slate-50 dark:hover:bg-white/[0.02]", isPending && "bg-orange-50/40 dark:bg-orange-500/[0.03]")}><td className="px-4 py-3 font-semibold text-slate-800 dark:text-white">{grn.grnNumber || formatERPNumber("GRN", grn.id, grn.createdAt)}</td><td className="px-4 py-3 text-slate-600 dark:text-slate-400">{formatDate(grn.receivedAt || grn.createdAt)}</td><td className="px-4 py-3 text-slate-700 dark:text-slate-300">{grn.procurementOrder ? formatERPNumber("PO", grn.procurementOrder.poNumber || grn.procurementOrder.id, grn.procurementOrder.createdAt) : "—"}</td><td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-200">{grn.procurementOrder?.vendor?.name || "—"}</td><td className="px-4 py-3 text-slate-600 dark:text-slate-400">{warehouseName}</td><td className="px-4 py-3 text-right font-mono"><span className="text-emerald-600 dark:text-emerald-400 font-semibold">{q.accepted}</span><span className="text-slate-400"> / {q.received}</span>{q.rejected > 0 && <span className="block text-[10px] text-rose-600">{q.rejected} rejected</span>}</td><td className="px-4 py-3"><span className={clsx("inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold", GRN_REVIEW_BADGE[review])}>{GRN_REVIEW_LABEL[review]}</span>{grn.purchaseReturn && <a href={`/purchases/returns?returnId=${grn.purchaseReturn.id}`} className="block mt-0.5 text-[10px] text-blue-600 dark:text-blue-400 hover:underline">Return {grn.purchaseReturn.returnNumber}</a>}</td><td className="px-4 py-3">{bill ? <button type="button" onClick={() => router.push(`/purchases/invoices?search=${encodeURIComponent(bill.invoiceNumber)}`)} className="text-left text-blue-600 dark:text-blue-400 hover:underline font-mono">{bill.invoiceNumber}<span className="block text-[10px] text-slate-500 font-sans">₹{Number(bill.amount || 0).toLocaleString("en-IN")} · {String(bill.status || "").toLowerCase()}</span></button> : <span className="text-slate-400">{review === "PENDING" ? "After approval" : review === "REJECTED" ? "Not billed" : "—"}</span>}</td><td className="px-4 py-3 text-right"><button type="button" onClick={() => setViewingGRNDetails(grn)} className="text-[11px] font-semibold text-blue-600 hover:underline">View details</button></td></tr>; })}</tbody>
               </table></div>
             </section>
           </div>        ) : step === 1 ? (
           /* ── STEP 1: SELECT PO ── */
           <div className="space-y-5">
+            {/* Same GRN KPI cards: a status card opens Received History filtered to it */}
+            <GRNSummaryCards
+              grns={history}
+              loading={!grnSummaryLoaded}
+              onSelect={status => { setHistoryStatusFilter(status); setView("HISTORY"); }}
+              onOpenBills={() => router.push("/purchases/invoices")}
+            />
+
             {/* ── Filters Bar (Matching Screenshot) ── */}
             <div className="flex flex-col md:flex-row md:items-end gap-3 md:gap-4 w-full">
               {/* Search Box: PO autocomplete (also filters the table below) */}
@@ -1239,8 +1436,8 @@ export default function GRNPage() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full min-w-0">
               {[
                 { label: "Total Ordered", value: poSummary?.totals?.orderedQty ?? grnItems.reduce((s, i) => s + i.quantity, 0), color: "text-gray-800 dark:text-slate-200", dot: "bg-gray-400" },
-                { label: "Total Received", value: poSummary?.totals?.receivedQty ?? grnItems.reduce((s, i) => s + (i.previouslyReceived || 0), 0), color: "text-green-600 dark:text-green-400", dot: "bg-green-500" },
-                { label: "Total Pending", value: poSummary?.totals?.pendingQty ?? grnItems.reduce((s, i) => s + (i.remaining || 0), 0), color: "text-amber-600 dark:text-amber-400", dot: "bg-amber-500" },
+                { label: "Total Delivered", value: poSummary?.totals?.deliveredQty ?? poSummary?.totals?.receivedQty ?? grnItems.reduce((s, i) => s + (i.previouslyReceived || 0), 0), color: "text-green-600 dark:text-green-400", dot: "bg-green-500" },
+                { label: receiptMode === "REPLACEMENT" ? "Replacement Owed" : "Remaining to Deliver", value: receiptMode === "REPLACEMENT" ? (poSummary?.totals?.replacementPendingQty ?? 0) : (poSummary?.totals?.pendingQty ?? grnItems.reduce((s, i) => s + (i.remaining || 0), 0)), color: "text-amber-600 dark:text-amber-400", dot: "bg-amber-500" },
                 { label: "Receiving Now", value: grnItems.reduce((s, i) => s + (Number(i.receivedQty) || 0), 0), color: "text-[#f58220]", dot: "bg-[#f58220]" },
               ].map(stat => (
                 <div key={stat.label} className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 px-4 py-3 flex items-center gap-3 shadow-sm min-w-0">
@@ -1300,6 +1497,50 @@ export default function GRNPage() {
               </div>
             )}
 
+            {/* Receipt type: order delivery vs replacement for rejected goods */}
+            {poSummary?.canReceiveReplacement && (
+              <div className="rounded-xl border border-amber-200 dark:border-amber-500/20 bg-amber-50/70 dark:bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-amber-800 dark:text-amber-300">
+                  The vendor owes <span className="font-bold">{poSummary.totals?.replacementPendingQty}</span> unit(s) as replacement for rejected goods.
+                  Replacement deliveries are recorded separately and never count against the original order balance.
+                </p>
+                <div className="inline-flex rounded-lg border border-amber-300 dark:border-amber-500/30 overflow-hidden shrink-0" role="group" aria-label="Receipt type">
+                  {(["ORDER", "REPLACEMENT"] as const).map(mode => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={receiptMode === mode}
+                      disabled={submitting || (mode === "ORDER" && !poSummary.canReceive)}
+                      onClick={() => switchReceiptMode(mode)}
+                      className={clsx("px-3 py-1.5 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed",
+                        receiptMode === mode ? "bg-[#f58220] text-white" : "bg-white dark:bg-[#13151f] text-gray-700 dark:text-slate-300")}
+                    >
+                      {mode === "ORDER" ? "Order delivery" : "Replacement delivery"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* This delivery: date, vendor reference, notes */}
+            <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label htmlFor="grn-delivery-date" className="block text-[11px] font-semibold text-gray-600 dark:text-slate-400 mb-1">Delivery date</label>
+                <input id="grn-delivery-date" type="date" max={todayISO()} value={deliveryDate} onChange={e => setDeliveryDate(e.target.value)}
+                  className="w-full h-9 border border-gray-200 dark:border-white/10 rounded-lg px-2.5 text-xs font-semibold bg-white dark:bg-[#13151f] text-gray-800 dark:text-white outline-none focus:border-[#f58220]" />
+              </div>
+              <div>
+                <label htmlFor="grn-vendor-ref" className="block text-[11px] font-semibold text-gray-600 dark:text-slate-400 mb-1">Vendor delivery reference</label>
+                <input id="grn-vendor-ref" maxLength={100} value={vendorReference} onChange={e => setVendorReference(e.target.value)} placeholder="Delivery challan / invoice no."
+                  className="w-full h-9 border border-gray-200 dark:border-white/10 rounded-lg px-2.5 text-xs bg-white dark:bg-[#13151f] text-gray-800 dark:text-white outline-none focus:border-[#f58220]" />
+              </div>
+              <div>
+                <label htmlFor="grn-notes" className="block text-[11px] font-semibold text-gray-600 dark:text-slate-400 mb-1">Notes</label>
+                <input id="grn-notes" maxLength={1000} value={grnNotes} onChange={e => setGrnNotes(e.target.value)} placeholder="Vehicle, condition on arrival…"
+                  className="w-full h-9 border border-gray-200 dark:border-white/10 rounded-lg px-2.5 text-xs bg-white dark:bg-[#13151f] text-gray-800 dark:text-white outline-none focus:border-[#f58220]" />
+              </div>
+            </div>
+
             {/* Previous GRNs for this PO */}
             <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 overflow-hidden w-full min-w-0">
               <div className="px-4 py-2.5 border-b border-gray-100 dark:border-white/5 flex items-center justify-between">
@@ -1310,7 +1551,7 @@ export default function GRNPage() {
                 <p className="px-4 py-3 text-xs text-gray-400 dark:text-slate-500 italic">No goods received against this Purchase Order yet.</p>
               ) : (
                 <div className="overflow-x-auto custom-scrollbar">
-                  <table className="w-full text-xs min-w-[520px]">
+                  <table className="w-full text-xs min-w-[760px]">
                     <thead>
                       <tr className="text-[10px] uppercase text-gray-500 dark:text-slate-400 bg-gray-50 dark:bg-white/[0.02]">
                         <th className="text-left px-4 py-2 font-semibold">GRN No.</th>
@@ -1319,12 +1560,22 @@ export default function GRNPage() {
                         <th className="text-right px-4 py-2 font-semibold">Received</th>
                         <th className="text-right px-4 py-2 font-semibold">Accepted</th>
                         <th className="text-right px-4 py-2 font-semibold">Rejected</th>
+                        <th className="text-left px-4 py-2 font-semibold">PO Return</th>
+                        <th className="text-left px-4 py-2 font-semibold">By</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-white/5 text-gray-700 dark:text-slate-300">
                       {poSummary.grns.map((g: any) => (
                         <tr key={g.id}>
-                          <td className="px-4 py-2 font-mono font-semibold text-gray-800 dark:text-white">{g.grnNumber || formatERPNumber("GRN", g.id, g.createdAt)}</td>
+                          <td className="px-4 py-2 font-mono font-semibold text-gray-800 dark:text-white">
+                            <button type="button" className="hover:underline text-blue-600 dark:text-blue-400"
+                              onClick={() => grnApi.getById(g.id).then(r => setViewingGRNDetails(r.data)).catch(() => toast.error("Could not open the GRN."))}>
+                              {g.grnNumber || formatERPNumber("GRN", g.id, g.createdAt)}
+                            </button>
+                            {(g.items || []).some((i: any) => i.receiptType === "REPLACEMENT") && (
+                              <span className="ml-1.5 inline-flex rounded px-1.5 py-0.5 text-[9px] font-bold bg-violet-100 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">Replacement</span>
+                            )}
+                          </td>
                           <td className="px-4 py-2">{formatDate(g.receivedAt || g.createdAt)}</td>
                           <td className="px-4 py-2">
                             <span className={clsx("inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold",
@@ -1337,6 +1588,15 @@ export default function GRNPage() {
                           <td className="px-4 py-2 text-right font-mono">{g.totalReceivedQty}</td>
                           <td className="px-4 py-2 text-right font-mono">{g.totalAcceptedQty}</td>
                           <td className="px-4 py-2 text-right font-mono">{g.totalRejectedQty}</td>
+                          <td className="px-4 py-2">
+                            {g.purchaseReturn ? (
+                              <a href={`/purchases/returns?returnId=${g.purchaseReturn.id}`} className="text-blue-600 dark:text-blue-400 hover:underline font-mono">
+                                {g.purchaseReturn.returnNumber}
+                              </a>
+                            ) : "—"}
+                            {g.purchaseReturn && <span className="block text-[10px] text-gray-500">{RETURN_STATUS_LABEL[g.purchaseReturn.status] || g.purchaseReturn.status}</span>}
+                          </td>
+                          <td className="px-4 py-2 text-[11px]">{g.createdByName || g.receivedBy || "—"}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1401,11 +1661,11 @@ export default function GRNPage() {
                       <th className="px-4 py-3 text-left">Warehouse</th>
                       <th className="px-4 py-3 text-left">Pricing</th>
                       <th className="px-4 py-3 text-center">Ordered Qty</th>
-                      <th className="px-4 py-3 text-center">Already Received</th>
-                      <th className="px-4 py-3 text-center">Pending Qty</th>
-                      <th className="px-4 py-3 text-center">Receive Now</th>
-                      <th className="px-4 py-3 text-center">Accepted / Good</th>
-                      <th className="px-4 py-3 text-center">Damaged / Return</th>
+                      <th className="px-4 py-3 text-center">{receiptMode === "REPLACEMENT" ? "Replacement Received" : "Previously Delivered"}</th>
+                      <th className="px-4 py-3 text-center">{receiptMode === "REPLACEMENT" ? "Replacement Owed" : "Remaining"}</th>
+                      <th className="px-4 py-3 text-center">Delivered Now</th>
+                      <th className="px-4 py-3 text-center">Accepted</th>
+                      <th className="px-4 py-3 text-center">Rejected + Reason</th>
                       <th className="px-4 py-3 text-center"></th>
                     </tr>
                   </thead>
@@ -1427,6 +1687,16 @@ export default function GRNPage() {
                           <td className="px-4 py-3">
                             <div className="font-semibold text-gray-800 dark:text-white text-xs">{originalItem.inventoryItem?.name}</div>
                             <div className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">Unit: {originalItem.inventoryItem?.unit}</div>
+                            {!isLineClosed && (
+                              <input
+                                aria-label={`Inspection notes for ${originalItem.inventoryItem?.name || "item"}`}
+                                maxLength={500}
+                                value={item.inspectionNotes || ""}
+                                onChange={e => updateItemText(idx, "inspectionNotes", e.target.value)}
+                                placeholder="Inspection notes"
+                                className="mt-1.5 w-40 px-2 py-1 bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-md text-[11px] outline-none focus:border-[#f58220] text-gray-700 dark:text-slate-200"
+                              />
+                            )}
                           </td>
                           <td className="px-4 py-3">
                             <div className="space-y-1.5 min-w-[280px]">
@@ -1674,10 +1944,29 @@ export default function GRNPage() {
                               min={0}
                               max={item.receivedQty}
                               value={item.rejectedQty}
+                              aria-label={`Rejected quantity for ${originalItem.inventoryItem?.name || "item"}`}
                               disabled={isLineClosed || submitting}
                               onChange={e => updateItem(idx, "rejectedQty", Number(e.target.value))}
                               className="w-16 px-2 py-1 bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg text-xs font-semibold text-center outline-none focus:border-[#f58220] text-gray-800 dark:text-white disabled:cursor-not-allowed"
                             />
+                            {(item.rejectedQty || 0) > 0 && (
+                              <>
+                                <input
+                                  aria-label={`Rejection reason for ${originalItem.inventoryItem?.name || "item"}`}
+                                  aria-required="true"
+                                  aria-invalid={!(item.rejectionReason || "").trim() || undefined}
+                                  maxLength={300}
+                                  value={item.rejectionReason || ""}
+                                  onChange={e => updateItemText(idx, "rejectionReason", e.target.value)}
+                                  placeholder="Rejection reason *"
+                                  className={clsx(
+                                    "mt-1.5 w-36 px-2 py-1 bg-white dark:bg-[#13151f] border rounded-md text-[11px] outline-none focus:border-[#f58220] text-gray-700 dark:text-slate-200",
+                                    !(item.rejectionReason || "").trim() ? "border-rose-400 dark:border-rose-500/60" : "border-gray-200 dark:border-white/10"
+                                  )}
+                                />
+                                <div className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5 max-w-[150px] leading-tight">Goes to a linked PO Return; never enters stock.</div>
+                              </>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-center">
                             {isLineClosed ? (
@@ -1855,9 +2144,13 @@ export default function GRNPage() {
               // Goods arrived but every unit was rejected: finalized through
               // the full-rejection confirmation instead of a dead button.
               const isFullRejection = grnItems.length > 0 && totalReceived > 0 && totalAccepted === 0;
-              const nothingPending = !!poSummary && (!poSummary.canReceive || Number(poSummary.totals?.pendingQty || 0) <= 0);
+              const nothingPending = !!poSummary && (receiptMode === "REPLACEMENT"
+                ? !poSummary.canReceiveReplacement
+                : (!poSummary.canReceive || Number(poSummary.totals?.pendingQty || 0) <= 0));
               const hasQtyError = grnItems.some(i => !!i.qtyError || (Number(i.receivedQty) || 0) > (i.remaining ?? 0) + 0.0001);
-              const isApproveDisabled = submitting || nothingPending || hasQtyError || grnItems.length === 0 || (totalAccepted === 0 && !isFullRejection) || hasIncompleteBatchInfo;
+              // A full rejection uses its own GRN-level reason in the confirmation.
+              const hasReasonError = !isFullRejection && grnItems.some(i => (Number(i.rejectedQty) || 0) > 0 && !(i.rejectionReason || "").trim());
+              const isApproveDisabled = submitting || nothingPending || hasQtyError || hasReasonError || grnItems.length === 0 || (totalAccepted === 0 && !isFullRejection) || hasIncompleteBatchInfo;
 
               return (
                 <div className="bg-white dark:bg-card px-6 py-4 rounded-lg border border-gray-200 dark:border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1868,6 +2161,11 @@ export default function GRNPage() {
                     {hasQtyError && (
                       <span className="text-[11px] font-semibold text-rose-500 bg-rose-50 dark:bg-rose-950/30 px-2.5 py-0.5 rounded border border-rose-200 dark:border-rose-900/40">
                         {RECEIVE_QTY_ERROR}
+                      </span>
+                    )}
+                    {hasReasonError && (
+                      <span role="alert" className="text-[11px] font-semibold text-rose-500 bg-rose-50 dark:bg-rose-950/30 px-2.5 py-0.5 rounded border border-rose-200 dark:border-rose-900/40">
+                        {REJECTION_REASON_ERROR}
                       </span>
                     )}
                     {hasIncompleteBatchInfo && totalAccepted > 0 && (
@@ -1886,7 +2184,7 @@ export default function GRNPage() {
                     </button>
                     {nothingPending ? (
                       <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-green-700 dark:text-green-400">
-                        <CheckCircle2Icon size={14} /> {poSummary?.message || ALL_RECEIVED_MESSAGE}
+                        <CheckCircle2Icon size={14} /> {receiptMode === "REPLACEMENT" ? (poSummary?.replacementMessage || "No replacement is pending.") : (poSummary?.message || ALL_RECEIVED_MESSAGE)}
                       </span>
                     ) : (
                     <button
@@ -1904,7 +2202,7 @@ export default function GRNPage() {
                       )}
                     >
                       {submitting ? <Loader2Icon size={14} className="animate-spin" /> : <ClipboardCheckIcon size={14} />}
-                      {isFullRejection ? "Finalize Rejection" : "Create & Post GRN"}
+                      {isFullRejection ? "Finalize Rejection" : receiptMode === "REPLACEMENT" ? "Post Replacement GRN" : "Create & Post GRN"}
                     </button>
                     )}
                   </div>
@@ -2257,9 +2555,9 @@ export default function GRNPage() {
                   <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Status</p>
                   <span className={clsx(
                     "inline-flex items-center px-2.5 py-0.5 rounded text-[11px] font-semibold border",
-                    viewingGRNDetails.status === "REJECTED" ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    GRN_REVIEW_BADGE[grnReviewStatus(viewingGRNDetails)]
                   )}>
-                    {viewingGRNDetails.status === "REJECTED" ? "Fully Rejected" : viewingGRNDetails.status}
+                    {GRN_REVIEW_LABEL[grnReviewStatus(viewingGRNDetails)]}
                   </span>
                   {viewingGRNDetails.status === "REJECTED" && viewingGRNDetails.rejectionReason && (
                     <p className="text-[11px] text-rose-600 mt-1.5">Reason: {viewingGRNDetails.rejectionReason}</p>
@@ -2267,9 +2565,30 @@ export default function GRNPage() {
                 </div>
                 <div className="bg-slate-50 dark:bg-white/5 p-4 rounded-2xl">
                   <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Received By</p>
-                  <p className="text-xs font-black text-gray-900 dark:text-white">{viewingGRNDetails.receivedBy || "System Operator"}</p>
+                  <p className="text-xs font-black text-gray-900 dark:text-white">{viewingGRNDetails.createdByName || viewingGRNDetails.receivedBy || "System Operator"}</p>
                 </div>
               </div>
+
+              {(viewingGRNDetails.vendorReference || viewingGRNDetails.notes || viewingGRNDetails.purchaseReturn) && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="bg-slate-50 dark:bg-white/5 p-4 rounded-2xl">
+                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Vendor delivery ref.</p>
+                    <p className="text-xs font-bold text-gray-900 dark:text-white">{viewingGRNDetails.vendorReference || "—"}</p>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-white/5 p-4 rounded-2xl">
+                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Notes</p>
+                    <p className="text-xs text-gray-900 dark:text-white">{viewingGRNDetails.notes || "—"}</p>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-white/5 p-4 rounded-2xl">
+                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Linked PO Return</p>
+                    {viewingGRNDetails.purchaseReturn ? (
+                      <a href={`/purchases/returns?returnId=${viewingGRNDetails.purchaseReturn.id}`} className="text-xs font-bold font-mono text-blue-600 dark:text-blue-400 hover:underline">
+                        {viewingGRNDetails.purchaseReturn.returnNumber} · {RETURN_STATUS_LABEL[viewingGRNDetails.purchaseReturn.status] || viewingGRNDetails.purchaseReturn.status}
+                      </a>
+                    ) : <p className="text-xs text-gray-500">None (nothing rejected)</p>}
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-3">
                 <h3 className="text-[11px] font-black text-gray-900 dark:text-white uppercase tracking-widest px-1">Received items</h3>
@@ -2282,6 +2601,7 @@ export default function GRNPage() {
                         <th className="px-4 py-3 font-semibold text-slate-500 uppercase tracking-widest text-right">Received</th>
                         <th className="px-4 py-3 font-semibold text-slate-500 uppercase tracking-widest text-right">Accepted</th>
                         <th className="px-4 py-3 font-semibold text-slate-500 uppercase tracking-widest text-right">Rejected</th>
+                        <th className="px-4 py-3 font-semibold text-slate-500 uppercase tracking-widest">Result</th>
                         <th className="px-4 py-3 font-semibold text-slate-500 uppercase tracking-widest text-right">Price</th>
                         <th className="px-4 py-3 font-semibold text-slate-500 uppercase tracking-widest">Warehouse</th>
                       </tr>
@@ -2296,7 +2616,17 @@ export default function GRNPage() {
                           <td className="px-4 py-3 font-mono text-slate-500">{item.lotNumber || item.vendorBatchNo || "—"}</td>
                           <td className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-slate-300">{item.receivedQty}</td>
                           <td className="px-4 py-3 text-right font-semibold text-emerald-600">{item.acceptedQty}</td>
-                          <td className="px-4 py-3 text-right font-semibold text-rose-600">{item.rejectedQty}</td>
+                          <td className="px-4 py-3 text-right font-semibold text-rose-600">
+                            {item.rejectedQty}
+                            {item.rejectionReason && <span className="block text-[10px] font-normal text-rose-500 max-w-[160px] ml-auto">{item.rejectionReason}</span>}
+                            {item.receiptType === "REPLACEMENT" && <span className="block text-[9px] font-bold text-violet-600">Replacement</span>}
+                          </td>
+                          <td className="px-4 py-3">
+                            {(() => {
+                              const r = grnLineResult(item);
+                              return <span className={clsx("inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold", GRN_REVIEW_BADGE[r])}>{r === "PARTIAL" ? "Partial" : r === "REJECTED" ? "Rejected" : "Approved"}</span>;
+                            })()}
+                          </td>
                           <td className="px-4 py-3 text-right">
                             <div className="font-semibold text-slate-700 dark:text-slate-300">₹{Number(item.price).toFixed(2)}</div>
                             {item.priceOverridden && (

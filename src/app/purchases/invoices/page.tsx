@@ -344,6 +344,16 @@ export default function PurchaseBillsPage() {
       .catch(() => {});
   }, []);
 
+  // Deep links from GRN history: ?search=<bill no.> opens the list filtered to
+  // that bill; ?status=<bill status> pre-selects the status filter.
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const q = urlParams.get("search");
+    const st = urlParams.get("status");
+    if (q) setSearch(q);
+    if (st) setStatusFilter(st.toUpperCase());
+  }, []);
+
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const grnId = urlParams.get('grnId');

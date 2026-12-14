@@ -23,13 +23,28 @@ import { useToast } from "@/context/ToastContext";
 import { formatDate } from "@/lib/utils";
 import { useLatestRequest, useSearchTerm } from "@/lib/hooks/useSearch";
 import { matchesSearch } from "@/lib/search";
+import { isOpenReturnStatus, RETURN_STATUS_STYLE, returnStatusLabel } from "@/lib/purchase-return-status";
+import type { ReturnUpdate } from "./PurchaseReturnDetailsModal";
 
-const STATUS_STYLES: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  PENDING:   { label: "Pending",   color: "text-amber-600 dark:text-amber-400",   bg: "bg-amber-50 dark:bg-amber-950/30",   border: "border-amber-200 dark:border-amber-900/40" },
-  COMPLETED: { label: "Completed", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-950/30", border: "border-emerald-200 dark:border-emerald-900/40" },
-  CANCELLED: { label: "Cancelled", color: "text-gray-600 dark:text-slate-400",  bg: "bg-gray-50 dark:bg-white/5",         border: "border-gray-200 dark:border-white/10" },
-  REJECTED:  { label: "Rejected",  color: "text-rose-600 dark:text-rose-400",    bg: "bg-rose-50 dark:bg-rose-950/30",    border: "border-rose-200 dark:border-rose-900/40" },
-};
+const STATUS_STYLES: Record<string, { label: string; color: string; bg: string; border: string }> = Object.fromEntries(
+  Object.entries(RETURN_STATUS_STYLE).map(([k, v]) => [k, { label: returnStatusLabel(k), ...v }])
+);
+STATUS_STYLES.REJECTED = { label: "Rejected", color: "text-rose-600 dark:text-rose-400", bg: "bg-rose-50 dark:bg-rose-950/30", border: "border-rose-200 dark:border-rose-900/40" };
+
+// Chip filters: "" = everything in the current view.
+const OPEN_FILTERS = [
+  { label: "All open", value: "" },
+  { label: "Pending", value: "PENDING" },
+  { label: "Approved", value: "APPROVED" },
+  { label: "Returned", value: "RETURNED_TO_VENDOR" },
+  { label: "Credit pending", value: "CREDIT_PENDING" },
+  { label: "Replacement pending", value: "REPLACEMENT_PENDING" },
+];
+const HISTORY_FILTERS = [
+  { label: "All", value: "" },
+  { label: "Completed", value: "COMPLETED" },
+  { label: "Cancelled", value: "CANCELLED" },
+];
 
 export default function PurchaseReturnsClient() {
   const [returns, setReturns] = useState<any[]>([]);
@@ -60,24 +75,11 @@ export default function PurchaseReturnsClient() {
         api.get("/api/vendors")
       ]);
       if (!req.isLatest()) return;
-      const rawReturns = rRes.data || [];
-      const uniqueReturns = new Map<string, any>();
-      for (const purchaseReturn of rawReturns) {
-        if (purchaseReturn.returnSource !== "GRN_REJECTION") {
-          uniqueReturns.set(purchaseReturn.id, purchaseReturn);
-          continue;
-        }
-        const itemSignature = (purchaseReturn.items || [])
-          .map((item: any) => `${String(item.itemName || "").toLowerCase().trim()}:${Number(item.quantity)}`)
-          .sort()
-          .join("|");
-        const key = `${purchaseReturn.procurementOrderId || purchaseReturn.vendorId}:${itemSignature}`;
-        const current = uniqueReturns.get(key);
-        if (!current || (current.status !== "COMPLETED" && purchaseReturn.status === "COMPLETED")) {
-          uniqueReturns.set(key, purchaseReturn);
-        }
-      }
-      setReturns(Array.from(uniqueReturns.values()));
+      // Every return is its own record (the server creates exactly one per
+      // GRN). Do not merge returns that happen to have the same items and
+      // quantities: Day 1 and Day 2 rejections are separate history.
+      const rawReturns: any[] = rRes.data || [];
+      setReturns(Array.from(new Map(rawReturns.map(r => [r.id, r])).values()));
       setVendors(vRes.data || []);
     } catch (e) {
       console.error(e);
@@ -88,12 +90,14 @@ export default function PurchaseReturnsClient() {
 
   useEffect(() => { loadData(); }, [searchTerm, statusFilter]);
 
-  async function updateStatus(id: string, status: string, reason?: string) {
+  async function updateStatus(id: string, status: string, extra?: ReturnUpdate) {
     try {
-      await api.patch(`/api/purchase/returns/${id}`, { status, ...(reason ? { reason } : {}) });
-      showToast(`Return marked as ${status}`, "success");
+      const res = await api.patch(`/api/purchase/returns/${id}`, { status, ...(extra || {}) });
+      showToast(`Return marked as ${returnStatusLabel(status)}`, "success");
+      // Keep the details open on the next step of a GRN rejection return.
       if (selectedReturn?.id === id) {
-        setSelectedReturn(null);
+        if (res.data && res.data.returnSource === "GRN_REJECTION" && isOpenReturnStatus(res.data.status)) setSelectedReturn(res.data);
+        else setSelectedReturn(null);
       }
       loadData();
     } catch (e: any) {
@@ -101,10 +105,25 @@ export default function PurchaseReturnsClient() {
     }
   }
 
+  // Deep link from a Purchase Order / GRN: /purchases/returns?returnId=...
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("returnId");
+    if (!id) return;
+    api.get("/api/purchase/returns", { params: { id } })
+      .then(res => {
+        const found = (res.data || [])[0];
+        if (found) {
+          setView(isOpenReturnStatus(found.status) ? "RETURNS" : "HISTORY");
+          setSelectedReturn(found);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const filteredReturns = returns.filter(r => {
     const matchSearch = matchesSearch(search, r.returnNumber, r.vendor?.name, r.procurementOrder?.poNumber, r.reason);
     const matchStatus = !statusFilter || r.status === statusFilter;
-    const matchView = view === "RETURNS" ? r.status === "PENDING" : r.status !== "PENDING";
+    const matchView = view === "RETURNS" ? isOpenReturnStatus(r.status) : !isOpenReturnStatus(r.status);
     const createdDate = (r.updatedAt || r.createdAt) ? new Date(r.updatedAt || r.createdAt) : null;
     const matchFrom = view !== "HISTORY" || !historyFrom || (createdDate && createdDate >= new Date(`${historyFrom}T00:00:00`));
     const matchTo = view !== "HISTORY" || !historyTo || (createdDate && createdDate <= new Date(`${historyTo}T23:59:59.999`));
@@ -139,16 +158,16 @@ export default function PurchaseReturnsClient() {
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 w-full">
           {[
             { label: "All Returns", status: "", dot: "bg-gray-400", color: "text-gray-900 dark:text-white" },
-            { label: "Pending", status: "PENDING", dot: "bg-amber-500", color: "text-amber-700 dark:text-amber-400" },
+            { label: "Open (in progress)", status: "OPEN", dot: "bg-amber-500", color: "text-amber-700 dark:text-amber-400" },
             { label: "Completed", status: "COMPLETED", dot: "bg-emerald-500", color: "text-emerald-700 dark:text-emerald-400" },
             { label: "Cancelled", status: "CANCELLED", dot: "bg-rose-500", color: "text-rose-700 dark:text-rose-400" },
           ].map(s => {
-            const count = s.status === "" ? returns.length : returns.filter(r => r.status === s.status).length;
-            const isActive = statusFilter === s.status;
+            const count = s.status === "" ? returns.length : s.status === "OPEN" ? returns.filter(r => isOpenReturnStatus(r.status)).length : returns.filter(r => r.status === s.status).length;
+            const isActive = s.status === "OPEN" ? (view === "RETURNS" && statusFilter === "") : statusFilter === s.status;
             return (
               <div
                 key={s.label}
-                onClick={() => { setStatusFilter(s.status); if (s.status === "PENDING") setView("RETURNS"); if (s.status === "COMPLETED" || s.status === "CANCELLED") setView("HISTORY"); }}
+                onClick={() => { if (s.status === "OPEN") { setStatusFilter(""); setView("RETURNS"); return; } setStatusFilter(s.status); if (s.status === "COMPLETED" || s.status === "CANCELLED") setView("HISTORY"); }}
                 className={clsx(
                   "bg-white dark:bg-card rounded-lg border px-4 py-3 flex items-center gap-3 shadow-sm cursor-pointer transition-colors",
                   isActive
@@ -193,13 +212,8 @@ export default function PurchaseReturnsClient() {
             )}
           </div>
 
-          <div className="flex items-center bg-white dark:bg-card border border-gray-200 dark:border-white/10 rounded-lg p-1 text-xs gap-1">
-            {[
-              { label: "All", value: "" },
-              { label: "Pending", value: "PENDING" },
-              { label: "Completed", value: "COMPLETED" },
-              { label: "Cancelled", value: "CANCELLED" },
-            ].filter(st => view === "RETURNS" ? ["", "PENDING"].includes(st.value) : ["", "COMPLETED", "CANCELLED"].includes(st.value)).map(st => (
+          <div className="flex flex-wrap items-center bg-white dark:bg-card border border-gray-200 dark:border-white/10 rounded-lg p-1 text-xs gap-1">
+            {(view === "RETURNS" ? OPEN_FILTERS : HISTORY_FILTERS).map(st => (
               <button
                 key={st.label}
                 onClick={() => setStatusFilter(st.value)}
@@ -233,7 +247,7 @@ export default function PurchaseReturnsClient() {
         ) : filteredReturns.length === 0 ? (
           <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-12 text-center shadow-sm">
             <RotateCcw className="h-10 w-10 text-gray-300 dark:text-slate-600 mx-auto mb-3" />
-            <p className="text-sm font-semibold text-gray-600 dark:text-slate-300 mb-1">{view === "HISTORY" ? "No Return History Found" : "No Pending Purchase Returns"}</p>
+            <p className="text-sm font-semibold text-gray-600 dark:text-slate-300 mb-1">{view === "HISTORY" ? "No Return History Found" : "No Open Purchase Returns"}</p>
             <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">Process vendor returns or GRN rejections.</p>
             <button
               onClick={() => setShowNewForm(true)}

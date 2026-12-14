@@ -43,13 +43,16 @@ export const purchaseOrdersApi = {
     unloadingCost?: number;
     items: { inventoryItemId: string; quantity: number; price: number; hsnCode?: string; gstRate?: number }[];
     manualTax?: { cgst: number, sgst: number, igst: number };
+    paymentTerms?: string;
+    // Fresh money paid to the vendor now (Advance Payment terms); `advancePaid` is vendor credit applied.
+    advancePayment?: { amount: number; accountId: string; paymentMode?: string; reference?: string };
   }) => api.post('/api/purchase-orders', data),
   update: (id: string, data: any) => api.patch(`/api/purchase-orders/${id}`, data),
   updateStatus: (id: string, status: string) => api.patch(`/api/purchase-orders/${id}/status`, { status }),
   receive: (id: string) => api.post(`/api/purchase-orders/${id}/receive`),
   // The advance is a real payment: it leaves `accountId` and is reserved
   // against this (open) PO.
-  recordAdvance: (id: string, data: { amount: number; accountId: string; paymentMode?: string }) =>
+  recordAdvance: (id: string, data: { amount: number; accountId: string; paymentMode?: string; reference?: string }) =>
     api.patch(`/api/purchase-orders/${id}/advance`, data),
   // Partially received PO: cancel the undelivered balance (reason required).
   shortClose: (id: string, reason: string) => api.patch(`/api/purchase-orders/${id}/short-close`, { reason }),
@@ -79,6 +82,11 @@ export const purchaseReturnsApi = {
     api.post('/api/purchase/returns', data),
   updateStatus: (id: string, status: string) =>
     api.patch(`/api/purchase/returns/${id}`, { status }),
+  // GRN-rejection return lifecycle: PENDING -> APPROVED -> RETURNED_TO_VENDOR -> VENDOR_ACKNOWLEDGED
+  // -> CREDIT_PENDING | REPLACEMENT_PENDING -> COMPLETED (replacement completes automatically).
+  advance: (id: string, data: { status: string; reason?: string; dispatchedAt?: string; dispatchReference?: string; vendorAcknowledgedAt?: string; creditNoteRef?: string }) =>
+    api.patch(`/api/purchase/returns/${id}`, data),
+  getForPO: (procurementOrderId: string) => api.get('/api/purchase/returns', { params: { procurementOrderId } }),
 };
 
 // --- Goods Receipt Notes (GRN) ---
@@ -100,9 +108,13 @@ export const grnApi = {
   getPOGRNs: (poId: string) => api.get(`/api/purchase-orders/${poId}/grns`),
   // Creates AND posts the GRN in one server transaction (post: false saves a draft).
   // Server rejects receivedQty > pendingQty, lines from other POs and duplicate lines.
+  // receiptType ORDER (default) receives against the PO balance; REPLACEMENT receives goods
+  // the vendor owes for rejected units. Every rejected quantity needs a rejectionReason.
+  // idempotencyKey: one per submission; a retry returns the same GRN (duplicate: true).
   receiveAgainstPO: (poId: string, data: {
-    items: Array<{ poItemId: string; productId?: string; receivedQty: number; rejectedQty?: number; price?: number; priceOverrideReason?: string; vendorBatchNo?: string; mfgDate?: string; expDate?: string; lotNumber?: string; warehouseId?: string }>;
+    items: Array<{ poItemId: string; productId?: string; receivedQty: number; acceptedQty?: number; rejectedQty?: number; rejectionReason?: string; inspectionNotes?: string; receiptType?: "ORDER" | "REPLACEMENT"; price?: number; priceOverrideReason?: string; vendorBatchNo?: string; mfgDate?: string; expDate?: string; lotNumber?: string; warehouseId?: string }>;
     vendorId?: string; grnNumber?: string; receivedAt?: string; post?: boolean; rejectionReason?: string;
+    receiptType?: "ORDER" | "REPLACEMENT"; vendorReference?: string; notes?: string; idempotencyKey?: string;
   }) => api.post(`/api/purchase-orders/${poId}/grns`, data),
   // rejectionReason: required when every received unit was rejected (finalizes a fully rejected GRN).
   approve: (id: string, data?: { rejectionReason?: string }) => api.patch(`/api/grn/${id}/approve`, data || {}),

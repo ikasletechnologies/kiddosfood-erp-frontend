@@ -4,7 +4,7 @@ const nextConfig = {
   compress: true,
   poweredByHeader: false,
   experimental: {
-    optimizePackageImports: ['lucide-react', 'recharts'],
+    optimizePackageImports: ['lucide-react', 'recharts', 'date-fns', 'framer-motion'],
   },
   // output: 'export', // Required for standard Hostinger shared hosting
   images: {
@@ -15,10 +15,16 @@ const nextConfig = {
       },
     ],
   },
-  webpack: (config, { isServer }) => {
+  webpack: (config, { dev, isServer }) => {
     config.watchOptions = {
-      ignored: ['**/node_modules', '**/pagefile.sys', '**/hiberfil.sys', '**/swapfile.sys', '**/.next'],
+      ignored: ['**/node_modules', '**/pagefile.sys', '**/hiberfil.sys', '**/swapfile.sys', '**/.next', '**/.git'],
     };
+    if (dev && !isServer) {
+      config.output = {
+        ...config.output,
+        chunkLoadTimeout: 300000,
+      };
+    }
     return config;
   },
 };

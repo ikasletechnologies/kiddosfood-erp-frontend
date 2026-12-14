@@ -190,9 +190,15 @@ export default function DocumentSummary() {
               {formatCurrency(totals.total)}
             </span>
           </div>
-          {useAdvance && (
+          {(totals.advanceNow || 0) > 0 && (
+            <div className="flex justify-between items-center text-xs font-semibold text-slate-600 dark:text-slate-300 pt-2 border-t border-dashed border-slate-200 dark:border-slate-700 mt-2">
+              <span>Advance paid now</span>
+              <span className="font-mono font-bold">-{formatCurrency(totals.advanceNow)}</span>
+            </div>
+          )}
+          {(useAdvance || (totals.advanceNow || 0) > 0) && (
             <div className="flex justify-between items-center text-xs font-bold text-[#f58220] pt-2 border-t border-dashed border-orange-200 mt-2">
-              <span>Balance Due</span>
+              <span>Balance Due (pay later)</span>
               <span className="flex items-center gap-1 font-mono font-bold text-sm">
                 {formatCurrency(totals.balanceDue)} <ArrowRight size={13} />
               </span>

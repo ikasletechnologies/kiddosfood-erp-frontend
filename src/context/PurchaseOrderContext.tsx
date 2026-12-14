@@ -1,8 +1,10 @@
 "use client";
 import { purchaseBusinessDate, purchaseFormDateError } from "@/lib/purchase-dates";
 
-import React, { createContext, useContext, useState, useMemo, useEffect, useRef } from "react";
+import React, { createContext, useContext, useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { roundMoney } from "@/lib/utils";
+import { poLineErrors } from "@/lib/po-lines";
+import { advancePlanErrors, computePaymentPlan, DEFAULT_ADVANCE_PLAN, type AdvancePlan } from "@/lib/po-payment-terms";
 
 export interface LineItem {
   id: string;
@@ -71,6 +73,9 @@ interface PurchaseOrderContextType {
   setIsBulkPurchase: (isBulk: boolean) => void;
   paymentTerms: string;
   setPaymentTerms: (terms: string) => void;
+  // Advance paid to the vendor at PO creation (Advance Payment terms).
+  advancePlan: AdvancePlan;
+  updateAdvancePlan: (patch: Partial<AdvancePlan>) => void;
   poStatus: string;
   setPoStatus: (status: string) => void;
   discountAmount: number;
@@ -121,6 +126,8 @@ export function PurchaseOrderProvider({ children, editId }: { children: React.Re
   const [purchaseType, setPurchaseType] = useState("RAW_MATERIAL");
   const [isBulkPurchase, setIsBulkPurchase] = useState(false);
   const [paymentTerms, setPaymentTerms] = useState("");
+  const [advancePlan, setAdvancePlan] = useState<AdvancePlan>(DEFAULT_ADVANCE_PLAN);
+  const updateAdvancePlan = useCallback((patch: Partial<AdvancePlan>) => setAdvancePlan(prev => ({ ...prev, ...patch })), []);
   const [poStatus, setPoStatus] = useState("DRAFT");
   const [discountAmount, setDiscountAmount] = useState(0);
   const [freightCost, setFreightCost] = useState(0);
@@ -431,8 +438,11 @@ export function PurchaseOrderProvider({ children, editId }: { children: React.Re
       appliedAdvance = roundMoney(Math.min(selectedVendor.advanceBalance, finalTotal));
     }
     
-    const balanceDue = roundMoney(Math.max(0, finalTotal - appliedAdvance));
-    
+    // Payment plan: vendor credit applied, advance paid now (Advance
+    // Payment terms), and the balance paid later against delivery / bill.
+    const payment = computePaymentPlan({ total: finalTotal, creditApplied: appliedAdvance, terms: paymentTerms, plan: advancePlan });
+    const balanceDue = payment.payLater;
+
     return {
       subtotal,
       taxableAfterDiscount,
@@ -445,9 +455,12 @@ export function PurchaseOrderProvider({ children, editId }: { children: React.Re
       roundoff,
       total: finalTotal,
       appliedAdvance,
+      advanceNow: payment.payNow,
+      advanceNowRequested: payment.payNowRequested,
+      amountPayable: payment.payable,
       balanceDue
     };
-  }, [items, useAdvance, selectedVendor, discountAmount, freightCost]);
+  }, [items, useAdvance, selectedVendor, discountAmount, freightCost, paymentTerms, advancePlan]);
 
   const errors = useMemo(() => {
     const errs: string[] = [];
@@ -458,11 +471,9 @@ export function PurchaseOrderProvider({ children, editId }: { children: React.Re
     }
     const dateError = purchaseFormDateError(purchaseDate, expectedDeliveryDate, {editId,originalExpectedDeliveryDate,poStatus});
     if (dateError) errs.push(dateError);
-    if (items.length === 0 || (items.length === 1 && !items[0].materialId && items[0].quantity === 0)) {
-        errs.push("Please add at least one item");
-    }
-    if (items.some(i => i.quantity <= 0)) errs.push("One or more items have invalid quantity");
-    if (items.some(i => i.price <= 0)) errs.push("One or more items have invalid price");
+    // Completely blank rows (e.g. an extra empty line) are ignored; partly
+    // filled rows must be completed or removed.
+    errs.push(...poLineErrors(items));
 
     const parsedDiscount = Number(discountAmount);
     if (!Number.isFinite(parsedDiscount) || parsedDiscount < 0) {
@@ -476,8 +487,18 @@ export function PurchaseOrderProvider({ children, editId }: { children: React.Re
       errs.push("Freight must be a valid non-negative number.");
     }
 
+    // Advance terms on a new PO: amount, account and mode must be valid.
+    // (On an existing PO further advances are recorded from PO details.)
+    if (!editId) {
+      errs.push(...advancePlanErrors({
+        terms: paymentTerms,
+        plan: advancePlan,
+        payment: { total: totals.total, creditApplied: totals.appliedAdvance, payable: totals.amountPayable, payNow: totals.advanceNow, payNowRequested: totals.advanceNowRequested, payLater: totals.balanceDue, payNowPercent: 0 },
+      }));
+    }
+
     return errs;
-  }, [selectedVendor, purchaseDate, expectedDeliveryDate, originalExpectedDeliveryDate, poStatus, editId, items, discountAmount, freightCost, totals.subtotal]);
+  }, [selectedVendor, purchaseDate, expectedDeliveryDate, originalExpectedDeliveryDate, poStatus, editId, items, discountAmount, freightCost, totals, paymentTerms, advancePlan]);
 
   const isValid = errors.length === 0;
 
@@ -520,6 +541,8 @@ export function PurchaseOrderProvider({ children, editId }: { children: React.Re
       setIsBulkPurchase,
       paymentTerms,
       setPaymentTerms,
+      advancePlan,
+      updateAdvancePlan,
       poStatus,
       setPoStatus,
       discountAmount,

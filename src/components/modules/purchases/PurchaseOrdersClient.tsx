@@ -16,6 +16,8 @@ import { Modal } from "@/components/ui/Modal";
 import GSTInvoice from "../../documents/GSTInvoice";
 import api from "../../../lib/api";
 import RecordPaymentModal from "./RecordPaymentModal";
+import POAdvancePayment from "./POAdvancePayment";
+import POReceivingHistory from "./POReceivingHistory";
 import { toast } from "react-hot-toast";
 import { formatDate, formatCurrency, formatQuantity, formatERPNumber } from "@/lib/utils";
 
@@ -96,6 +98,9 @@ export default function PurchaseOrdersClient() {
 
   const [viewingPO, setViewingPO] = useState<any>(null);
   const [viewingDetailsPO, setViewingDetailsPO] = useState<any>(null);
+  // After paying an advance from PO details, re-sync the open details from
+  // the refreshed list (it carries the computed paid / balance fields).
+  const refreshDetailsIdRef = React.useRef<string | null>(null);
   const [poDetailsTab, setPoDetailsTab] = useState<"OVERVIEW" | "ITEMS" | "GRN" | "AUDIT">("OVERVIEW");
   const [accounts, setAccounts] = useState<any[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
@@ -142,6 +147,15 @@ export default function PurchaseOrdersClient() {
 
   const currentCompany = companyProfile || FALLBACK_COMPANY;
   const isProfileComplete = !!(companyProfile?.name && companyProfile?.gstin && companyProfile?.address);
+
+  useEffect(() => {
+    const id = refreshDetailsIdRef.current;
+    if (!id) return;
+    const fresh = orders.find((o: any) => o.id === id);
+    if (!fresh) return;
+    refreshDetailsIdRef.current = null;
+    setViewingDetailsPO((prev: any) => (prev && prev.id === id ? { ...prev, ...fresh } : prev));
+  }, [orders]);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -1156,16 +1170,35 @@ export default function PurchaseOrdersClient() {
                                 <span className="text-slate-500 dark:text-slate-400 font-medium">Advance Applied</span>
                                 <span className="font-bold text-slate-800 dark:text-white">{formatCurrency(viewingDetailsPO.advanceApplied || 0)}</span>
                               </div>
+                              <div className="flex justify-between items-center text-sm">
+                                <span className="text-slate-500 dark:text-slate-400 font-medium">Paid so far</span>
+                                <span className="font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(viewingDetailsPO.paid || 0)}</span>
+                              </div>
                               <div className="flex justify-between items-center text-sm bg-rose-50 dark:bg-rose-950/30 p-2 rounded-lg mt-1 border border-rose-200 dark:border-rose-900/40">
                                 <span className="text-rose-600 dark:text-rose-400 font-bold">Balance Due</span>
                                 <span className="font-black text-rose-600 dark:text-rose-400">{formatCurrency(balanceDue)}</span>
                               </div>
+                              {/* Partial purchase payments: pay part of the balance now, rest later. */}
+                              <POAdvancePayment
+                                po={viewingDetailsPO}
+                                accounts={accounts}
+                                onPaid={(updated) => {
+                                  setViewingDetailsPO((prev: any) => prev ? { ...prev, ...updated, balanceDue: updated?.balance ?? prev.balanceDue } : prev);
+                                  refreshDetailsIdRef.current = viewingDetailsPO.id;
+                                  fetchAll();
+                                }}
+                              />
                             </>
                           );
                         })()}
                       </div>
                     </div>
                   </div>
+
+                  {/* Receiving: delivery reconciliation, GRN history, PO Return history */}
+                  {viewingDetailsPO.status !== "DRAFT" && (
+                    <POReceivingHistory poId={viewingDetailsPO.id} refreshKey={viewingDetailsPO.status} />
+                  )}
 
                   {/* Signatures / Audit Info */}
                   <div className="p-8 border-t border-slate-200 dark:border-white/5 bg-slate-50/50 dark:bg-white/[0.02] flex justify-between items-center text-xs">

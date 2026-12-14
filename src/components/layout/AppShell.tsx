@@ -1,18 +1,30 @@
 "use client";
 
 import { useEffect, Suspense } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { SidebarProvider } from "@/context/SidebarContext";
-import Sidebar from "./Sidebar";
-import RefrensHeader from "./RefrensHeader";
-import { FranchiseWarehouseGuard } from "@/components/modules/franchise/FranchiseWarehouseGuard";
+
+const Sidebar = dynamic(() => import("./Sidebar"), {
+  ssr: false,
+  loading: () => <div className="w-64 bg-sidebar shrink-0" />,
+});
+const RefrensHeader = dynamic(() => import("./RefrensHeader"), {
+  ssr: false,
+  loading: () => <div className="w-full h-16 border-b border-slate-200/70 dark:border-white/5 shrink-0" />,
+});
+const FranchiseWarehouseGuard = dynamic(
+  () => import("@/components/modules/franchise/FranchiseWarehouseGuard").then((m) => m.FranchiseWarehouseGuard),
+  { ssr: false }
+);
+const ChatLauncher = dynamic(() => import("@/components/chat/ChatLauncher"), {
+  ssr: false,
+});
 
 const PUBLIC_PATHS = ["/login"];
 const SETUP_PATH = "/setup";
-
-import ChatLauncher from '@/components/chat/ChatLauncher';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, setupStatus, setupStatusLoading } = useAuth();
@@ -100,7 +112,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <Sidebar />
         </Suspense>
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          <RefrensHeader />
+          <Suspense fallback={<div className="w-full h-16 border-b border-slate-200/70 dark:border-white/5 shrink-0" />}>
+            <RefrensHeader />
+          </Suspense>
           <main className="flex-1 overflow-x-hidden overflow-y-auto bg-background custom-scrollbar p-4 sm:p-5 lg:p-6">
             <FranchiseWarehouseGuard>
               {children}

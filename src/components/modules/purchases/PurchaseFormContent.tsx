@@ -11,9 +11,12 @@ import { useState, useEffect, useRef } from "react";
 import { clsx } from "clsx";
 
 import WarehouseFormSidebar from "@/components/modals/WarehouseFormSidebar";
+import PaymentTermsPanel from "@/components/modules/purchases/PaymentTermsPanel";
+import { PAYMENT_TERMS_OPTIONS, paymentTermsLabel } from "@/lib/po-payment-terms";
 import { inventoryApi, purchaseOrdersApi } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { toast } from "react-hot-toast";
+import { filledPOLines } from "@/lib/po-lines";
 
 const formatDateToDMY = (dateStr: string) => {
   if (!dateStr) return "";
@@ -34,6 +37,7 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
     purchaseType, setPurchaseType,
     isBulkPurchase, setIsBulkPurchase,
     paymentTerms, setPaymentTerms,
+    advancePlan,
     poStatus,
     discountAmount, setDiscountAmount,
     freightCost, setFreightCost,
@@ -110,10 +114,22 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
+      // Advance paid to the vendor right now (Advance Payment terms). Sent
+      // separately from `advancePaid`, which is only vendor credit applied.
+      const advanceNow = !editId ? Number(totals.advanceNow) || 0 : 0;
+      const submittedItems = filledPOLines(items);
       const payload = {
         status: "APPROVED",
         vendorId: selectedVendor!.id,
         advancePaid: totals.appliedAdvance,
+        ...(advanceNow > 0 ? {
+          advancePayment: {
+            amount: advanceNow,
+            accountId: advancePlan?.accountId,
+            paymentMode: advancePlan?.paymentMode,
+            reference: advancePlan?.reference?.trim() || undefined,
+          },
+        } : {}),
         notes: notes || internalNotes || undefined,
         internalNotes: internalNotes || notes || undefined,
         vendorNotes: vendorNotes || undefined,
@@ -126,7 +142,8 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
         expectedDeliveryDate,
         discountAmount: discountAmount || 0,
         freightCost: freightCost || 0,
-        items: items.map(item => ({
+        // Blank rows left in the table are not sent.
+        items: submittedItems.map(item => ({
           inventoryItemId: item.materialId,
           quantity: item.quantity,
           unit: item.unit,
@@ -151,12 +168,13 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
         const { data: created } = await purchaseOrdersApi.create(payload);
         if (created?.poNumber) setPoNumber(created.poNumber);
         localStorage.removeItem('draftPurchaseOrder');
-        toast.success(created?.poNumber ? `Purchase Order ${created.poNumber} created successfully!` : "Purchase Order created successfully!");
+        const advanceNote = advanceNow > 0 ? ` Advance of ₹${advanceNow.toLocaleString("en-IN")} paid; ₹${(Number(totals.balanceDue) || 0).toLocaleString("en-IN")} payable later.` : "";
+        toast.success((created?.poNumber ? `Purchase Order ${created.poNumber} created successfully!` : "Purchase Order created successfully!") + advanceNote);
       }
       router.push("/purchases/orders");
     } catch (error: any) {
       console.error("Failed to Create Purchase Order", error);
-      clearUnavailableSelection(error);
+      clearUnavailableSelection(error, filledPOLines(items));
       toast.error(error.response?.data?.error || "Failed to create Purchase Order. Please check your inputs.");
     } finally {
       submittingRef.current = false;
@@ -322,12 +340,23 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
               {expectedDeliveryDate && purchaseFormDateError(purchaseDate,expectedDeliveryDate,{editId,originalExpectedDeliveryDate,poStatus}) && <p role="alert" className="text-xs text-rose-600 mt-1">{purchaseFormDateError(purchaseDate,expectedDeliveryDate,{editId,originalExpectedDeliveryDate,poStatus})}</p>}
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Payment terms</label>
-              <select value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} className="w-full h-10 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-950 outline-none focus:border-[#f58220] focus:ring-2 focus:ring-orange-100">
-                <option value="">Select terms</option><option value="IMMEDIATE">Immediate</option><option value="ADVANCE_100">Advance Payment (100%)</option><option value="ADVANCE_PARTIAL">Advance Payment (Partial)</option><option value="NET_7">Net 7 Days</option><option value="NET_15">Net 15 Days</option><option value="NET_30">Net 30 Days</option><option value="NET_45">Net 45 Days</option><option value="NET_60">Net 60 Days</option>
+              <label htmlFor="po-payment-terms" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Payment terms</label>
+              <select id="po-payment-terms" value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} className="w-full h-10 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-950 outline-none focus:border-[#f58220] focus:ring-2 focus:ring-orange-100">
+                <option value="">Select terms</option>{PAYMENT_TERMS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
           </div>
+        </section>
+
+        {/* Payment: pay now (advance) / pay later per payment terms */}
+        <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2"><CreditCard size={15} className="text-[#f58220]" /> Payment</h2>
+            {paymentTerms && (
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-orange-50 dark:bg-orange-950/30 text-[#f58220] border border-orange-100 dark:border-orange-900/40">{paymentTermsLabel(paymentTerms)}</span>
+            )}
+          </div>
+          <PaymentTermsPanel />
         </section>
 
         {/* Vendor and billing */}
@@ -372,6 +401,11 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
 
       {/* Bottom actions */}
       <div className="sticky bottom-0 z-30 bg-white/95 dark:bg-[#0B0D14]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-end gap-2">
+        {!isValid && !isSubmitting && errors.length > 0 && (
+          <p role="status" className="mr-auto text-[11px] font-semibold text-rose-600 dark:text-rose-400 truncate" title={errors.join(" • ")}>
+            {errors[0]}{errors.length > 1 ? ` (+${errors.length - 1} more)` : ""}
+          </p>
+        )}
         <button type="button" onClick={handleCancel} disabled={isSubmitting} className="px-5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50">Cancel</button>
         <button type="button" onClick={handleCreatePO} disabled={!isValid || isSubmitting} className="flex items-center gap-1.5 px-5 py-2 text-xs font-bold bg-[#f58220] hover:bg-[#e8740e] text-white rounded-lg transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"><CheckCircle2 size={15} /> {isSubmitting ? (editId ? "Updating..." : "Creating...") : (editId ? "Update PO" : "Create PO")}</button>
       </div>
