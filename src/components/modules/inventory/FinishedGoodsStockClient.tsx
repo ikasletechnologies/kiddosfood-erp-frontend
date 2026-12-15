@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,7 +16,7 @@ import api, {
   productsFullApi, franchiseProductRequestsApi,
   franchiseOrdersApi, franchiseApi, rawMaterialsApi, InventoryDemandItem, recallApi, lotPricingApi
 } from "@/lib/api";
-import { formatINR, PRICE_TIERS } from "@/lib/lot-pricing";
+import { formatINR, SKU_PRICE_FIELDS } from "@/lib/lot-pricing";
 import { toast } from "react-hot-toast";
 import InventoryMetricCard from "./InventoryMetricCard";
 import ProductDemandDrawer from "./ProductDemandDrawer";
@@ -24,7 +24,10 @@ import BranchStockDrawer from "./BranchStockDrawer";
 import MinimizedImportWidget from "./MinimizedImportWidget";
 import FinishedGoodsLotsPanel from "./FinishedGoodsLotsPanel";
 import { Modal } from "@/components/ui/Modal";
-import { generateSKU } from "@/lib/utils/erp";
+import {
+  FinishedGoodImportRow, IMPORT_PRICE_COLUMNS, IMPORT_TEMPLATE_HEADERS,
+  parseFinishedGoodsRow, previewSkus, toImportPayload
+} from "@/lib/finished-goods-import";
 import { useFinishedGoodsLowStock, FinishedGoodsLowStockNotice, FinishedGoodsStockBadge } from './FinishedGoodsLowStockSettings';
 import { finishedGoodsStockStatus } from '@/lib/finished-goods-stock';
 
@@ -281,10 +284,9 @@ export default function FinishedGoodsStockClient() {
   // (FG-IDLI-150G vs FG-IDLI-250G), and it never creates STOCK — this only
   // builds the Finished Good master/catalog (currentStock stays 0; actual
   // stock still only enters via production -> QC -> packaging, or PO ->
-  // GRN). Selling Price is a separate concept from stock and IS captured
-  // here — it sets Product.basePrice, the only thing POS reads for price;
-  // omitting it imports the product at ₹0 (sellable, priced later via the
-  // Inventory Item Master editor).
+  // GRN). Prices are separate from stock: a row that matches an existing
+  // product updates its prices (through Set Price on the server), any other
+  // row creates the product. A blank price cell never clears a saved price.
   const importFileRef = useRef<HTMLInputElement>(null);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importActionTarget, setImportActionTarget] = useState<HTMLElement | null>(null);
@@ -293,10 +295,12 @@ export default function FinishedGoodsStockClient() {
   }, []);
 
   const [isImportMinimized, setIsImportMinimized] = useState(false);
-  const [importRows, setImportRows] = useState<Array<{ category: string; name: string; size: string; unit: string; gstPercent: string; sellingPrice: string; error?: string }>>([]);
+  const [importRows, setImportRows] = useState<FinishedGoodImportRow[]>([]);
+  const importSkus = useMemo(() => previewSkus(importRows), [importRows]);
+  const [importInclGst, setImportInclGst] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState<{ current: number; total: number; percent: number }>({ current: 0, total: 0, percent: 0 });
-  const [importResult, setImportResult] = useState<{ success: number; duplicates: number; invalid: number } | null>(null);
+  const [importResult, setImportResult] = useState<{ success: number; updated: number; duplicates: number; invalid: number } | null>(null);
   const [importDuplicates, setImportDuplicates] = useState<Array<{ name: string; sku: string; reason: string }>>([]);
   const [importInvalid, setImportInvalid] = useState<Array<{ name: string; reason: string }>>([]);
 
@@ -311,36 +315,18 @@ export default function FinishedGoodsStockClient() {
             </button>
   );
 
-  const IMPORT_TEMPLATE_HEADERS = ["Category", "Name", "Size", "Unit", "GST %", "Selling Price"];
-
   const handleDownloadTemplate = () => {
     const ws = XLSX.utils.aoa_to_sheet([
       IMPORT_TEMPLATE_HEADERS,
-      ["SPICE BLENDS", "IDLI PODI", "150", "G", "5", "80"],
-      ["SPICE BLENDS", "IDLI PODI", "250", "G", "5", "130"],
-      ["COLD PRESSED OILS", "GROUNDNUT OIL", "500", "ML", "5", "180"],
-      ["COLD PRESSED OILS", "GROUNDNUT OIL", "1", "L", "5", "340"],
+      ["SPICE BLENDS", "IDLI PODI", "150", "G", "5", "62", "70", "", "", "120"],
+      ["SPICE BLENDS", "IDLI PODI", "250", "G", "5", "100", "114", "", "", "190"],
+      ["COLD PRESSED OILS", "GROUNDNUT OIL", "500", "ML", "5", "100", "120", "", "", "180"],
+      ["COLD PRESSED OILS", "GROUNDNUT OIL", "1", "L", "5", "190", "225", "", "", "340"],
     ]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Finished Goods");
     XLSX.writeFile(wb, "finished_goods_import_template.xlsx");
   };
-
-  const pickField = (row: Record<string, any>, ...keys: string[]) => {
-    for (const key of Object.keys(row)) {
-      if (keys.some(k => k.toLowerCase() === key.trim().toLowerCase())) {
-        const val = row[key];
-        return val === undefined || val === null ? "" : String(val).trim();
-      }
-    }
-    return "";
-  };
-
-  // Mirrors ProductService.bulkCreateFinishedGoods on the backend, which
-  // generates the authoritative SKU with the same generateSKU() — this is
-  // only for the live preview so what's shown here matches what gets created.
-  const previewSku = (name: string, size: string, unit: string) =>
-    generateSKU("FINISHED_GOOD", name, size ? `${size}${unit}` : undefined);
 
   const handleImportFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -358,20 +344,7 @@ export default function FinishedGoodsStockClient() {
         return;
       }
 
-      const parsed = rows.map(row => {
-        const name = pickField(row, "name", "item name", "product name");
-        const rowData = {
-          name,
-          category: pickField(row, "category"),
-          size: pickField(row, "size", "weight", "quantity"),
-          unit: pickField(row, "unit").toUpperCase(),
-          gstPercent: pickField(row, "gst %", "gst", "gst percent", "tax"),
-          sellingPrice: pickField(row, "selling price", "price", "mrp", "rate"),
-        };
-        let error: string | undefined;
-        if (!rowData.name) error = "Missing name";
-        return { ...rowData, error };
-      });
+      const parsed = rows.map(parseFinishedGoodsRow);
 
       setImportRows(parsed);
       setImportResult(null);
@@ -394,6 +367,7 @@ export default function FinishedGoodsStockClient() {
 
     const BATCH_SIZE = 15;
     let totalSuccess = 0;
+    let totalUpdated = 0;
     let allDuplicates: Array<{ name: string; sku: string; reason: string }> = [];
     let allInvalid: Array<{ name: string; reason: string }> = [];
 
@@ -401,17 +375,12 @@ export default function FinishedGoodsStockClient() {
       for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
         const batch = validRows.slice(i, i + BATCH_SIZE);
         const res = await productsFullApi.bulkImport(
-          batch.map(row => ({
-            category: row.category || undefined,
-            name: row.name,
-            size: row.size || undefined,
-            unit: row.unit || undefined,
-            gstPercent: row.gstPercent ? Number(row.gstPercent) : undefined,
-            sellingPrice: row.sellingPrice ? Number(row.sellingPrice) : undefined,
-          }))
+          batch.map(toImportPayload),
+          { channelPricesIncludeGst: importInclGst }
         );
-        const data = res.data as { success: number; duplicates: Array<{ name: string; sku: string; reason: string }>; invalid: Array<{ name: string; reason: string }> };
+        const data = res.data as { success: number; updated?: unknown[]; duplicates: Array<{ name: string; sku: string; reason: string }>; invalid: Array<{ name: string; reason: string }> };
         totalSuccess += data.success;
+        totalUpdated += data.updated?.length || 0;
         allDuplicates = [...allDuplicates, ...(data.duplicates || [])];
         allInvalid = [...allInvalid, ...(data.invalid || [])];
 
@@ -420,10 +389,11 @@ export default function FinishedGoodsStockClient() {
         setImportProgress({ current, total, percent });
       }
 
-      setImportResult({ success: totalSuccess, duplicates: allDuplicates.length, invalid: allInvalid.length });
+      setImportResult({ success: totalSuccess, updated: totalUpdated, duplicates: allDuplicates.length, invalid: allInvalid.length });
       setImportDuplicates(allDuplicates);
       setImportInvalid(allInvalid);
       fetchDemandData();
+      loadPricing();
     } catch (e: any) {
       toast.error(e?.response?.data?.error || "Bulk import failed");
     } finally {
@@ -1099,7 +1069,7 @@ export default function FinishedGoodsStockClient() {
                     <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">HQ Available</th>
                     <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">HQ Reserved</th>
                     <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">In-Transit</th>
-                    <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-right">Selling Price (C · D · F)</th>
+                    <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-right">Selling Price (C · D · LF · UF)</th>
                     {pricingShowCost && <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-right">Inventory Value</th>}
                     {hasAnyBranchHoldings && <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">Branch Holdings</th>}
                     <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-right">Franchise Demand</th>
@@ -1177,8 +1147,8 @@ export default function FinishedGoodsStockClient() {
                           const pr = pricingOf(item.sku);
                           if (!pr) return <span className="text-slate-400">—</span>;
                           return (
-                            <Link href="/sales/set-price" title="Customer · Dealer · Franchise (excl. GST) — edit in Set Price" className="hover:underline">
-                              {PRICE_TIERS.map((t, i) => (
+                            <Link href="/sales/set-price" title="Customer · Dealer · Local Franchise · Upcountry Franchise (excl. GST) — edit in Set Price" className="hover:underline">
+                              {SKU_PRICE_FIELDS.filter((t) => t.selling).map((t, i) => (
                                 <span key={t.key} className={clsx("font-semibold", pr[t.key] != null ? "text-slate-800 dark:text-white" : "text-amber-600")}>
                                   {i > 0 && <span className="text-slate-300"> · </span>}
                                   {pr[t.key] != null ? formatINR(pr[t.key]) : "—"}
@@ -1387,18 +1357,19 @@ export default function FinishedGoodsStockClient() {
                 <CheckCircle2 size={32} />
               </div>
               <p className="text-lg font-bold text-slate-800 dark:text-white">
-                {importResult.success + importResult.duplicates + importResult.invalid} rows processed
+                {importResult.success + importResult.updated + importResult.duplicates + importResult.invalid} rows processed
               </p>
               <div className="flex items-center justify-center gap-4 text-sm font-semibold">
-                <span className="text-emerald-600">{importResult.success} Imported</span>
-                {importResult.duplicates > 0 && <span className="text-amber-600">{importResult.duplicates} Already exist</span>}
-                {importResult.invalid > 0 && <span className="text-rose-600">{importResult.invalid} Invalid</span>}
+                <span className="text-emerald-600">{importResult.success} New</span>
+                {importResult.updated > 0 && <span className="text-blue-600">{importResult.updated} Prices updated</span>}
+                {importResult.duplicates > 0 && <span className="text-amber-600">{importResult.duplicates} No change</span>}
+                {importResult.invalid > 0 && <span className="text-rose-600">{importResult.invalid} Not saved</span>}
               </div>
             </div>
 
             {importDuplicates.length > 0 && (
               <div>
-                <p className="text-xs font-bold text-amber-600 uppercase tracking-wider mb-1.5">Already Exist</p>
+                <p className="text-xs font-bold text-amber-600 uppercase tracking-wider mb-1.5">No change (already up to date)</p>
                 <div className="border border-amber-100 rounded-xl overflow-hidden max-h-[25vh] overflow-y-auto">
                   <table className="w-full text-xs">
                     <thead className="bg-amber-50 sticky top-0">
@@ -1422,7 +1393,7 @@ export default function FinishedGoodsStockClient() {
 
             {importInvalid.length > 0 && (
               <div>
-                <p className="text-xs font-bold text-rose-600 uppercase tracking-wider mb-1.5">Invalid</p>
+                <p className="text-xs font-bold text-rose-600 uppercase tracking-wider mb-1.5">Not saved</p>
                 <div className="border border-rose-100 rounded-xl overflow-hidden max-h-[25vh] overflow-y-auto">
                   <table className="w-full text-xs">
                     <thead className="bg-rose-50 sticky top-0">
@@ -1463,6 +1434,16 @@ export default function FinishedGoodsStockClient() {
               </button>
             </div>
 
+            {importRows.length > 0 && (
+              <label className="flex items-start gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input type="checkbox" checked={importInclGst} onChange={(e) => setImportInclGst(e.target.checked)} className="mt-0.5 accent-[#f58220]" />
+                <span>
+                  Franchise and dealer prices in this file already include GST.
+                  <span className="block text-slate-400">Leave it off if GST is added on top. MRP always includes GST.</span>
+                </span>
+              </label>
+            )}
+
             {importRows.length === 0 ? (
               <div
                 onClick={() => importFileRef.current?.click()}
@@ -1480,7 +1461,7 @@ export default function FinishedGoodsStockClient() {
                 </button>
               </div>
             ) : (
-              <div className="border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden max-h-[50vh] overflow-y-auto shadow-2xs">
+              <div className="border border-slate-200/80 dark:border-slate-800 rounded-2xl max-h-[50vh] overflow-auto shadow-2xs">
                 <table className="w-full text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-900/90 sticky top-0 z-10 border-b border-slate-200/60 dark:border-slate-800">
                     <tr>
@@ -1489,7 +1470,9 @@ export default function FinishedGoodsStockClient() {
                       <th className="py-3 px-3 text-left font-bold text-slate-500">Size</th>
                       <th className="py-3 px-3 text-left font-bold text-slate-500">Unit</th>
                       <th className="py-3 px-3 text-left font-bold text-slate-500">GST %</th>
-                      <th className="py-3 px-3 text-left font-bold text-slate-500">Selling Price</th>
+                      {IMPORT_PRICE_COLUMNS.map((c) => (
+                        <th key={c.key} className="py-3 px-3 text-right font-bold text-slate-500">{c.label}</th>
+                      ))}
                       <th className="py-3 px-3 text-left font-bold text-slate-500">Auto SKU</th>
                       <th className="py-3 px-4 text-left font-bold text-slate-500">Status</th>
                     </tr>
@@ -1501,15 +1484,13 @@ export default function FinishedGoodsStockClient() {
                         <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200">{row.name || "—"}</td>
                         <td className="py-3 px-3 text-slate-600 dark:text-slate-400">{row.size || "—"}</td>
                         <td className="py-3 px-3 text-slate-600 dark:text-slate-400">{row.unit || "—"}</td>
-                        <td className="py-3 px-3 text-slate-600 dark:text-slate-400">{row.gstPercent ? `${row.gstPercent}%` : "5 (default)"}</td>
-                        <td className="py-3 px-3">
-                          {row.sellingPrice ? (
-                            <span className="text-slate-700 dark:text-slate-300 font-medium">₹{row.sellingPrice}</span>
-                          ) : (
-                            <span className="text-[#f58220] font-bold">₹0 (no price set)</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-slate-500 font-mono">{row.name ? previewSku(row.name, row.size, row.unit) : "—"}</td>
+                        <td className="py-3 px-3 text-slate-600 dark:text-slate-400">{row.gstPercent ? `${row.gstPercent}%` : "5 (new items)"}</td>
+                        {IMPORT_PRICE_COLUMNS.map((c) => (
+                          <td key={c.key} className="py-3 px-3 text-right text-slate-700 dark:text-slate-300 font-medium whitespace-nowrap">
+                            {row[c.key] ? `₹${row[c.key]}` : "—"}
+                          </td>
+                        ))}
+                        <td className="py-3 px-3 text-slate-500 font-mono">{importSkus[i] || "—"}</td>
                         <td className="py-3 px-4">
                           {row.error ? (
                             <span className="text-rose-500 dark:text-rose-400 font-bold">{row.error}</span>

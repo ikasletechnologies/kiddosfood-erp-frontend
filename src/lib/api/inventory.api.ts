@@ -13,12 +13,16 @@ export const productsFullApi = {
   create: (data: any) => api.post('/api/products', data),
   update: (id: string, data: any) => api.patch(`/api/products/${id}`, data),
   delete: (id: string) => api.delete(`/api/products/${id}`),
-  // Finished Good catalog only — never creates stock (currentStock stays 0).
-  // sellingPrice sets Product.basePrice, the only thing POS reads for
-  // price — omit it and the product imports at ₹0. Never aborts on one bad
-  // row; returns per-row success/duplicate/invalid buckets.
-  bulkImport: (rows: Array<{ category?: string; name: string; size?: string; unit?: string; gstPercent?: number; sellingPrice?: number }>) =>
-    api.post('/api/products/bulk-import', { rows }),
+  // Finished Good catalog and prices only — never creates stock. Creates new
+  // products and updates the prices of existing ones. Never aborts on one bad
+  // row; returns per-row created/updated/duplicates (no change)/invalid buckets.
+  bulkImport: (
+    rows: Array<{
+      category?: string; name: string; size?: string; unit?: string; gstPercent?: number;
+      sellingPrice?: number; dealerPrice?: number; franchisePrice?: number; upcountryFranchisePrice?: number; mrp?: number;
+    }>,
+    options: { channelPricesIncludeGst?: boolean } = {}
+  ) => api.post('/api/products/bulk-import', { rows, ...options }),
 };
 
 export const recipesApi = {

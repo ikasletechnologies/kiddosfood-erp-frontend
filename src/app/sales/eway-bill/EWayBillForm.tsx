@@ -285,7 +285,7 @@ export default function EWayBillForm({ masters, editing, initialInvoiceId, onExi
               <button onClick={() => save()} disabled={saving} className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-5 text-sm font-semibold text-[#142b4b] shadow-sm hover:bg-slate-50 disabled:opacity-60 dark:border-white/10 dark:bg-card dark:text-white">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {editing ? "Save Changes" : "Save Draft"}
               </button>
-              <button type="button" disabled={saving} onClick={() => save(true)} title="Validate the draft; official generation requires an authorised integration" className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#075dcc] px-5 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-70">
+              <button type="button" disabled={saving} onClick={() => save(true)} title={masters.generationAvailable ? "Save, check and generate the official E-Way Bill" : masters.generationMessage || "Check the draft; generation needs the E-Way Bill API setup"} className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#075dcc] px-5 text-sm font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-70">
                 <FileCheck2 className="h-4 w-4" /> Generate E-Way Bill
               </button>
             </div>
@@ -598,7 +598,7 @@ export default function EWayBillForm({ masters, editing, initialInvoiceId, onExi
           <div className="flex flex-wrap items-center justify-end gap-3">
             <button onClick={cancelDraft} className="h-10 rounded-md border border-slate-300 bg-white px-5 text-sm font-semibold text-[#142b4b] hover:bg-slate-50 dark:border-white/10 dark:bg-card dark:text-white">Cancel</button>
             <button onClick={() => save()} disabled={saving} className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-5 text-sm font-semibold text-[#142b4b] hover:bg-slate-50 disabled:opacity-60 dark:border-white/10 dark:bg-card dark:text-white">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {editing ? "Save Changes" : "Save Draft"}</button>
-            <button type="button" disabled={saving} onClick={() => save(true)} title="Validate the draft; official generation requires an authorised integration" className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#075dcc] px-5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-70"><FileCheck2 className="h-4 w-4" /> Validate & Generate</button>
+            <button type="button" disabled={saving} onClick={() => save(true)} title={masters.generationAvailable ? "Save, check and generate the official E-Way Bill" : masters.generationMessage || "Check the draft; generation needs the E-Way Bill API setup"} className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#075dcc] px-5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-70"><FileCheck2 className="h-4 w-4" /> Validate & Generate</button>
           </div>
         </div>
       </div>

@@ -11,9 +11,11 @@ export const ewayBillApi = {
   create: (data: any) => api.post('/api/eway-bills', data),
   update: (id: string, data: any) => api.patch(`/api/eway-bills/${id}`, data),
   remove: (id: string) => api.delete(`/api/eway-bills/${id}`),
-  markGenerated: (id: string, data: { ewbNumber: string; ewbDate?: string; validUntil?: string }) => api.post(`/api/eway-bills/${id}/generate`, data),
   validate: (id: string) => api.post(`/api/eway-bills/${id}/validate`),
   submit: (id: string) => api.post(`/api/eway-bills/${id}/submit`),
+  // Looks the bill up on the portal: settles an uncertain generation, or
+  // refreshes an issued bill's validity / cancelled state.
+  reconcile: (id: string) => api.post(`/api/eway-bills/${id}/reconcile`),
   updateVehicle: (id: string, data: any) => api.post(`/api/eway-bills/${id}/vehicle`, data),
   extendValidity: (id: string, data: any) => api.post(`/api/eway-bills/${id}/extend`, data),
   cancel: (id: string, data: { reasonCode: string; remarks?: string }) => api.post(`/api/eway-bills/${id}/cancel`, data),

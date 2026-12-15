@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import {
-  ArrowLeft, Pencil, Trash2, Download, Printer, CheckCircle2, Truck, Clock, XCircle, Loader2, ExternalLink, AlertTriangle, History,
+  ArrowLeft, Pencil, Trash2, Download, Printer, CheckCircle2, Truck, Clock, XCircle, Loader2, ExternalLink, AlertTriangle, History, RefreshCw,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { ewayBillApi } from "@/lib/api";
@@ -12,7 +12,7 @@ import { Modal } from "@/components/ui/Modal";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils";
 import {
   S, GST_STATES, Masters, STATUS_BADGE, STATUS_LABEL, SOURCE_LABELS, TRANSACTION_TYPES,
-  stateName, timeLeft, apiError, formatEwbNo, downloadJson, nowLocalInput,
+  stateName, timeLeft, apiError, formatEwbNo, downloadJson,
 } from "./ewaybill-ui";
 
 type Action = null | "generate" | "vehicle" | "extend" | "cancel" | "delete";
@@ -39,9 +39,18 @@ export default function EWayBillDetail({ masters, row, onBack, onEdit, onChanged
   const canCancel = row.status === "GENERATED" && row.ewbDate && now - new Date(row.ewbDate).getTime() <= 24 * HOUR;
   const canExtend = row.status === "GENERATED" && validUntil && now >= validUntil - 8 * HOUR && now <= validUntil + 8 * HOUR;
   const canUpdateVehicle = row.status === "GENERATED" && (!validUntil || validUntil > now);
+  const editable = row.status === "DRAFT" || row.status === "FAILED";
+  const testBill = row.provider === "PERIONE_SANDBOX";
+  const viaApi = !!row.provider; // issued through the API, so changes go to the portal too
   const interState = row.actFromStateCode !== row.actToStateCode;
 
   const open = (a: Action, init: any = {}) => { setF(init); setAction(a); };
+
+  const generate = async () => {
+    const check = await ewayBillApi.validate(row.id);
+    if (!check.data.valid) throw new Error(check.data.errors.join("\n"));
+    return ewayBillApi.submit(row.id);
+  };
 
   const run = async (fn: () => Promise<any>, ok: string) => {
     setBusy(true);
@@ -52,11 +61,18 @@ export default function EWayBillDetail({ masters, row, onBack, onEdit, onChanged
       // delete returns { success } rather than a row
       onChanged(res?.data?.id ? res.data : null);
     } catch (e) {
-      showToast(apiError(e, "Action failed"), "error");
+      showToast(apiError(e, e instanceof Error && !("response" in e) ? e.message : "Action failed"), "error");
+      // The attempt may have changed the record (failed, or waiting to be checked).
+      if (fn === generate || fn === checkStatus) {
+        setAction(null);
+        ewayBillApi.getById(row.id).then((r) => onChanged(r.data)).catch(() => {});
+      }
     } finally {
       setBusy(false);
     }
   };
+
+  const checkStatus = () => ewayBillApi.reconcile(row.id);
 
   const exportJson = async () => {
     try {
@@ -82,13 +98,19 @@ export default function EWayBillDetail({ masters, row, onBack, onEdit, onChanged
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap justify-end">
-          {row.status === "DRAFT" && (
+          {editable && (
             <>
               <button onClick={() => open("delete")} className={S.btnDanger}><Trash2 className="h-4 w-4" /> Delete</button>
               <button onClick={onEdit} className={S.btnSecondary}><Pencil className="h-4 w-4" /> Edit</button>
-              <button onClick={exportJson} className={S.btnSecondary}><Download className="h-4 w-4" /> Download JSON</button>
-              {row.sourceType !== "SALE_INVOICE" && <button onClick={() => open("generate", { ewbDate: nowLocalInput() })} className={S.btnPrimary}><CheckCircle2 className="h-4 w-4" /> Record EWB No.</button>}
+              {row.status === "DRAFT" && <button onClick={exportJson} className={S.btnSecondary}><Download className="h-4 w-4" /> Download JSON</button>}
+              {masters.generationAvailable && <button onClick={() => open("generate")} className={S.btnPrimary}><CheckCircle2 className="h-4 w-4" /> {row.status === "FAILED" ? "Try Again" : "Generate E-Way Bill"}</button>}
             </>
+          )}
+          {testBill && !editable && <button onClick={() => open("delete")} className={S.btnDanger}><Trash2 className="h-4 w-4" /> Delete Test Bill</button>}
+          {(row.status === "PROCESSING" || (viaApi && row.status === "GENERATED")) && (
+            <button onClick={() => run(checkStatus, "Checked with the portal")} disabled={busy} className={row.status === "PROCESSING" ? S.btnPrimary : S.btnSecondary}>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Check Status
+            </button>
           )}
           {canCancel && <button onClick={() => open("cancel")} className={S.btnDanger}><XCircle className="h-4 w-4" /> Cancel EWB</button>}
           {canExtend && (
@@ -108,12 +130,35 @@ export default function EWayBillDetail({ masters, row, onBack, onEdit, onChanged
       <div className="print:p-0">
         <div className={clsx(S.container, "print:p-0 print:max-w-none")}>
           {/* Status banner */}
-          {row.status === "DRAFT" && (
+          {testBill && row.ewbNumber && (
+            <div className="rounded-xl px-4 py-3 text-sm border bg-amber-50 border-amber-300 text-amber-900 font-semibold flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4" /> TEST BILL (sandbox) — not valid for moving goods.
+            </div>
+          )}
+          {row.status === "PROCESSING" && (
+            <div className="print:hidden rounded-xl px-4 py-3 text-sm border bg-blue-50 dark:bg-blue-500/10 border-blue-200 dark:border-blue-500/20 text-blue-800 dark:text-blue-300">
+              <div className="font-semibold">The portal has not confirmed this E-Way Bill yet</div>
+              <p className="text-xs mt-0.5">{row.generationError || "It may already have been issued."} Click <b>Check Status</b>; do not create another one.</p>
+            </div>
+          )}
+          {row.status === "FAILED" && (
+            <div className="print:hidden rounded-xl px-4 py-3 text-sm border bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-300">
+              <div className="font-semibold">Not generated</div>
+              <p className="text-xs mt-0.5">{row.generationError || "The E-Way Bill service rejected this draft."} Edit the draft to correct it, then try again.</p>
+            </div>
+          )}
+          {row.status === "DRAFT" && masters.generationAvailable && (
+            <div className="print:hidden bg-orange-50/60 dark:bg-orange-500/5 border border-orange-200 dark:border-orange-500/20 rounded-xl px-4 py-3 text-sm text-orange-900 dark:text-orange-200">
+              <div className="font-semibold">Draft only — no official E-Way Bill has been generated</div>
+              <p className="text-xs mt-0.5">Click <b>Generate E-Way Bill</b> to get the official number. {masters.generationMessage}</p>
+            </div>
+          )}
+          {row.status === "DRAFT" && !masters.generationAvailable && (
             <div className="print:hidden bg-orange-50/60 dark:bg-orange-500/5 border border-orange-200 dark:border-orange-500/20 rounded-xl px-4 py-3 text-sm text-orange-900 dark:text-orange-200">
               <div className="font-semibold mb-1">Draft only — no official E-Way Bill has been generated</div>
               <ol className="list-decimal pl-5 text-xs space-y-0.5 text-orange-800 dark:text-orange-300">
                 <li>Click <b>Download JSON</b> and upload it at <a className="underline inline-flex items-center gap-0.5" href="https://ewaybillgst.gov.in" target="_blank" rel="noreferrer">ewaybillgst.gov.in <ExternalLink className="h-3 w-3" /></a> → e-Waybill → Generate Bulk.</li>
-                {row.sourceType === "SALE_INVOICE" ? <li>Official response synchronisation requires an authorised NIC/GSP integration. This ERP record remains a draft.</li> : <><li>Copy the 12-digit E-Way Bill number the portal issues.</li><li>Click <b>Record EWB No.</b> and enter it here to activate tracking.</li></>}
+                <li>The number issued there is not copied back, so this record stays a draft. {masters.generationMessage}</li>
               </ol>
             </div>
           )}
@@ -258,25 +303,14 @@ export default function EWayBillDetail({ masters, row, onBack, onEdit, onChanged
       </div>
 
       {/* ── Action modals ─────────────────────────────────────────────── */}
-      <Modal isOpen={action === "generate"} onClose={() => setAction(null)} title="Record E-Way Bill Number" size="sm"
-        footer={<Footer busy={busy} onCancel={() => setAction(null)} label="Mark as Generated"
-          onOk={() => run(() => ewayBillApi.markGenerated(row.id, {
-            ewbNumber: f.ewbNumber, ewbDate: f.ewbDate ? new Date(f.ewbDate).toISOString() : undefined,
-            validUntil: f.validUntil ? new Date(f.validUntil).toISOString() : undefined,
-          }), "E-Way Bill marked as generated")} />}>
-        <div className="space-y-3">
-          <p className="text-xs text-gray-500 dark:text-slate-400">Enter the number issued by the e-way bill portal for {row.docType} {row.docNo}.</p>
-          <L label="E-Way Bill No. (12 digits)" required>
-            <input className={clsx(S.input, "font-mono tracking-wider")} inputMode="numeric" maxLength={14} autoFocus
-              value={f.ewbNumber || ""} onChange={(e) => setF({ ...f, ewbNumber: e.target.value.replace(/[^\d]/g, "") })} placeholder="3410 1234 5678" />
-          </L>
-          <L label="Generated Date & Time">
-            <input type="datetime-local" className={S.input} value={f.ewbDate || ""} onChange={(e) => setF({ ...f, ewbDate: e.target.value })} />
-          </L>
-          <L label="Valid Upto (optional — as printed by portal)">
-            <input type="datetime-local" className={S.input} value={f.validUntil || ""} onChange={(e) => setF({ ...f, validUntil: e.target.value })} />
-          </L>
-          <p className="text-[11px] text-gray-400 dark:text-slate-500">Leave blank to calculate from distance: {row.transDistance} km → {Math.max(1, Math.ceil(row.transDistance / (row.vehicleType === "O" ? 20 : 200)))} day(s).</p>
+      <Modal isOpen={action === "generate"} onClose={() => setAction(null)} title="Generate E-Way Bill" size="sm"
+        footer={<Footer busy={busy} onCancel={() => setAction(null)} label="Generate"
+          onOk={() => run(generate, "E-Way Bill generated")} />}>
+        <div className="space-y-2 text-sm text-gray-600 dark:text-slate-300">
+          <p>Generate the E-Way Bill for {row.docType} {row.docNo} ({formatCurrency(row.totInvValue)}) to {row.toTradeName}?</p>
+          <p className="text-xs text-gray-500 dark:text-slate-400">{masters.generationTestMode
+            ? "Test environment: the number issued is not valid for moving goods."
+            : "This creates the official bill on the government portal. It can only be cancelled within 24 hours."}</p>
         </div>
       </Modal>
 
@@ -322,6 +356,9 @@ export default function EWayBillDetail({ masters, row, onBack, onEdit, onChanged
             <L label="Current Place" required><input className={S.input} value={f.fromPlace || ""} onChange={(e) => setF({ ...f, fromPlace: e.target.value })} /></L>
             <L label="Current State" required><StateSelect value={f.fromStateCode} onChange={(v) => setF({ ...f, fromStateCode: v })} /></L>
           </div>
+          {viaApi && <L label="Current Pincode" required>
+            <input className={S.input} inputMode="numeric" maxLength={6} value={f.fromPincode || ""} onChange={(e) => setF({ ...f, fromPincode: e.target.value.replace(/\D/g, "") })} />
+          </L>}
           <L label="Remaining Distance (km)" required>
             <input type="number" min={1} className={S.input} value={f.remainingKm || ""} onChange={(e) => setF({ ...f, remainingKm: e.target.value })} />
           </L>
@@ -340,7 +377,7 @@ export default function EWayBillDetail({ masters, row, onBack, onEdit, onChanged
           onOk={() => run(() => ewayBillApi.cancel(row.id, f), "E-Way Bill cancelled")} />}>
         <div className="space-y-3">
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            Cancel it on the portal as well. Cancellation is only allowed within 24 hours of generation
+            {viaApi ? "This also cancels it on the portal." : "Cancel it on the portal as well."} Cancellation is only allowed within 24 hours of generation
             {row.ewbDate ? ` (until ${formatDateTime(new Date(new Date(row.ewbDate).getTime() + 24 * HOUR))})` : ""}.
           </p>
           <L label="Reason" required>
@@ -353,10 +390,10 @@ export default function EWayBillDetail({ masters, row, onBack, onEdit, onChanged
         </div>
       </Modal>
 
-      <Modal isOpen={action === "delete"} onClose={() => setAction(null)} title="Delete Draft" size="sm"
+      <Modal isOpen={action === "delete"} onClose={() => setAction(null)} title={editable ? "Delete Draft" : "Delete Test Bill"} size="sm"
         footer={<Footer busy={busy} onCancel={() => setAction(null)} label="Delete" danger
-          onOk={() => run(() => ewayBillApi.remove(row.id), "Draft deleted")} />}>
-        <p className="text-sm text-gray-600 dark:text-slate-300">Delete draft {row.refNumber} for {row.docType} {row.docNo}? This cannot be undone.</p>
+          onOk={() => run(() => ewayBillApi.remove(row.id), editable ? "Draft deleted" : "Test bill deleted")} />}>
+        <p className="text-sm text-gray-600 dark:text-slate-300">Delete {editable ? "draft" : "test bill"} {row.refNumber} for {row.docType} {row.docNo}? This cannot be undone.</p>
       </Modal>
     </div>
   );

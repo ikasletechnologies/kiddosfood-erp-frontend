@@ -12,15 +12,17 @@ import { S, Masters, STATUS_BADGE, STATUS_LABEL, SOURCE_LABELS, timeLeft, apiErr
 import { useLatestRequest, useSearchTerm } from "@/lib/hooks/useSearch";
 
 // E-Way Bill register (Sales menu).
-// the Sale Invoice screen. EWB numbers come from the NIC portal — drafts are
-// exported as the portal's bulk-upload JSON, then the issued number is
-// recorded back here (see EWayBillService on the backend).
+// the Sale Invoice screen. Official numbers come from the e-way bill API
+// (see EWayBillService on the backend); drafts can also be exported as the
+// portal's bulk-upload JSON.
 
 type View = { name: "list" } | { name: "form"; editing?: any; sourceInvoiceId?: string } | { name: "detail"; row: any };
 
 const TABS = [
   { key: "ALL", label: "All" },
   { key: "DRAFT", label: "Draft" },
+  { key: "PROCESSING", label: "Checking" },
+  { key: "FAILED", label: "Failed" },
   { key: "GENERATED", label: "Active" },
   { key: "EXPIRED", label: "Expired" },
   { key: "CANCELLED", label: "Cancelled" },
@@ -306,7 +308,7 @@ export default function EWayBillPage() {
                         <td className="px-4 py-3 text-xs text-gray-600 dark:text-slate-400 whitespace-nowrap">{formatDate(r.docDate)}</td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           {r.ewbNumber ? (
-                            <span className="font-mono font-bold text-orange-600 dark:text-orange-400 text-xs">{formatEwbNo(r.ewbNumber)}</span>
+                            <span className="font-mono font-bold text-orange-600 dark:text-orange-400 text-xs">{formatEwbNo(r.ewbNumber)}{r.provider === "PERIONE_SANDBOX" && <span className="ml-1.5 text-amber-600">TEST</span>}</span>
                           ) : (
                             <span className="text-xs text-gray-400 dark:text-slate-500">Not yet generated</span>
                           )}

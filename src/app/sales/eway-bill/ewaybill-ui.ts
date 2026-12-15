@@ -92,6 +92,8 @@ export const SOURCE_LABELS: Record<string, string> = {
 
 export const STATUS_BADGE: Record<string, string> = {
   DRAFT: "bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-white/10",
+  PROCESSING: "bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/20",
+  FAILED: "bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/20",
   GENERATED: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20",
   EXPIRED: "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/20",
   CANCELLED: "bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/20",
@@ -99,6 +101,8 @@ export const STATUS_BADGE: Record<string, string> = {
 
 export const STATUS_LABEL: Record<string, string> = {
   DRAFT: "Draft",
+  PROCESSING: "Checking",
+  FAILED: "Failed",
   GENERATED: "Active",
   EXPIRED: "Expired",
   CANCELLED: "Cancelled",
@@ -106,6 +110,9 @@ export const STATUS_LABEL: Record<string, string> = {
 
 export interface Masters {
   generationAvailable?: boolean;
+  /** The connected API is a test environment: its bills have no legal value. */
+  generationTestMode?: boolean;
+  generationMessage?: string;
   subSupplyTypes: Record<string, string>;
   supplyDocMatrix: Record<string, Record<string, string[]>>;
   docTypes: Record<string, string>;
@@ -161,8 +168,3 @@ export function downloadJson(data: any, filename: string) {
 }
 
 // datetime-local value for "now" in the browser's local time
-export function nowLocalInput() {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 16);
-}
