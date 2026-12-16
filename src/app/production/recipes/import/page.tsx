@@ -8,6 +8,7 @@ import { toast } from "react-hot-toast";
 import { ArrowLeft, Check, ChevronRight, FileText, History, RefreshCw, Search, SkipForward, Undo2, Upload, AlertTriangle } from "lucide-react";
 import { productsApi, recipeImportsApi } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
+import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
 import {
   ISSUE_LABEL, ImportedRecipe, MATCH_LABEL, QTY_UNITS, RecipeDraft, draftProblems, initialDraft, toDecision,
 } from "@/lib/recipe-import";
@@ -90,6 +91,8 @@ function RecipeImport() {
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [products, setProducts] = useState<any[]>([]);
+  const [productsFailed, setProductsFailed] = useState(false);
+  const [productsLoading, setProductsLoading] = useState(false);
 
   const loadSessions = useCallback(() => {
     setSessionsLoading(true);
@@ -100,10 +103,18 @@ function RecipeImport() {
       .finally(() => setSessionsLoading(false));
   }, []);
 
+  const loadProducts = useCallback(() => {
+    setProductsLoading(true);
+    productsApi.getAll()
+      .then((res) => { setProducts(res.data || []); setProductsFailed(false); })
+      .catch(() => setProductsFailed(true))
+      .finally(() => setProductsLoading(false));
+  }, []);
+
   useEffect(() => {
     loadSessions();
-    productsApi.getAll().then((res) => setProducts(res.data || [])).catch(() => {});
-  }, [loadSessions]);
+    loadProducts();
+  }, [loadSessions, loadProducts]);
 
   /** Loads a review; drafts the operator hasn't edited are rebuilt (to pick up learned matches). */
   const applyReview = useCallback((data: Review, keepTouched: Set<string>) => {
@@ -267,6 +278,13 @@ function RecipeImport() {
         </div>
         )}
       </header>
+
+      <LoadErrorNotice
+        failed={productsFailed ? ["Product list"] : []}
+        onRetry={loadProducts}
+        retrying={productsLoading}
+        detail="Product search for linking recipes will find nothing until it loads. Your review is not affected."
+      />
 
       {!importId && (
         <ImportHistory

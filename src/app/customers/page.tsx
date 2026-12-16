@@ -17,6 +17,7 @@ import PartyStatement from "@/components/documents/PartyStatement";
 import TransactionActionsMenu from "@/components/documents/TransactionActionsMenu";
 import { customersApi, franchiseApi, posApi, settingsApi } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
 
 const FALLBACK_COMPANY = {
   name: "My Restaurant",
@@ -58,6 +59,8 @@ export default function PartiesPage() {
   const [activeTab, setActiveTab] = useState<"TRANSACTIONS" | "ITEMS">("TRANSACTIONS");
   const [customerItems, setCustomerItems] = useState<any[]>([]);
   const [customerItemsLoading, setCustomerItemsLoading] = useState(false);
+  const [customerItemsFailed, setCustomerItemsFailed] = useState(false);
+  const [customerItemsAttempt, setCustomerItemsAttempt] = useState(0); // bumped by Retry
   const [itemSearchQuery, setItemSearchQuery] = useState("");
   const [isItemSearchOpen, setIsItemSearchOpen] = useState(false);
 
@@ -221,6 +224,7 @@ export default function PartiesPage() {
   useEffect(() => {
     let isCancelled = false;
     const fetchCustomerItems = async () => {
+      setCustomerItemsFailed(false);
       if (!selectedCustomerId) {
         setCustomerItems([]);
         return;
@@ -235,6 +239,7 @@ export default function PartiesPage() {
         console.error("Failed to fetch customer items", error);
         if (!isCancelled) {
           setCustomerItems([]);
+          setCustomerItemsFailed(true);
         }
       } finally {
         if (!isCancelled) {
@@ -246,7 +251,7 @@ export default function PartiesPage() {
     return () => {
       isCancelled = true;
     };
-  }, [selectedCustomerId]);
+  }, [selectedCustomerId, customerItemsAttempt]);
 
   const filteredItems = React.useMemo(() => {
     if (!itemSearchQuery.trim()) return customerItems;
@@ -1060,6 +1065,16 @@ export default function PartiesPage() {
                         <tr>
                           <td colSpan={5} className="px-5 py-12 text-center text-xs font-semibold text-slate-400 animate-pulse">
                             Loading product sales history...
+                          </td>
+                        </tr>
+                      ) : customerItemsFailed ? (
+                        <tr>
+                          <td colSpan={5} className="px-5 py-8">
+                            <LoadErrorNotice
+                              failed={["Products this customer bought"]}
+                              onRetry={() => setCustomerItemsAttempt((n) => n + 1)}
+                              detail="This does not mean nothing was sold."
+                            />
                           </td>
                         </tr>
                       ) : filteredItems.length === 0 ? (

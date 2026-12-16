@@ -19,6 +19,8 @@ import RecordPaymentModal from "./RecordPaymentModal";
 import POAdvancePayment from "./POAdvancePayment";
 import POReceivingHistory from "./POReceivingHistory";
 import { toast } from "react-hot-toast";
+import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
+import { loadFailed, trackLoad } from "@/lib/load-sources";
 import { formatDate, formatCurrency, formatQuantity, formatERPNumber } from "@/lib/utils";
 
 interface POItem {
@@ -84,6 +86,7 @@ export default function PurchaseOrdersClient() {
   const [materials, setMaterials] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [failedLookups, setFailedLookups] = useState<string[]>([]);
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
@@ -161,17 +164,17 @@ export default function PurchaseOrdersClient() {
     setLoading(true);
     setOrdersError(null);
     try {
-      // The PO list itself is reported on its own — swallowing its failure into
-      // an empty array (as the other, secondary lookups below do) made a real
-      // fetch failure indistinguishable from "you have no purchase orders yet",
-      // hiding backend errors behind a misleading empty state.
+      // A failed PO list is shown as an error in the table; a failed lookup is
+      // named in the notice above it, so neither is mistaken for "no records".
+      const failed: string[] = [];
       const [poRes, vRes, rmRes, cpRes, aRes] = await Promise.all([
         purchaseOrdersApi.getAll(),
-        vendorsApi.getAll().catch(() => ({ data: [] })),
-        rawMaterialsApi.getAll(false, undefined, 'FINISHED_GOOD').catch(() => ({ data: [] })),
-        settingsApi.getCompanyProfile().catch(() => ({ data: null })),
-        accountsApi.getAll().catch(() => ({ data: [] }))
+        trackLoad(failed, "Vendors", vendorsApi.getAll()),
+        trackLoad(failed, "Materials", rawMaterialsApi.getAll(false, undefined, 'FINISHED_GOOD')),
+        trackLoad(failed, "Company profile", settingsApi.getCompanyProfile(), null),
+        trackLoad(failed, "Payment accounts", accountsApi.getAll())
       ]);
+      setFailedLookups(failed);
       setOrders(poRes.data ?? []);
       setVendors(vRes.data ?? []);
       setMaterials(rmRes.data ?? []);
@@ -181,7 +184,7 @@ export default function PurchaseOrdersClient() {
       if (cpRes.data) {
         setCompanyProfile(cpRes.data);
         setEditingProfile(cpRes.data);
-      } else {
+      } else if (!loadFailed(failed, "Company profile")) {
         setEditingProfile({ name: "", gstin: "", address: "", phone: "", email: "", state: "" });
       }
     } catch (e: any) {
@@ -453,6 +456,8 @@ export default function PurchaseOrdersClient() {
       </div>
 
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5 w-full min-w-0">
+        <LoadErrorNotice failed={failedLookups} onRetry={fetchAll} retrying={loading} detail="Those lists will look empty until they load." />
+
         {/* ── Summary Strip ── */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 w-full min-w-0">
           {[

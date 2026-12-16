@@ -15,6 +15,8 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "react-hot-toast";
+import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
+import { loadFailed, trackLoad } from "@/lib/load-sources";
 import InventoryMetricCard from "@/components/modules/inventory/InventoryMetricCard";
 
 type ExpiryStatus = "EXPIRED" | "EXPIRING_SOON" | "VALID";
@@ -81,6 +83,7 @@ export default function FranchiseStockPage() {
   const [unifiedProducts, setUnifiedProducts] = useState<UnifiedFranchiseProduct[]>([]);
   const [branchOrders, setBranchOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failedLoads, setFailedLoads] = useState<string[]>([]);
   const [productFilter, setProductFilter] = useState("");
   const [expiryFilter, setExpiryFilter] = useState("ALL");
   const [searchTerm, setSearchTerm] = useState("");
@@ -102,14 +105,17 @@ export default function FranchiseStockPage() {
       const parsedUser = userStr ? JSON.parse(userStr) : null;
       const effectiveBranchId = branchId || parsedUser?.franchiseId;
 
+      const failed: string[] = [];
       const [invRes, pRes, ordRes, reqRes, soRes, bRes] = await Promise.all([
-        inventoryApi.getInventory(effectiveBranchId, "FINISHED_GOOD").catch(() => ({ data: [] })),
-        productsFullApi.getAll(effectiveBranchId ? { franchiseId: effectiveBranchId } : {}).catch(() => ({ data: [] })),
-        franchiseOrdersApi.getAll(effectiveBranchId ? { franchiseId: effectiveBranchId } : {}).catch(() => ({ data: [] })),
-        franchiseProductRequestsApi.getAll(effectiveBranchId ? { franchiseId: effectiveBranchId } : {}).catch(() => ({ data: [] })),
-        salesApi.getSalesOrders(effectiveBranchId ? { franchiseId: effectiveBranchId } : {}).catch(() => ({ data: [] })),
-        productBatchesApi.getAll({ productId: pid || undefined }).catch(() => ({ data: [] })),
+        trackLoad(failed, "Stock quantities", inventoryApi.getInventory(effectiveBranchId, "FINISHED_GOOD")),
+        trackLoad(failed, "Product list", productsFullApi.getAll(effectiveBranchId ? { franchiseId: effectiveBranchId } : {})),
+        trackLoad(failed, "Orders from HQ", franchiseOrdersApi.getAll(effectiveBranchId ? { franchiseId: effectiveBranchId } : {})),
+        trackLoad(failed, "Stock requests", franchiseProductRequestsApi.getAll(effectiveBranchId ? { franchiseId: effectiveBranchId } : {})),
+        trackLoad(failed, "Sales orders", salesApi.getSalesOrders(effectiveBranchId ? { franchiseId: effectiveBranchId } : {})),
+        trackLoad(failed, "Lots and expiry", productBatchesApi.getAll({ productId: pid || undefined })),
       ]);
+
+      setFailedLoads(failed);
 
       const invItems: any[] = Array.isArray(invRes?.data) ? invRes.data : [];
       const catProducts: any[] = Array.isArray(pRes?.data) ? pRes.data : Array.isArray(pRes?.data?.data) ? pRes.data.data : [];
@@ -378,14 +384,18 @@ export default function FranchiseStockPage() {
   const inTransitByUnit = sumByUnit((i) => i.inTransitStock);
   const pendingDemandByUnit = sumByUnit((i) => i.pendingDemand);
 
+  // A counter whose source failed is unknown, not zero.
+  const unlessFailed = (node: React.ReactNode, ...sources: string[]) =>
+    sources.some((label) => loadFailed(failedLoads, label)) ? <span className="text-2xl font-bold" title="Could not load">—</span> : node;
+
   const stats = {
     totalProducts: unifiedProducts.length,
     inStockSkus,
     lowOrOutSkus,
-    availableStockNode: renderByUnit(availableByUnit),
-    reservedStockNode: renderByUnit(reservedByUnit),
-    inTransitStockNode: renderByUnit(inTransitByUnit),
-    pendingDemandNode: renderByUnit(pendingDemandByUnit),
+    availableStockNode: unlessFailed(renderByUnit(availableByUnit), "Stock quantities", "Product list"),
+    reservedStockNode: unlessFailed(renderByUnit(reservedByUnit), "Sales orders", "Product list"),
+    inTransitStockNode: unlessFailed(renderByUnit(inTransitByUnit), "Orders from HQ", "Product list"),
+    pendingDemandNode: unlessFailed(renderByUnit(pendingDemandByUnit), "Orders from HQ", "Stock requests", "Product list"),
     hasPendingDemand: pendingDemandByUnit.size > 0 || pendingOrdersCount > 0,
     deliveredOrdersCount,
     pendingOrdersCount,
@@ -463,6 +473,13 @@ export default function FranchiseStockPage() {
   return (
     <div className="max-w-[1600px] mx-auto space-y-6 sm:space-y-8 animate-in fade-in duration-500 py-6 px-4 sm:px-6 lg:px-8">
       
+      <LoadErrorNotice
+        failed={failedLoads}
+        onRetry={() => fetchData(productFilter || undefined)}
+        retrying={loading}
+        detail="Quantities below may be wrong until it loads."
+      />
+
       {/* ── Top Section Header ── */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 sm:gap-6 pb-2 w-full min-w-0">
         <div className="min-w-0">

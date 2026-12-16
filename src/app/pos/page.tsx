@@ -22,6 +22,8 @@ import { LineProfit, LossWarning, ProfitSummaryPanel } from "@/components/sales/
 import LotSelector, { LotLineControl } from "@/components/sales/LotSelector";
 import { catalogPrice, LotAllocation, SaleLot } from "@/lib/lot-pricing";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
+import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
+import { trackLoad } from "@/lib/load-sources";
 import { dedupeById, matchesSearch, searchParam, SEARCH_DEBOUNCE_MS } from "@/lib/search";
 
 // ── Party types ────────────────────────────────────────────────────────────────
@@ -141,6 +143,7 @@ export default function POSPage() {
   const [returnSearchResults, setReturnSearchResults] = useState<any[]>([]);
   const [selectedReturnInvoice, setSelectedReturnInvoice] = useState<any>(null);
   const [returnSearchError, setReturnSearchError] = useState("");
+  const [returnSearchFailed, setReturnSearchFailed] = useState<string[]>([]);
   const returnSearchDebounceRef = useRef<NodeJS.Timeout | null>(null);
 
   const handleCreateAccount = async (e: React.FormEvent) => {
@@ -186,6 +189,7 @@ export default function POSPage() {
   // Return Search
   const searchReturnInvoices = useCallback(async (query: string) => {
     const rawQuery = query.trim();
+    setReturnSearchFailed([]);
     if (!rawQuery) {
       setReturnSearchResults([]);
       setReturnSearchError("");
@@ -199,11 +203,13 @@ export default function POSPage() {
     const rawQueryLower = rawQuery.toLowerCase();
 
     try {
+      const failed: string[] = [];
       const [posRes, soRes, foRes] = await Promise.all([
-        posApi.getOrders({ search: cleanQuery }).catch(() => ({ data: [] })),
-        salesApi.getSalesOrders({ search: cleanQuery }).catch(() => ({ data: [] })),
-        franchiseOrdersApi.getAll().catch(() => ({ data: [] })),
+        trackLoad(failed, "POS sales", posApi.getOrders({ search: cleanQuery })),
+        trackLoad(failed, "Sales orders", salesApi.getSalesOrders({ search: cleanQuery })),
+        trackLoad(failed, "Franchise orders", franchiseOrdersApi.getAll()),
       ]);
+      setReturnSearchFailed(failed);
 
       const allPos = posRes.data?.data || posRes.data || [];
       const allSo = soRes.data?.data || soRes.data || [];
@@ -282,7 +288,8 @@ export default function POSPage() {
       setReturnSearchResults(combined);
 
       if (combined.length === 0) {
-        setReturnSearchError(`No active sale invoices found matching "${rawQuery}".`);
+        // "Not found" is only true when every source answered.
+        if (failed.length === 0) setReturnSearchError(`No active sale invoices found matching "${rawQuery}".`);
       } else {
         // Auto-select exact match if present
         const exact = combined.find(c =>
@@ -307,6 +314,7 @@ export default function POSPage() {
     setReturnSearchResults([]);
     setSelectedReturnInvoice(null);
     setReturnSearchError("");
+    setReturnSearchFailed([]);
   };
 
   const handleReturnSearchChange = (val: string) => {
@@ -1827,6 +1835,7 @@ export default function POSPage() {
                         setReturnSearchResults([]);
                         setSelectedReturnInvoice(null);
                         setReturnSearchError("");
+                        setReturnSearchFailed([]);
                       }}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 p-0.5"
                     >
@@ -1842,6 +1851,14 @@ export default function POSPage() {
                   <RefreshCw className="animate-spin text-[#f58220]" size={16} />
                   <span>Searching active sales records...</span>
                 </div>
+              )}
+
+              {!returnSearching && (
+                <LoadErrorNotice
+                  failed={returnSearchFailed}
+                  onRetry={() => searchReturnInvoices(returnSearchQuery)}
+                  detail="The invoice may exist there. Try again."
+                />
               )}
 
               {returnSearchError && !returnSearching && (

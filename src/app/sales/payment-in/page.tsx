@@ -231,6 +231,7 @@ export default function PaymentInPage() {
   const [description, setDescription] = useState("");
   const [chequeNo, setChequeNo] = useState("");
   const [showShareDrop, setShowShareDrop] = useState(false);
+  const [formEntry, setFormEntry] = useState(0); // bumped by Save & New, which stays on the form
   // Receipt document opened from a row's Print / Share action.
   const [receiptView, setReceiptView] = useState<{ receipt: ReceiptData; autoPrint: boolean } | null>(null);
   const [companyProfile, setCompanyProfile] = useState<any>(null);
@@ -371,7 +372,7 @@ export default function PaymentInPage() {
       setSelectedAccountId("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paymentMode, accounts]);
+  }, [paymentMode, accounts, view, formEntry]);
 
   const partySourceList = partyType === "DEALER" ? dealers : partyType === "FRANCHISE" ? franchises : customers;
 
@@ -495,7 +496,7 @@ export default function PaymentInPage() {
     setShowPeriodDrop(false);
   };
 
-  const handleSave = async (isDraft = false) => {
+  const handleSave = async (isDraft = false, then: "list" | "share" | "print" | "new" = "list") => {
     if (!selectedCustomer && !isDraft) { showToast("Please select a party", "error"); return; }
     if ((!amount || Number(amount) <= 0) && !isDraft) { showToast("Enter a valid amount", "error"); return; }
     if (!isDraft) {
@@ -633,10 +634,25 @@ export default function PaymentInPage() {
       }
 
       showToast("Payment recorded successfully", "success");
-      setJustSavedPaymentId((savedRes as any)?.data?.id || null);
+      const saved = (savedRes as any)?.data;
+      const savedReceipt = {
+        ...saved,
+        partyName: selectedCustomer.name,
+        entityType: partyType,
+        invoiceNums: allocationRows.map(row => row.invoice.order?.invoiceNum).filter(Boolean),
+        reference: chequeNo || description || null,
+        accountName: accounts.find((a: any) => a.id === selectedAccountId)?.name,
+      };
+      setJustSavedPaymentId(saved?.id || null);
       resetForm();
       fetchPayments();
+      if (then === "new") {
+        fetchInvoices(); // outstanding balances changed with this payment
+        setFormEntry(n => n + 1);
+        return;
+      }
       setView("list");
+      if (then !== "list") openReceipt(savedReceipt, then === "print");
     } catch (e: any) {
       // FinanceController.recordPayment's validation-error branch responds
       // with `{ message }`, not `{ error }` — reading only `.error` here
@@ -700,7 +716,7 @@ export default function PaymentInPage() {
     if (view === "create") setJustSavedPaymentId(null);
     // Baseline is taken once per entry into the form, not on every edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view]);
+  }, [view, formEntry]);
   const isFormDirty = view === "create" && formBaseline !== null && formSnapshot !== formBaseline;
 
   // Browser-level guard (reload / close tab) while there are unsaved changes.
@@ -1172,7 +1188,7 @@ export default function PaymentInPage() {
           <div className="relative" ref={shareDropRef}>
             <div className="flex">
               <button
-                onClick={() => showToast("Share feature coming soon", "info")}
+                onClick={() => setShowShareDrop(v => !v)}
                 className="px-4 py-1.5 text-sm font-medium text-white bg-[#f58220] hover:bg-[#e8740e] rounded-l border-r border-[#e8740e]"
               >
                 Share
@@ -1183,15 +1199,21 @@ export default function PaymentInPage() {
             </div>
             {showShareDrop && (
               <div className="absolute bottom-full right-0 mb-1 bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded shadow-lg text-sm min-w-[140px] z-50">
-                <button className="w-full px-4 py-2 text-left hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-slate-200 flex items-center gap-2">
-                  <Printer size={13} /> Print
-                </button>
-                <button
-                  className="w-full px-4 py-2 text-left hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-slate-200"
-                  onClick={async () => { setShowShareDrop(false); await handleSave(); }}
-                >
-                  Save &amp; New
-                </button>
+                {([
+                  ["share", "Save & Share receipt", Share2],
+                  ["print", "Save & Print receipt", Printer],
+                  ["new", "Save & New", Plus],
+                ] as const).map(([then, label, Icon]) => (
+                  <button
+                    key={then}
+                    type="button"
+                    disabled={saving}
+                    onClick={() => { setShowShareDrop(false); handleSave(false, then); }}
+                    className="w-full px-4 py-2 text-left hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-slate-200 flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                  >
+                    <Icon size={13} /> {label}
+                  </button>
+                ))}
               </div>
             )}
           </div>

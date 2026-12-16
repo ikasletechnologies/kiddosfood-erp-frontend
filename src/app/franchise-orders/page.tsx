@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   ShoppingCart, Plus, X, RefreshCw, CheckCircle2, Clock,
@@ -16,6 +16,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import GSTInvoice from "@/components/documents/GSTInvoice";
 import { formatDate } from "@/lib/utils";
+import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
+import { loadFailed, trackLoad } from "@/lib/load-sources";
+import { useSubmissionKey } from "@/lib/hooks/useSubmissionKey";
 
 const FALLBACK_COMPANY = {
   name: "Kiddos Food Headquarters",
@@ -251,6 +254,9 @@ export default function FranchiseOrdersPage() {
   const [franchiseData, setFranchiseData] = useState<any>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false); // blocks a second click before React re-renders
+  const submission = useSubmissionKey();
+  const [failedLoads, setFailedLoads] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [orderSearch, setOrderSearch] = useState("");
@@ -274,31 +280,30 @@ export default function FranchiseOrdersPage() {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [ordersRes, productsRes] = await Promise.all([
-        api.get("/api/franchise-orders", {
-          params: isFranchiseAdmin && user?.franchiseId ? { franchiseId: user.franchiseId } : undefined
-        }),
-        api.get("/api/products?stockSource=HQ"),
+      // Each source loads on its own: a failed catalogue must not hide the orders, or the reverse.
+      const failed: string[] = [];
+      const branchId = isFranchiseAdmin ? user?.franchiseId : undefined;
+      const [ordersRes, productsRes, branchRes, franchisesRes, compRes] = await Promise.all([
+        trackLoad(failed, "Orders", api.get("/api/franchise-orders", {
+          params: branchId ? { franchiseId: branchId } : undefined
+        })),
+        trackLoad(failed, "Product list", api.get("/api/products?stockSource=HQ")),
+        branchId ? trackLoad(failed, "Branch account", api.get(`/api/franchise/${branchId}`), null) : null,
+        !isFranchiseAdmin ? trackLoad(failed, "Franchises", api.get("/api/franchise")) : null,
+        api.get("/api/settings/company").catch(() => ({ data: null })),
       ]);
-      const rawOrders: any[] = ordersRes.data ?? [];
-      const scopedOrders = isFranchiseAdmin
-        ? rawOrders.filter((o: any) => !!user?.franchiseId && o.franchiseId === user.franchiseId)
-        : rawOrders;
+      setFailedLoads(failed);
 
-      setOrders(scopedOrders);
-      setProducts((productsRes.data ?? []).filter((p: any) => p.isActive));
-
-      if (isFranchiseAdmin && user?.franchiseId) {
-        const frRes = await api.get(`/api/franchise/${user.franchiseId}`);
-        setFranchiseData(frRes.data);
+      // A source that failed keeps what it showed before.
+      if (!loadFailed(failed, "Orders")) {
+        const rawOrders: any[] = ordersRes.data ?? [];
+        setOrders(isFranchiseAdmin
+          ? rawOrders.filter((o: any) => !!user?.franchiseId && o.franchiseId === user.franchiseId)
+          : rawOrders);
       }
-
-      if (!isFranchiseAdmin) {
-        const franchiseRes = await api.get("/api/franchise");
-        setFranchises(franchiseRes.data ?? []);
-      }
-
-      const compRes = await api.get("/api/settings/company").catch(() => ({ data: null }));
+      if (!loadFailed(failed, "Product list")) setProducts((productsRes.data ?? []).filter((p: any) => p.isActive));
+      if (branchRes?.data) setFranchiseData(branchRes.data);
+      if (franchisesRes && !loadFailed(failed, "Franchises")) setFranchises(franchisesRes.data ?? []);
       if (compRes?.data) setCompanyDetails(compRes.data);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
@@ -317,6 +322,7 @@ export default function FranchiseOrdersPage() {
   }, [user]);
 
   const handleCreate = async () => {
+    if (savingRef.current) return;
     setError("");
     const validItems = orderItems.filter(i => i.productId && i.quantity > 0);
     if (!selectedFranchise || validItems.length === 0) {
@@ -334,9 +340,10 @@ export default function FranchiseOrdersPage() {
       seenProductIds.add(item.productId);
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
-      const res = await api.post("/api/franchise-orders", {
+      const payload = {
         franchiseId: selectedFranchise,
         orderType: "REQUEST",
         paymentType,
@@ -344,7 +351,9 @@ export default function FranchiseOrdersPage() {
         priority,
         notes: notes || undefined,
         items: validItems,
-      });
+      };
+      const res = await api.post("/api/franchise-orders", { ...payload, idempotencyKey: submission.keyFor(payload) });
+      submission.done();
 
       const createdOrder = res?.data;
       const orderNum = createdOrder?.orderNumber || `FO-${Date.now().toString().slice(-4)}`;
@@ -378,7 +387,7 @@ export default function FranchiseOrdersPage() {
       fetchAll();
     } catch (e: any) {
       setError(e?.response?.data?.error ?? "Failed to create order.");
-    } finally { setSaving(false); }
+    } finally { savingRef.current = false; setSaving(false); }
   };
 
   // Cancellation Modal State (Franchise & Pending Admin)
@@ -793,6 +802,8 @@ export default function FranchiseOrdersPage() {
       </div>
 
 
+      <LoadErrorNotice failed={failedLoads} onRetry={fetchAll} retrying={loading} />
+
       {/* Stats Summary Row */}
       <div className="flex flex-col lg:flex-row gap-4 print:hidden w-full min-w-0">
         <div className="flex items-center gap-3 flex-1 flex-wrap">
@@ -845,6 +856,10 @@ export default function FranchiseOrdersPage() {
         <div className="py-20 text-center space-y-3">
           <div className="w-10 h-10 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto" />
           <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 animate-pulse">Loading orders...</p>
+        </div>
+      ) : orders.length === 0 && loadFailed(failedLoads, "Orders") ? (
+        <div className="py-20 text-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm">
+          <p className="text-sm font-semibold text-slate-400">Orders are unavailable right now. Use Retry above.</p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="py-20 text-center space-y-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm">

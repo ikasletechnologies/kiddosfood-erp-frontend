@@ -11,6 +11,8 @@ import {
 import { clsx } from "clsx";
 import { toast } from "react-hot-toast";
 import { formatDate } from "@/lib/utils";
+import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
+import { loadFailed, trackLoad } from "@/lib/load-sources";
 import { customersApi, salesApi } from "@/lib/api/sales.api";
 import { accountingApi } from "@/lib/api/accounting.api";
 import api from "@/lib/api/base";
@@ -140,6 +142,8 @@ export default function ReceivablesPage() {
   const [paymentReference, setPaymentReference] = useState<string>("");
   const [paymentNotes, setPaymentNotes] = useState<string>("");
   const [recordingPayment, setRecordingPayment] = useState(false);
+  const [failedLoads, setFailedLoads] = useState<string[]>([]);
+  const balancesUnknown = loadFailed(failedLoads, "Invoices") || loadFailed(failedLoads, "Sales orders");
 
   // ── Fetch Receivables Data ───────────────────────────────────────────────────
 
@@ -147,11 +151,13 @@ export default function ReceivablesPage() {
     setLoading(true);
     try {
       // 1. Fetch Invoices & Customers in parallel
+      const failed: string[] = [];
       const [invoicesRes, ordersRes, customersRes] = await Promise.all([
-        api.get("/api/finance/invoices").catch(() => ({ data: [] })),
-        salesApi.getSalesOrders().catch(() => ({ data: { orders: [] } })),
-        customersApi.getAll().catch(() => ({ data: [] }))
+        trackLoad(failed, "Invoices", api.get("/api/finance/invoices")),
+        trackLoad(failed, "Sales orders", salesApi.getSalesOrders()),
+        trackLoad(failed, "Customers", customersApi.getAll())
       ]);
+      setFailedLoads(failed);
 
       const rawInvoices = Array.isArray(invoicesRes.data)
         ? invoicesRes.data
@@ -619,6 +625,8 @@ export default function ReceivablesPage() {
         </div>
       </div>
 
+      <LoadErrorNotice failed={failedLoads} onRetry={fetchReceivables} retrying={loading} detail={balancesUnknown ? "Balances below are incomplete." : undefined} />
+
       {/* ── Interactive KPI Cards ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 w-full min-w-0">
         {/* Total Outstanding */}
@@ -640,7 +648,7 @@ export default function ReceivablesPage() {
             </div>
           </div>
           <p className="text-xl sm:text-2xl font-black font-mono tracking-tight mt-2">
-            {fmtINR(kpis.totalOutstanding)}
+            {balancesUnknown ? "—" : fmtINR(kpis.totalOutstanding)}
           </p>
           <div className="flex items-center gap-1 mt-2 text-[11px] font-medium text-slate-400">
             <span>Pending customer balances</span>
@@ -666,7 +674,7 @@ export default function ReceivablesPage() {
             </div>
           </div>
           <p className={clsx("text-xl sm:text-2xl font-black font-mono tracking-tight mt-2", statusFilter === "OVERDUE" ? "text-white" : "text-rose-600 dark:text-rose-400")}>
-            {fmtINR(kpis.totalOverdue)}
+            {balancesUnknown ? "—" : fmtINR(kpis.totalOverdue)}
           </p>
           <div className={clsx("flex items-center gap-1 mt-2 text-[11px] font-semibold", statusFilter === "OVERDUE" ? "text-white/80" : "text-rose-600 dark:text-rose-400")}>
             <span>Past due payment date</span>
@@ -692,7 +700,7 @@ export default function ReceivablesPage() {
             </div>
           </div>
           <p className={clsx("text-xl sm:text-2xl font-black font-mono tracking-tight mt-2", statusFilter === "DUE_SOON" ? "text-white" : "text-amber-600 dark:text-amber-400")}>
-            {fmtINR(kpis.dueSoon)}
+            {balancesUnknown ? "—" : fmtINR(kpis.dueSoon)}
           </p>
           <div className={clsx("flex items-center gap-1 mt-2 text-[11px] font-semibold", statusFilter === "DUE_SOON" ? "text-white/80" : "text-amber-600 dark:text-amber-400")}>
             <span>Upcoming collections</span>
@@ -718,7 +726,7 @@ export default function ReceivablesPage() {
             </div>
           </div>
           <p className={clsx("text-xl sm:text-2xl font-black font-mono tracking-tight mt-2", statusFilter === "PAID" ? "text-white" : "text-emerald-600 dark:text-emerald-400")}>
-            {fmtINR(kpis.totalCollected)}
+            {balancesUnknown ? "—" : fmtINR(kpis.totalCollected)}
           </p>
           <div className={clsx("flex items-center gap-1 mt-2 text-[11px] font-semibold", statusFilter === "PAID" ? "text-white/80" : "text-emerald-600 dark:text-emerald-400")}>
             <span>Settled invoice receipts</span>

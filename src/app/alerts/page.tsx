@@ -21,6 +21,8 @@ import {
 import { clsx } from "clsx";
 import { useLatestRequest, useSearchTerm } from "@/lib/hooks/useSearch";
 import { matchesSearch } from "@/lib/search";
+import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
+import { loadFailed, trackLoad } from "@/lib/load-sources";
 
 interface AlertItem {
   id: string;
@@ -61,7 +63,7 @@ const AlertCard = React.memo(({ alert, onMarkRead }: { alert: AlertItem; onMarkR
   }
 
   // Authoritative secondary button target
-  const secondaryHref = alert.type === "inventory" ? "/inventory/stock" : "/franchise/orders";
+  const secondaryHref = alert.type === "inventory" ? "/inventory/stock" : "/franchise-orders";
 
   return (
     <div
@@ -151,6 +153,7 @@ export default function AlertsPage() {
   const searchTerm = useSearchTerm(searchQuery);
   const beginLoad = useLatestRequest();
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [failedLoads, setFailedLoads] = useState<string[]>([]);
 
   const fetchAlerts = useCallback(async () => {
     const req = beginLoad();
@@ -163,12 +166,14 @@ export default function AlertsPage() {
       if (effectiveBranchId) queryParams.franchiseId = effectiveBranchId;
       if (searchTerm) queryParams.search = searchTerm;
 
+      const failed: string[] = [];
       const [alertsRes, summaryRes] = await Promise.all([
-        alertsApi.getAlerts(queryParams).catch(() => ({ data: { data: [] } })),
-        alertsApi.getSummary(effectiveBranchId ? { franchiseId: effectiveBranchId } : undefined).catch(() => ({ data: null }))
+        trackLoad(failed, "Alerts", alertsApi.getAlerts(queryParams)),
+        trackLoad(failed, "Alert counts", alertsApi.getSummary(effectiveBranchId ? { franchiseId: effectiveBranchId } : undefined), null)
       ]);
 
       if (!req.isLatest()) return; // a newer search is in flight
+      setFailedLoads(failed);
       const rawData = alertsRes?.data?.data || (Array.isArray(alertsRes?.data) ? alertsRes.data : []);
       
       const loadedAlerts: AlertItem[] = rawData.map((a: any) => ({
@@ -184,7 +189,8 @@ export default function AlertsPage() {
         category: a.metadata?.category,
       }));
 
-      setAlerts(loadedAlerts);
+      // After a failed refresh keep the alerts already on screen.
+      if (!loadFailed(failed, "Alerts")) setAlerts(loadedAlerts);
       if (summaryRes?.data) {
         setBackendSummary(summaryRes.data);
       }
@@ -220,11 +226,16 @@ export default function AlertsPage() {
     });
   }, [alerts, activeChip, searchQuery]);
 
+  // With no alerts on screen, a failed load means "unknown", never "none".
+  const alertsUnknown = loadFailed(failedLoads, "Alerts") && alerts.length === 0;
+  const countOrUnknown = (fromSummary: number | undefined, fromList: number) =>
+    fromSummary ?? (alertsUnknown ? "—" : fromList);
+
   // Summary card metrics
-  const needsAttentionCount = backendSummary?.needsAttention ?? alerts.length;
-  const outOfStockCount = backendSummary?.outOfStockCount ?? alerts.filter(a => a.severity === "critical" && a.type === "inventory").length;
-  const runningLowCount = backendSummary?.runningLowCount ?? alerts.filter(a => a.severity === "warning" && a.type === "inventory").length;
-  const pendingActionsCount = backendSummary?.pendingActionsCount ?? alerts.filter(a => a.type === "order").length;
+  const needsAttentionCount = countOrUnknown(backendSummary?.needsAttention, alerts.length);
+  const outOfStockCount = countOrUnknown(backendSummary?.outOfStockCount, alerts.filter(a => a.severity === "critical" && a.type === "inventory").length);
+  const runningLowCount = countOrUnknown(backendSummary?.runningLowCount, alerts.filter(a => a.severity === "warning" && a.type === "inventory").length);
+  const pendingActionsCount = countOrUnknown(backendSummary?.pendingActionsCount, alerts.filter(a => a.type === "order").length);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-background text-gray-800 dark:text-foreground">
@@ -259,6 +270,13 @@ export default function AlertsPage() {
       </div>
 
       <div className="p-6 space-y-6 max-w-7xl mx-auto">
+        <LoadErrorNotice
+          failed={failedLoads}
+          onRetry={fetchAlerts}
+          retrying={isRefreshing}
+          detail={alerts.length > 0 ? "Showing the last alerts that loaded." : "There may be alerts that need your attention."}
+        />
+
         {/* Top Operational KPI Summary */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-4 flex items-center gap-3.5 shadow-sm">
@@ -346,7 +364,11 @@ export default function AlertsPage() {
 
         {/* Alert Cards Container */}
         <div className="space-y-3">
-          {filteredAlerts.length === 0 ? (
+          {alertsUnknown ? (
+            <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-12 text-center text-sm text-gray-500 dark:text-slate-400 shadow-sm">
+              Alerts are unavailable right now. Use Retry above.
+            </div>
+          ) : filteredAlerts.length === 0 ? (
             <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-12 text-center text-sm text-gray-500 dark:text-slate-400 shadow-sm">
               <CheckCircle2 size={32} className="mx-auto mb-2 text-emerald-500 opacity-60" />
               All Clear — No active alerts match your view

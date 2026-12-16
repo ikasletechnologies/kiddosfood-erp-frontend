@@ -11,6 +11,8 @@ import {
 import { clsx } from "clsx";
 import { toast } from "react-hot-toast";
 import { formatDate } from "@/lib/utils";
+import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
+import { loadFailed, trackLoad } from "@/lib/load-sources";
 import { vendorsApi, vendorInvoicesApi, purchaseOrdersApi } from "@/lib/api/procurement.api";
 import { accountsApi, accountingApi } from "@/lib/api/accounting.api";
 import api from "@/lib/api/base";
@@ -142,18 +144,23 @@ export default function PayablesPage() {
   const [paymentReference, setPaymentReference] = useState<string>("");
   const [paymentNotes, setPaymentNotes] = useState<string>("");
   const [recordingPayment, setRecordingPayment] = useState(false);
+  const [failedLoads, setFailedLoads] = useState<string[]>([]);
+  // Balances are built from both, so no total can be trusted when one is missing.
+  const balancesUnknown = loadFailed(failedLoads, "Supplier bills") || loadFailed(failedLoads, "Purchase orders");
 
   // ── Fetch Payables Data ──────────────────────────────────────────────────────
 
   const fetchPayables = useCallback(async () => {
     setLoading(true);
     try {
+      const failed: string[] = [];
       const [invoicesRes, posRes, vendorsRes, accountsRes] = await Promise.all([
-        vendorInvoicesApi.getAll().catch(() => ({ data: [] })),
-        purchaseOrdersApi.getAll().catch(() => ({ data: [] })),
-        vendorsApi.getAll().catch(() => ({ data: [] })),
-        accountsApi.getAll().catch(() => ({ data: [] }))
+        trackLoad(failed, "Supplier bills", vendorInvoicesApi.getAll()),
+        trackLoad(failed, "Purchase orders", purchaseOrdersApi.getAll()),
+        trackLoad(failed, "Suppliers", vendorsApi.getAll()),
+        trackLoad(failed, "Payment accounts", accountsApi.getAll())
       ]);
+      setFailedLoads(failed);
 
       const rawInvoices = Array.isArray(invoicesRes.data)
         ? invoicesRes.data
@@ -426,6 +433,10 @@ export default function PayablesPage() {
   // ── Payment Disbursement Submission ──────────────────────────────────────────
 
   const handleOpenPayment = (bill: PayableBill) => {
+    if (balancesUnknown) {
+      toast.error("Balances are incomplete. Press Retry before recording a payment.");
+      return;
+    }
     setPaymentModalBill(bill);
     setPaymentAmount(bill.outstandingAmount.toFixed(2));
     setPaymentMode("BANK");
@@ -490,6 +501,10 @@ export default function PayablesPage() {
   // ── Export CSV ───────────────────────────────────────────────────────────────
 
   const handleExportCSV = () => {
+    if (balancesUnknown) {
+      toast.error("Balances are incomplete. Press Retry before exporting.");
+      return;
+    }
     if (filteredPayables.length === 0) {
       toast.error("No payables to export");
       return;
@@ -625,6 +640,8 @@ export default function PayablesPage() {
         </div>
       </div>
 
+      <LoadErrorNotice failed={failedLoads} onRetry={fetchPayables} retrying={loading} detail={balancesUnknown ? "Balances below are incomplete." : undefined} />
+
       {/* ── Interactive KPI Cards ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 w-full min-w-0">
         {/* Total Outstanding Payables */}
@@ -646,7 +663,7 @@ export default function PayablesPage() {
             </div>
           </div>
           <p className="text-xl sm:text-2xl font-black font-mono tracking-tight mt-2">
-            {fmtINR(kpis.totalOutstanding)}
+            {balancesUnknown ? "—" : fmtINR(kpis.totalOutstanding)}
           </p>
           <div className="flex items-center gap-1 mt-2 text-[11px] font-medium text-slate-400">
             <span>Pending supplier liabilities</span>
@@ -672,7 +689,7 @@ export default function PayablesPage() {
             </div>
           </div>
           <p className={clsx("text-xl sm:text-2xl font-black font-mono tracking-tight mt-2", statusFilter === "OVERDUE" ? "text-white" : "text-rose-600 dark:text-rose-400")}>
-            {fmtINR(kpis.totalOverdue)}
+            {balancesUnknown ? "—" : fmtINR(kpis.totalOverdue)}
           </p>
           <div className={clsx("flex items-center gap-1 mt-2 text-[11px] font-semibold", statusFilter === "OVERDUE" ? "text-white/80" : "text-rose-600 dark:text-rose-400")}>
             <span>Past supplier credit terms</span>
@@ -698,7 +715,7 @@ export default function PayablesPage() {
             </div>
           </div>
           <p className={clsx("text-xl sm:text-2xl font-black font-mono tracking-tight mt-2", statusFilter === "DUE_SOON" ? "text-white" : "text-amber-600 dark:text-amber-400")}>
-            {fmtINR(kpis.dueSoon)}
+            {balancesUnknown ? "—" : fmtINR(kpis.dueSoon)}
           </p>
           <div className={clsx("flex items-center gap-1 mt-2 text-[11px] font-semibold", statusFilter === "DUE_SOON" ? "text-white/80" : "text-amber-600 dark:text-amber-400")}>
             <span>Upcoming payout obligations</span>
@@ -724,7 +741,7 @@ export default function PayablesPage() {
             </div>
           </div>
           <p className={clsx("text-xl sm:text-2xl font-black font-mono tracking-tight mt-2", statusFilter === "PAID" ? "text-white" : "text-emerald-600 dark:text-emerald-400")}>
-            {fmtINR(kpis.totalPaid)}
+            {balancesUnknown ? "—" : fmtINR(kpis.totalPaid)}
           </p>
           <div className={clsx("flex items-center gap-1 mt-2 text-[11px] font-semibold", statusFilter === "PAID" ? "text-white/80" : "text-emerald-600 dark:text-emerald-400")}>
             <span>Settled vendor disbursements</span>

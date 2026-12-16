@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 import { dashboardApi, franchiseApi } from "@/lib/api";
+import { useLatestRequest } from "@/lib/hooks/useSearch";
 import { formatCurrency } from "@/lib/utils";
 import {
   KPICard,
@@ -104,8 +105,12 @@ export default function Dashboard() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  const beginDashboardLoad = useLatestRequest();
+
   const fetchDashboard = useCallback(
     (manual = false) => {
+      // A slower answer for an earlier period or outlet must not replace this one.
+      const req = beginDashboardLoad();
       if (manual) setIsRefreshing(true);
       else setLoading(true);
 
@@ -141,21 +146,23 @@ export default function Dashboard() {
           ...(selectedOutletId !== "all" ? { franchiseId: selectedOutletId } : {}),
         })
         .then((res) => {
+          if (!req.isLatest()) return;
           setData(res.data);
           setError(null);
           setLastRefreshedTime(
             new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
           );
         })
-        .catch((err) =>
-          setError(err.response?.data?.error || "Failed to load dashboard telemetry.")
-        )
+        .catch((err) => {
+          if (req.isLatest()) setError(err.response?.data?.error || "Failed to load dashboard telemetry.");
+        })
         .finally(() => {
+          if (!req.isLatest()) return;
           setLoading(false);
           setIsRefreshing(false);
         });
     },
-    [period, customStartDate, customEndDate, selectedOutletId]
+    [period, customStartDate, customEndDate, selectedOutletId, beginDashboardLoad]
   );
 
   useEffect(() => {

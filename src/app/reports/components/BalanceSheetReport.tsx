@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   ChevronDown as ChevronDownIcon,
   ChevronRight as ChevronRightIcon,
@@ -12,6 +12,8 @@ import {
 import toast from "react-hot-toast";
 import { reportsApi } from "@/lib/api/accounting.api";
 import { formatDate } from "@/lib/utils";
+import { exportReportToExcel } from "@/lib/excelExport";
+import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
 
 interface ReportData {
   kpiValue: string;
@@ -41,6 +43,7 @@ export default function CentralBalanceSheetReport({
   const [selectedAccount, setSelectedAccount] = useState("");
   const [summaryData, setSummaryData] = useState<any>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryFailed, setSummaryFailed] = useState(false);
 
   // Collapsible state
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
@@ -56,20 +59,27 @@ export default function CentralBalanceSheetReport({
 
   // Parse the raw API response (direct from backend, not the transformed version)
   const [rawApiData, setRawApiData] = useState<any>(null);
+  const [sheetFailed, setSheetFailed] = useState(false);
+  const [sheetLoading, setSheetLoading] = useState(false);
+
+  const loadSheet = useCallback(() => {
+    setSheetLoading(true);
+    reportsApi.getBalanceSheet({ startDate, endDate })
+      .then((res: any) => { setRawApiData(res.data); setSheetFailed(false); })
+      .catch(() => setSheetFailed(true))
+      .finally(() => setSheetLoading(false));
+  }, [startDate, endDate]);
 
   useEffect(() => {
-    if (!loading) {
-      reportsApi.getBalanceSheet({ startDate, endDate }).then((res: any) => {
-        setRawApiData(res.data);
-      }).catch(() => {});
-    }
-  }, [loading, startDate, endDate]);
+    if (!loading) loadSheet();
+  }, [loading, loadSheet]);
 
   // Drilldown handler
   const handleDrilldown = async (accountName: string) => {
     setSelectedAccount(accountName);
     setViewState("summary");
     setSummaryLoading(true);
+    setSummaryFailed(false);
     try {
       const res = await reportsApi.getAccountSummary({
         accountName,
@@ -78,14 +88,8 @@ export default function CentralBalanceSheetReport({
       });
       setSummaryData(res.data);
     } catch {
-      setSummaryData({
-        accountName,
-        openingBalance: "0 Cr.",
-        rows: [],
-        totalDebit: 0,
-        totalCredit: 0,
-        closingBalance: "0 Cr.",
-      });
+      setSummaryData(null);
+      setSummaryFailed(true);
     } finally {
       setSummaryLoading(false);
     }
@@ -142,7 +146,67 @@ export default function CentralBalanceSheetReport({
   };
 
   const handlePrint = () => { toast.success("Preparing print layout..."); window.print(); };
-  const handleExcel = () => toast.success("Excel export coming soon!");
+  const periodLabel = `${fmtDate(startDate)} to ${fmtDate(endDate)}`;
+  const sumOf = (list: { amount: number }[]) => list.reduce((total, x) => total + x.amount, 0);
+
+  const handleExcel = () => {
+    if (viewState === "summary") {
+      if (!summaryData || summaryLoading) { toast.error("The transaction summary has not loaded, so there is nothing to export."); return; }
+      exportReportToExcel({
+        filename: `Transaction-Summary_${startDate}_${endDate}`,
+        sheetName: "Transaction Summary",
+        title: `Transaction Summary: ${summaryData.accountName || selectedAccount}`,
+        subtitle: periodLabel,
+        columns: [
+          { header: "Month", key: "month" },
+          { header: "Debit", key: "debit", format: "currency" },
+          { header: "Credit", key: "credit", format: "currency" },
+          { header: "Closing Balance", key: "closingBalance" },
+        ],
+        data: summaryData.rows || [],
+        totals: { debit: summaryData.totalDebit || 0, credit: summaryData.totalCredit || 0, closingBalance: summaryData.closingBalance },
+      });
+      return;
+    }
+    if (!rawApiData || sheetFailed || sheetLoading) { toast.error("The balance sheet has not loaded, so there is nothing to export."); return; }
+    // Indented rows are the breakdown of the row above them; only the others add up to the total.
+    const row = (account: string, amount: number, indent = 0) => ({ account: "    ".repeat(indent) + account, amount });
+    const data = [
+      { account: "EQUITIES & LIABILITIES", amount: null },
+      row("Capital Account", capitalAmt),
+      row("Net Income (Profit)", netProfit, 1),
+      row("Long-term Liabilities", longTermAmt),
+      row("Current Liabilities", currentLiabAmt),
+      row("Sundry Creditors", sumOf(sundryCreditors), 1),
+      ...sundryCreditors.map((c) => row(c.name, c.amount, 2)),
+      row("Other Liabilities", otherLiabAmt),
+      row("Total Equities & Liabilities", totalLiabilities),
+      { account: "", amount: null },
+      { account: "ASSETS", amount: null },
+      row("Fixed Assets", fixedAssetsAmt),
+      row("Non Current Assets", nonCurrentAssetsAmt),
+      row("Current Assets", currentAssetsAmt),
+      row("Sundry Debtors", sumOf(sundryDebtors), 1),
+      ...sundryDebtors.map((d) => row(d.name, d.amount, 2)),
+      row("Bank Accounts", bankBalance, 1),
+      row("Cash Accounts", cashBalance, 1),
+      row("UPI Accounts", upiBalance, 1),
+      row("Stock in hand (at cost)", findAmt(assets, "Inventory Stock"), 1),
+      row("Other Assets", otherAssetsAmt),
+      row("Total Assets", totalAssets),
+    ];
+    exportReportToExcel({
+      filename: `Balance-Sheet_${startDate}_${endDate}`,
+      sheetName: "Balance Sheet",
+      title: "Balance Sheet",
+      subtitle: periodLabel,
+      columns: [
+        { header: "Account", key: "account" },
+        { header: "Amount", key: "amount", format: "currency" },
+      ],
+      data,
+    });
+  };
 
   // ── Chevron + Bullet helpers ────────────────────────────────────────────────
   const Chev = ({ k }: { k: string }) =>
@@ -217,7 +281,9 @@ export default function CentralBalanceSheetReport({
           </div>
 
           {/* Table */}
-          {summaryLoading ? (
+          {summaryFailed && !summaryLoading ? (
+            <LoadErrorNotice failed={["Transaction summary"]} onRetry={() => handleDrilldown(selectedAccount)} detail="No figures are shown until it loads." className="m-5" />
+          ) : summaryLoading ? (
             <div className="p-10 text-center">
               <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto" />
               <p className="text-xs text-slate-400 mt-3">Loading transaction summary...</p>
@@ -371,6 +437,11 @@ export default function CentralBalanceSheetReport({
       </div>
     </div>
   );
+
+  // Zeros must only appear when the books really are zero.
+  if (!rawApiData && sheetFailed) {
+    return <LoadErrorNotice failed={["Balance Sheet"]} onRetry={loadSheet} retrying={sheetLoading} detail="No figures are shown until it loads." />;
+  }
 
   return (
     <div className="space-y-4">

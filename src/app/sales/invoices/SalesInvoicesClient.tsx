@@ -29,6 +29,9 @@ import { applyLotSelection, catalogPrice, currentLotQuantities, LotAllocation } 
 import { canViewCost } from "@/lib/profit-estimate";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeById, matchesSearch, NO_MATCH_TEXT } from "@/lib/search";
+import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
+import { loadFailed, trackLoad } from "@/lib/load-sources";
+import { useSubmissionKey } from "@/lib/hooks/useSubmissionKey";
 
 const PARTY_TYPES: { value: "CUSTOMER" | "DEALER" | "FRANCHISE"; label: string }[] = [
   { value: "CUSTOMER", label: "Customer" },
@@ -424,6 +427,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   const [paymentType, setPaymentType] = useState<"CASH" | "CREDIT">("CASH");
   const [showShareDrop, setShowShareDrop] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false); // blocks a second click before React re-renders
+  const submission = useSubmissionKey();
+  const [failedLoads, setFailedLoads] = useState<string[]>([]);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [deliveryCharge, setDeliveryCharge] = useState<number>(0);
   const [sourceFranchiseOrderId, setSourceFranchiseOrderId] = useState<string | null>(null);
@@ -808,16 +814,21 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     setLoading(true);
     try {
       const activeFranchise = isFranchiseUser ? user?.franchiseId : (selectedFranchiseId || undefined);
+      const failed: string[] = [];
       const [invRes, custRes, prodRes, franRes, dealRes, draftRes] = await Promise.allSettled([
-        api.get(`/api/sales/invoices?startDate=${dateFrom}&endDate=${dateTo}${activeFranchise ? `&franchiseId=${activeFranchise}` : ""}`).catch(() => ({ data: [] })),
+        trackLoad(failed, "Invoices", api.get(`/api/sales/invoices?startDate=${dateFrom}&endDate=${dateTo}${activeFranchise ? `&franchiseId=${activeFranchise}` : ""}`)),
         customersApi.getAll(activeFranchise ? { franchiseId: activeFranchise, includeAll: true } : undefined),
         productsFullApi.getAll(activeFranchise ? { franchiseId: activeFranchise, includeAll: true } : { stockSource: "HQ", includeAll: true }),
         franchiseApi.getAll(),
         dealersApi.getAll().catch(() => ({ data: [] })),
-        draftsApi.getDrafts("SALES_INVOICE").catch(() => ({ data: [] })),
+        trackLoad(failed, "Saved drafts", draftsApi.getDrafts("SALES_INVOICE")),
       ]);
+      if (custRes.status === "rejected") failed.push("Customers");
+      if (prodRes.status === "rejected") failed.push("Products");
+      setFailedLoads(failed);
 
-      if (invRes.status === "fulfilled") {
+      // After a failed refresh keep the invoices already on screen.
+      if (invRes.status === "fulfilled" && !loadFailed(failed, "Invoices")) {
         // Saved drafts (Draft table, type SALES_INVOICE) are a separate
         // record from a real Order/Invoice — merged in here so the DRAFT
         // tab (already fully built to render them: "Not yet numbered",
@@ -1198,6 +1209,19 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   // Returns the created invoice (posted save) or null if nothing was saved,
   // so Save & Print / Share / New can act only on a real, successful save.
   const handleSave = async (isDraft = false): Promise<any | null> => {
+    // Locked from the first click: the stock lot check below already takes a moment.
+    if (savingRef.current) return null;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      return await saveInvoice(isDraft);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const saveInvoice = async (isDraft: boolean): Promise<any | null> => {
     const effectivePartyType: "CUSTOMER" | "DEALER" | "FRANCHISE" =
       partyType || (sourceFranchiseOrderId ? "FRANCHISE" : selectedCustomer?.isFranchise ? "FRANCHISE" : selectedCustomer?.isDealer ? "DEALER" : "CUSTOMER");
     const partyLabel = effectivePartyType === "FRANCHISE" ? "franchise" : effectivePartyType === "DEALER" ? "dealer" : "customer";
@@ -1232,7 +1256,6 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
 
     const itemsToSave = isDraft ? items.filter(i => i.productId || i.itemSearch.trim()) : validItems;
 
-    setSaving(true);
     try {
       const payload: any = {
         franchiseId: isFranchiseUser ? user?.franchiseId : (selectedFranchiseId || undefined),
@@ -1280,7 +1303,10 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
         if (dRes?.data?.id) setDraftId(dRes.data.id);
         showToast("Draft saved successfully", "success");
       } else {
-        const cRes: any = await api.post("/api/sales/invoices", payload);
+        // The pending-stock answer can differ on a retry of the same invoice, so it is not part of the key.
+        const idempotencyKey = submission.keyFor({ ...payload, pendingAllocationConfirmed: undefined });
+        const cRes: any = await api.post("/api/sales/invoices", { ...payload, idempotencyKey });
+        submission.done();
         created = cRes?.data || null;
         if (draftId) {
           await draftsApi.deleteDraft(draftId).catch(() => {});
@@ -1305,8 +1331,6 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     } catch (e: any) {
       showToast(e?.response?.data?.error || "Failed to save invoice", "error");
       return null;
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -3264,11 +3288,17 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
           </div>
         </div>
 
+        <LoadErrorNotice failed={failedLoads} onRetry={fetchData} retrying={loading} />
+
         {/* ── Empty State ── */}
         {loading ? (
           <div className="py-20 flex flex-col items-center justify-center gap-2">
             <RefreshCw className="h-8 w-8 animate-spin text-[#f58220] opacity-70" />
             <p className="text-xs text-gray-500 dark:text-slate-400">Loading invoices...</p>
+          </div>
+        ) : filtered.length === 0 && loadFailed(failedLoads, "Invoices") ? (
+          <div className="bg-white dark:bg-card border border-gray-200 dark:border-white/5 rounded-xl p-12 text-center text-sm text-gray-500 dark:text-slate-400">
+            Invoices are unavailable right now. Use Retry above.
           </div>
         ) : filtered.length === 0 ? (
           <div className="bg-white dark:bg-card border border-gray-200 dark:border-white/5 rounded-xl p-8 sm:p-12 flex flex-col items-center justify-center text-center space-y-4 shadow-2xs w-full min-w-0">
