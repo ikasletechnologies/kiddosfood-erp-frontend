@@ -11,6 +11,7 @@ export const usersApi = {
 
 export const userGovernanceApi = {
   getAll: (skip = 0, take = 20) => api.get(`/api/users?skip=${skip}&take=${take}`),
+  getByFranchise: (franchiseId: string) => api.get(`/api/franchise/${franchiseId}/users`),
   create: (data: any) => api.post('/api/users', data),
   update: (id: string, data: any) => api.patch(`/api/users/${id}`, data),
   resetPassword: (id: string, data: { password: string }) => 

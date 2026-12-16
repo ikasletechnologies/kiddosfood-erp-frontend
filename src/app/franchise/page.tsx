@@ -34,7 +34,7 @@ import {
   Users
 } from "lucide-react";
 import { clsx } from "clsx";
-import { franchiseApi, userGovernanceApi, default as api } from "@/lib/api";
+import { franchiseApi, userGovernanceApi } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "react-hot-toast";
 import {
@@ -84,6 +84,8 @@ const EMPTY_FORM = {
     fullName: "",
   },
 };
+
+const EMPTY_USER_FORM = { fullName: "", email: "", password: "" };
 
 export default function FranchisePage() {
   const router = useRouter();
@@ -151,13 +153,11 @@ export default function FranchisePage() {
   }, [confirmToggle, confirmDelete]);
 
   const [showAddUser, setShowAddUser] = useState(false);
-  const [userForm, setUserForm] = useState({
-    fullName: "",
-    email: "",
-    password: "",
-    roleId: "FRANCHISE_ADMIN",
-  });
-  const [roles, setRoles] = useState<any[]>([]);
+  const [userForm, setUserForm] = useState(EMPTY_USER_FORM);
+  // Active franchise logins that belong to no franchise (they cannot see or
+  // save anything until a Super Admin links them).
+  const [unlinkedUsers, setUnlinkedUsers] = useState<any[]>([]);
+  const [usersError, setUsersError] = useState("");
   const [editingUser, setEditingUser] = useState<any>(null);
   const [showAdminPassword, setShowAdminPassword] = useState(false);
 
@@ -205,11 +205,18 @@ export default function FranchisePage() {
 
   const fetchUsers = useCallback(async (fId: string) => {
     setLoadingUsers(true);
+    setUsersError("");
     try {
-      const res = await userGovernanceApi.getAll();
-      setSelectedFranchiseUsers(res.data.filter((u: any) => u.franchiseId === fId));
-    } catch (e) {
-      console.error(e);
+      const [own, all] = await Promise.all([
+        userGovernanceApi.getByFranchise(fId),
+        userGovernanceApi.getAll(0, 500),
+      ]);
+      setSelectedFranchiseUsers(own.data || []);
+      setUnlinkedUsers((all.data || []).filter((u: any) => u.role === "FRANCHISE_ADMIN" && !u.franchiseId && u.is_active));
+    } catch (e: any) {
+      setSelectedFranchiseUsers([]);
+      setUnlinkedUsers([]);
+      setUsersError(e.response?.data?.error || "Could not load the logins. Please try again.");
     } finally {
       setLoadingUsers(false);
     }
@@ -234,16 +241,9 @@ export default function FranchisePage() {
     setActiveTab(tab);
     setShowForm(true);
     setShowAddUser(false);
+    setEditingUser(null);
+    setUserForm(EMPTY_USER_FORM);
     fetchUsers(f.id);
-
-    if (roles.length === 0) {
-      try {
-        const rRes = await api.get("/api/roles");
-        setRoles(rRes.data || []);
-      } catch (e) {
-        console.error(e);
-      }
-    }
   };
 
   const isValidContactNum = (v: string) => /^\d{10}$/.test(v);
@@ -262,6 +262,10 @@ export default function FranchisePage() {
     !validateAadhaar(form.aadhaarNumber) &&
     !validatePan(form.panNumber) &&
     (!!editing || (!validateEmail(form.adminUser.email) && !validatePassword(form.adminUser.password)));
+  const userEmailError = userForm.email ? validateEmail(userForm.email) : undefined;
+  const userPasswordError = userForm.password ? validatePassword(userForm.password) : undefined;
+  const isUserFormValid =
+    !!userForm.fullName.trim() && !validateEmail(userForm.email) && (editingUser ? !userPasswordError : !validatePassword(userForm.password));
   const clearServerError = (key: keyof FranchiseFieldErrors) =>
     setServerErrors((e) => ({ ...e, [key]: undefined }));
 
@@ -349,22 +353,21 @@ export default function FranchisePage() {
   };
 
   const handleCreateUser = async () => {
-    if (!userForm.fullName || !userForm.email || (!editingUser && !userForm.password)) return;
+    if (!isUserFormValid) return;
     setSaving(true);
     try {
-      const emailWithDomain = userForm.email.includes("@") ? userForm.email : `${userForm.email}@gmail.com`;
-      const payload: any = { ...userForm, email: emailWithDomain };
-      if (!payload.password) delete payload.password;
+      const payload: any = { fullName: userForm.fullName.trim(), email: userForm.email.trim() };
+      if (userForm.password) payload.password = userForm.password;
 
       if (editingUser) {
         await userGovernanceApi.update(editingUser.id, payload);
       } else {
-        await userGovernanceApi.create({ ...payload, franchiseId: editing.id });
+        await userGovernanceApi.create({ ...payload, role: "FRANCHISE_ADMIN", franchiseId: editing.id });
       }
 
       setShowAddUser(false);
       setEditingUser(null);
-      setUserForm({ fullName: "", email: "", password: "", roleId: "FRANCHISE_ADMIN" });
+      setUserForm(EMPTY_USER_FORM);
       fetchUsers(editing.id);
       setNotification({
         type: "success",
@@ -377,6 +380,20 @@ export default function FranchisePage() {
         title: "Operation Failed",
         message: e.response?.data?.error || "Failed to process user request",
       });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Link a stray login to this franchise, or switch a login on / off.
+  const handleUserAccess = async (u: any, change: { franchiseId: string } | { is_active: boolean }) => {
+    setSaving(true);
+    try {
+      await userGovernanceApi.update(u.id, change);
+      await fetchUsers(editing.id);
+      toast.success("franchiseId" in change ? `${u.fullName} now belongs to ${editing.name}. They must sign in again.` : `${u.fullName}'s login is ${change.is_active ? "active" : "blocked"}.`);
+    } catch (e: any) {
+      toast.error(e.response?.data?.error || "Failed to update the login");
     } finally {
       setSaving(false);
     }
@@ -964,12 +981,7 @@ export default function FranchisePage() {
                           onClick={() => {
                             setShowAddUser(false);
                             setEditingUser(null);
-                            setUserForm({
-                              fullName: "",
-                              email: "",
-                              password: "",
-                              roleId: "FRANCHISE_ADMIN",
-                            });
+                            setUserForm(EMPTY_USER_FORM);
                           }}
                           className="text-xs font-bold text-orange-500 hover:underline"
                         >
@@ -998,8 +1010,10 @@ export default function FranchisePage() {
                             value={userForm.email}
                             onChange={(e) => setUserForm((u) => ({ ...u, email: e.target.value }))}
                             className="w-full px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-orange-500 transition-all"
-                            placeholder="e.g. johndoe"
+                            placeholder="e.g. branch@example.com"
+                            autoComplete="off"
                           />
+                          {userEmailError && <p className="mt-1 text-[11px] font-semibold text-red-500">{userEmailError}</p>}
                         </div>
 
                         {!editingUser && (
@@ -1012,8 +1026,10 @@ export default function FranchisePage() {
                               value={userForm.password}
                               onChange={(e) => setUserForm((u) => ({ ...u, password: e.target.value }))}
                               className="w-full px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-orange-500 transition-all"
-                              placeholder="Choose account password"
+                              placeholder="Min. 8 characters"
+                              autoComplete="new-password"
                             />
+                            {userPasswordError && <p className="mt-1 text-[11px] font-semibold text-red-500">{userPasswordError}</p>}
                           </div>
                         )}
                       </div>
@@ -1027,12 +1043,7 @@ export default function FranchisePage() {
                         <button
                           onClick={() => {
                             setEditingUser(null);
-                            setUserForm({
-                              fullName: "",
-                              email: "",
-                              password: "",
-                              roleId: "FRANCHISE_ADMIN",
-                            });
+                            setUserForm(EMPTY_USER_FORM);
                             setShowAddUser(true);
                           }}
                           className="text-xs font-bold text-orange-500 bg-orange-50 dark:bg-orange-950/30 px-3 py-1.5 rounded-lg hover:bg-orange-100 dark:hover:bg-orange-950/50 transition-colors"
@@ -1046,6 +1057,11 @@ export default function FranchisePage() {
                           <p className="text-sm font-semibold text-slate-400 text-center py-6">
                             Loading admins...
                           </p>
+                        ) : usersError ? (
+                          <div role="alert" className="text-center py-6 text-sm font-semibold text-red-500">
+                            {usersError}{" "}
+                            <button type="button" onClick={() => fetchUsers(editing.id)} className="underline">Retry</button>
+                          </div>
                         ) : selectedFranchiseUsers.length === 0 ? (
                           <div className="text-center py-8 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
                             <Users size={24} className="mx-auto text-slate-300 mb-2" />
@@ -1068,10 +1084,19 @@ export default function FranchisePage() {
                                     </p>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                                       {u.email}
+                                      {u.is_active === false && <span className="ml-2 font-bold text-red-500">Blocked</span>}
                                     </p>
                                   </div>
 
                                   <div className="flex items-center gap-1">
+                                    <button
+                                      onClick={() => handleUserAccess(u, { is_active: u.is_active === false })}
+                                      disabled={saving}
+                                      className="p-2 rounded-lg text-slate-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/30 transition-colors disabled:opacity-50"
+                                      title={u.is_active === false ? "Allow Login" : "Block Login"}
+                                    >
+                                      <Power size={16} />
+                                    </button>
                                     <button
                                       onClick={() => {
                                         setEditingUser(u);
@@ -1079,7 +1104,6 @@ export default function FranchisePage() {
                                           fullName: u.fullName,
                                           email: u.email,
                                           password: "",
-                                          roleId: u.role || "FRANCHISE_ADMIN",
                                         });
                                         setShowAddUser(true);
                                       }}
@@ -1132,6 +1156,30 @@ export default function FranchisePage() {
                           })
                         )}
                       </div>
+
+                      {!loadingUsers && unlinkedUsers.length > 0 && (
+                        <div className="space-y-2 pt-4 border-t border-slate-200 dark:border-slate-800">
+                          <p className="text-xs font-bold text-amber-600 dark:text-amber-400">
+                            Logins with no franchise. They cannot use the ERP until you link them.
+                          </p>
+                          {unlinkedUsers.map((u) => (
+                            <div key={u.id} className="p-3 flex justify-between items-center gap-3 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20">
+                              <div className="min-w-0">
+                                <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{u.fullName}</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{u.email}</p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => handleUserAccess(u, { franchiseId: editing.id })}
+                                className="shrink-0 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white rounded-lg text-xs font-bold"
+                              >
+                                Link to {editing?.name}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </>
                   )}
                 </div>
@@ -1157,7 +1205,7 @@ export default function FranchisePage() {
                 disabled={
                   saving ||
                   (showAddUser
-                    ? !userForm.fullName || !userForm.email || (!editingUser && !userForm.password)
+                    ? !isUserFormValid
                     : !isFranchiseFormValid)
                 }
                 className="px-6 py-2.5 bg-orange-500 hover:bg-orange-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-white rounded-lg font-bold text-sm transition-all shadow-sm"

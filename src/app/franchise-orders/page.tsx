@@ -260,7 +260,7 @@ export default function FranchiseOrdersPage() {
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [orderSearch, setOrderSearch] = useState("");
-  const [invoiceModalData, setInvoiceModalData] = useState<{ order: any; vendor: any } | null>(null);
+  const [invoiceModalData, setInvoiceModalData] = useState<{ order: any; vendor: any; billed: boolean; total?: number } | null>(null);
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
   const [companyDetails, setCompanyDetails] = useState<any>(null);
@@ -734,12 +734,17 @@ export default function FranchiseOrdersPage() {
       
       const mappedOrder = {
         id: inv.orderNumber,
-        poNumber: inv.invoiceNumber,
+        // HQ's own invoice number once billed; before that this is an order.
+        poNumber: inv.invoiceNumber || inv.orderNumber,
         createdAt: inv.issuedAt,
+        stateOfSupply: inv.stateOfSupply || undefined,
         items: inv.lineItems.map((item: any) => ({
           itemName: item.productName,
+          sku: item.sku || undefined,
           quantity: item.quantity,
+          unit: item.unit && item.unit !== "NONE" ? item.unit : undefined,
           price: item.unitPrice,
+          discountPct: item.discountPct || 0,
           gstRate: item.gstRate,
           hsnCode: item.hsnCode,
         })),
@@ -754,9 +759,9 @@ export default function FranchiseOrdersPage() {
         contact: orderObj?.franchise?.contactNum || "",
       };
 
-      setInvoiceModalData({ order: mappedOrder, vendor: mappedVendor });
+      setInvoiceModalData({ order: mappedOrder, vendor: mappedVendor, billed: Boolean(inv.billed), total: inv.billed ? Number(inv.grandTotal) : undefined });
     } catch (e: any) {
-      toast.error(e?.response?.data?.error ?? "Invoice not available yet (must be paid).");
+      toast.error(e?.response?.data?.error ?? "Could not open the invoice. Please try again.");
     }
   };
 
@@ -927,9 +932,14 @@ export default function FranchiseOrdersPage() {
                         </span>
                       )}
                       {order.hasInvoice && (
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 dark:bg-sky-900/20 dark:text-sky-400 text-[10px] font-bold uppercase tracking-wider">
+                        <button
+                          type="button"
+                          onClick={() => handleInvoice(order.id)}
+                          title="Open this invoice"
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 dark:bg-sky-900/20 dark:text-sky-400 text-[10px] font-bold uppercase tracking-wider"
+                        >
                           <Receipt size={10} /> {order.invoiceNum || "Invoice Created"}
-                        </span>
+                        </button>
                       )}
                     </div>
                     <p className="text-sm font-bold text-slate-900 dark:text-white break-words">
@@ -2320,7 +2330,8 @@ export default function FranchiseOrdersPage() {
           order={invoiceModalData.order}
           vendor={invoiceModalData.vendor}
           companyDetails={companyDetails || FALLBACK_COMPANY}
-          documentType="FRANCHISE_ORDER"
+          documentType={invoiceModalData.billed ? "TAX_INVOICE" : "FRANCHISE_ORDER"}
+          savedGrandTotal={invoiceModalData.total}
           onClose={() => setInvoiceModalData(null)}
         />
       )}

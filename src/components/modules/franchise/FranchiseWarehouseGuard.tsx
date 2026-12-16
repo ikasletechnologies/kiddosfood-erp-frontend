@@ -35,7 +35,7 @@ export function FranchiseWarehouseGuard({ children }: FranchiseWarehouseGuardPro
   }, []);
 
   const checkFranchiseWarehouse = useCallback(async () => {
-    if (!user || !isFranchiseUser) {
+    if (!user || !isFranchiseUser || !user.franchiseId) {
       setChecking(false);
       setHasWarehouse(true);
       return;
@@ -133,6 +133,21 @@ export function FranchiseWarehouseGuard({ children }: FranchiseWarehouseGuardPro
           </p>
         </div>
       </div>
+    );
+  }
+
+  if (isFranchiseUser && !user?.franchiseId) {
+    return (
+      <>
+        <div role="alert" className="mb-4 flex items-start gap-3 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 p-4">
+          <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+            This login is not linked to a franchise, so nothing can be shown or saved. Ask the Super Admin to open
+            Franchise → Edit → Administrators and link it, then sign in again.
+          </p>
+        </div>
+        {children}
+      </>
     );
   }
 

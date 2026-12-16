@@ -1610,7 +1610,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
         }}
         vendor={
           pOrder.partyType === "FRANCHISE"
-            ? (pOrder.franchise || { name: pOrder.customerName || 'Franchise', contactNum: pOrder.franchise?.contactNum, gstin: pOrder.franchise?.gstin, location: pOrder.franchise?.location })
+            // order.franchise is the seller (HQ); the bill is to buyerFranchise.
+            ? (pOrder.buyerFranchise || { name: pOrder.customerName || 'Franchise' })
             : pOrder.partyType === "DEALER"
             ? (pOrder.dealer || { name: pOrder.customerName || 'Dealer', phone: pOrder.dealer?.phone, address: pOrder.dealer?.address })
             : (pOrder.customer || { name: pOrder.customerName || 'Walk-In Customer' })
@@ -1633,7 +1634,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     const items = order.orderItems || [];
     const customer = order.customer || {};
     const dealer = order.dealer || {};
-    const franchise = order.franchise || {};
+    // The party details below describe the buyer; order.franchise is the seller.
+    const franchise = order.partyType === "FRANCHISE" ? order.buyerFranchise || {} : {};
     const invoice = inv;
     const payments = inv.payments || [];
     // Same paid / balance / status rules as the list and Excel export.
