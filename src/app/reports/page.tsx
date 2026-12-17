@@ -65,6 +65,7 @@ import CentralStockSummaryByCategoryReport from "./components/StockSummaryByCate
 import CentralItemWiseDiscountReport from "./components/ItemWiseDiscountReport";
 import PartyStatementReport from "@/components/reports/PartyStatementReport";
 import { searchParam } from "@/lib/search";
+import { useAuth } from "@/context/AuthContext";
 // GSTR-1/2/3B/9, HSN Summary and SAC now live as dedicated pages under
 // /reports/gst/* — see src/app/reports/gst/*/page.tsx.
 
@@ -139,6 +140,18 @@ interface ReportData {
   totalPurchaseQty?: number;
   totalPurchaseAmt?: number;
 }
+
+const HQ_ONLY_REPORTS = new Set([
+  "Batch Manufacturing History",
+  "Production Planning",
+  "Material Consumption Report",
+  "QC & Inspection Report",
+  "Wastage & Scrap Report",
+  "Formulation & Recipe Costing",
+  "Packaging & Cartons",
+  "Packaging",
+  "Raw Material Ledger",
+]);
 
 // ─── Parent Definitions ───────────────────────────────────────────────────────
 
@@ -2489,6 +2502,19 @@ async function fetchReport(
 function ReportsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { user, loading: authLoading } = useAuth();
+  const isFranchiseAdmin =
+    String((user as any)?.role?.name || user?.role || "").toUpperCase() === "FRANCHISE_ADMIN";
+
+  const visibleParentReports = useMemo(() => {
+    if (!isFranchiseAdmin) return PARENT_REPORTS;
+    return PARENT_REPORTS.map((parent) => ({
+      ...parent,
+      children: parent.children.filter(
+        (child) => !HQ_ONLY_REPORTS.has(child.id) && !HQ_ONLY_REPORTS.has(child.label)
+      ),
+    })).filter((parent) => parent.children.length > 0);
+  }, [isFranchiseAdmin]);
 
   const [mounted, setMounted] = useState(false);
   const [selectedParentId, setSelectedParentId] = useState<string>("production");
@@ -2529,9 +2555,13 @@ function ReportsContent() {
     const parentParam = searchParams.get("parent");
     const reportParam = searchParams.get("report");
 
-    let resolvedParent = "production";
+    const defaultParentId =
+      visibleParentReports.find((p) => p.id === "production")?.id ||
+      visibleParentReports[0]?.id ||
+      "production";
+    let resolvedParent = defaultParentId;
     if (parentParam) {
-      const foundParent = PARENT_REPORTS.find(
+      const foundParent = visibleParentReports.find(
         (p) => p.id.toLowerCase() === parentParam.toLowerCase()
       );
       if (foundParent) {
@@ -2541,21 +2571,23 @@ function ReportsContent() {
 
     setSelectedParentId(resolvedParent);
 
-    const parentDef = PARENT_REPORTS.find((p) => p.id === resolvedParent) || PARENT_REPORTS[0];
+    const parentDef = visibleParentReports.find((p) => p.id === resolvedParent) || visibleParentReports[0];
 
-    if (reportParam) {
+    if (parentDef && reportParam) {
       const foundChild = parentDef.children.find(
         (c) =>
           c.id.toLowerCase() === reportParam.toLowerCase() ||
           c.label.toLowerCase() === reportParam.toLowerCase()
       );
-      setSelectedChildId(foundChild ? foundChild.id : parentDef.children[0].id);
-    } else {
+      setSelectedChildId(foundChild ? foundChild.id : parentDef.children[0]?.id ?? null);
+    } else if (parentDef) {
       setSelectedChildId((prev) => {
         // If current child belongs to this parent, preserve it; otherwise default to first child
         const exists = parentDef.children.find((c) => c.id === prev);
-        return exists ? prev : parentDef.children[0].id;
+        return exists ? prev : parentDef.children[0]?.id ?? null;
       });
+    } else {
+      setSelectedChildId(null);
     }
 
     // Party Statement deep links (e.g. "View Statement" from Customers/Dealers pages)
@@ -2566,7 +2598,7 @@ function ReportsContent() {
     if (partyIdParam) setSelectedPartyId(partyIdParam);
     if (partyTypeParam) setSelectedPartyType(partyTypeParam.toUpperCase());
     if (partyNameParam) setSelectedPartyName(partyNameParam);
-  }, [searchParams]);
+  }, [searchParams, visibleParentReports]);
 
   // Update browser URL query
   const updateUrl = useCallback(
@@ -2611,8 +2643,8 @@ function ReportsContent() {
 
   // Active Parent & Child definitions
   const activeParent = useMemo(() => {
-    return PARENT_REPORTS.find((p) => p.id === selectedParentId) || PARENT_REPORTS[0];
-  }, [selectedParentId]);
+    return visibleParentReports.find((p) => p.id === selectedParentId) || visibleParentReports[0];
+  }, [visibleParentReports, selectedParentId]);
 
   const activeChild = useMemo(() => {
     if (!activeParent) return null;
@@ -2644,7 +2676,14 @@ function ReportsContent() {
 
   // Fetch report data when active child or date changes
   useEffect(() => {
-    if (!mounted || !activeChild) {
+    if (!mounted || authLoading || !activeChild) {
+      setReportData(null);
+      return;
+    }
+    if (
+      isFranchiseAdmin &&
+      (HQ_ONLY_REPORTS.has(activeChild.id) || HQ_ONLY_REPORTS.has(activeChild.label))
+    ) {
       setReportData(null);
       return;
     }
@@ -2691,7 +2730,7 @@ function ReportsContent() {
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [mounted, activeChild, dateFilter, customStartDate, customEndDate, tableSearchKey, currentPage, selectedPartyId, selectedPartyType, lowStockRevision]);
+  }, [mounted, authLoading, isFranchiseAdmin, activeChild, dateFilter, customStartDate, customEndDate, tableSearchKey, currentPage, selectedPartyId, selectedPartyType, lowStockRevision]);
 
   // (The Party Statement party list is loaded by PartyStatementReport itself.)
 

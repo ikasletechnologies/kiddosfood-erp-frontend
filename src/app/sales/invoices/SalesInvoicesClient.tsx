@@ -1617,6 +1617,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             : (pOrder.customer || { name: pOrder.customerName || 'Walk-In Customer' })
         }
         companyDetails={companyProfile || FALLBACK_COMPANY}
+        sellerFranchiseId={pOrder.franchiseId}
         documentType="TAX_INVOICE"
         savedGrandTotal={figs.total}
         paymentSummary={{ status: statusLabel, paid: figs.paid, balance: figs.balance }}

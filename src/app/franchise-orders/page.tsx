@@ -294,7 +294,7 @@ export default function FranchiseOrdersPage() {
         trackLoad(failed, "Product list", api.get("/api/products?stockSource=HQ")),
         branchId ? trackLoad(failed, "Branch account", api.get(`/api/franchise/${branchId}`), null) : null,
         !isFranchiseAdmin ? trackLoad(failed, "Franchises", api.get("/api/franchise")) : null,
-        api.get("/api/settings/company").catch(() => ({ data: null })),
+        api.get("/api/settings/company", { params: { franchiseId: "hq" } }).catch(() => ({ data: null })),
       ]);
       setFailedLoads(failed);
 
@@ -734,7 +734,7 @@ export default function FranchiseOrdersPage() {
       const inv = res.data;
       
       const orderObj = orders.find(o => o.id === orderId);
-      const franchiseGstin = orderObj?.franchise?.gstin || "NOT PROVIDED";
+      const franchiseGstin = orderObj?.franchise?.gstNumber || orderObj?.franchise?.gstin || "";
       
       const mappedOrder = {
         id: inv.orderNumber,
@@ -758,7 +758,7 @@ export default function FranchiseOrdersPage() {
 
       const mappedVendor = {
         name: inv.franchise,
-        address: inv.franchiseLocation,
+        address: orderObj?.franchise?.address || inv.franchiseLocation,
         gstin: franchiseGstin,
         contact: orderObj?.franchise?.contactNum || "",
       };
@@ -2334,6 +2334,7 @@ export default function FranchiseOrdersPage() {
           order={invoiceModalData.order}
           vendor={invoiceModalData.vendor}
           companyDetails={companyDetails || FALLBACK_COMPANY}
+          sellerFranchiseId="hq"
           documentType={invoiceModalData.billed ? "TAX_INVOICE" : "FRANCHISE_ORDER"}
           savedGrandTotal={invoiceModalData.total}
           onClose={() => setInvoiceModalData(null)}

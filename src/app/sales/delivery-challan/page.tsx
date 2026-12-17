@@ -2524,6 +2524,7 @@ export default function DeliveryChallanPage() {
             };
           })()}
           companyDetails={currentCompany}
+          sellerFranchiseId={previewingChallan.sourceFranchiseId}
           documentType="DELIVERY_CHALLAN"
           onClose={() => setPreviewingChallan(null)}
         />

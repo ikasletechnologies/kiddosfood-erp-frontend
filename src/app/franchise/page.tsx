@@ -40,8 +40,10 @@ import { toast } from "react-hot-toast";
 import {
   validateAadhaar,
   validateEmail,
+  validateGstin,
   validatePan,
   validatePassword,
+  validatePincode,
   type FranchiseFieldErrors,
 } from "@/lib/franchise-validation";
 
@@ -76,6 +78,9 @@ const EMPTY_FORM = {
   contactNum: "",
   aadhaarNumber: "",
   panNumber: "",
+  gstNumber: "",
+  address: "",
+  pincode: "",
   status: "ACTIVE",
   dashboardPassword: "",
   adminUser: {
@@ -232,6 +237,9 @@ export default function FranchisePage() {
       contactNum: f.contactNum,
       aadhaarNumber: "",
       panNumber: f.panNumber ?? "",
+      gstNumber: f.gstNumber ?? "",
+      address: f.address ?? "",
+      pincode: f.pincode ?? "",
       status: f.status ?? "ACTIVE",
       dashboardPassword: f.dashboardPassword || "",
       adminUser: { email: "", password: "", fullName: "" },
@@ -253,6 +261,9 @@ export default function FranchisePage() {
   const fieldErrors: FranchiseFieldErrors = {
     aadhaarNumber: validateAadhaar(form.aadhaarNumber) || serverErrors.aadhaarNumber,
     panNumber: validatePan(form.panNumber) || serverErrors.panNumber,
+    gstNumber: validateGstin(form.gstNumber) || serverErrors.gstNumber,
+    address: serverErrors.address,
+    pincode: validatePincode(form.pincode) || serverErrors.pincode,
     email: (form.adminUser.email && validateEmail(form.adminUser.email)) || serverErrors.email,
     password: (form.adminUser.password && validatePassword(form.adminUser.password)) || serverErrors.password,
     contactNum: serverErrors.contactNum,
@@ -261,6 +272,8 @@ export default function FranchisePage() {
     (!form.contactNum || isValidContactNum(form.contactNum)) &&
     !validateAadhaar(form.aadhaarNumber) &&
     !validatePan(form.panNumber) &&
+    !validateGstin(form.gstNumber) &&
+    !validatePincode(form.pincode) &&
     (!!editing || (!validateEmail(form.adminUser.email) && !validatePassword(form.adminUser.password)));
   const userEmailError = userForm.email ? validateEmail(userForm.email) : undefined;
   const userPasswordError = userForm.password ? validatePassword(userForm.password) : undefined;
@@ -282,6 +295,9 @@ export default function FranchisePage() {
     setSaving(true);
     setServerErrors({});
     const panNumber = form.panNumber.trim().toUpperCase();
+    const gstNumber = form.gstNumber.trim().toUpperCase();
+    const address = form.address.trim();
+    const pincode = form.pincode.trim();
     const aadhaarNumber = form.aadhaarNumber.replace(/\s/g, "");
     try {
       const photo=photoFile ? await photoPayload(photoFile) : removePhoto ? null : undefined;
@@ -291,6 +307,9 @@ export default function FranchisePage() {
           ...updateData,
           ...(photo!==undefined ? {photo} : {}),
           panNumber,
+          gstNumber,
+          address,
+          pincode,
           // Empty = keep the saved Aadhaar; null = remove it.
           aadhaarNumber: clearAadhaar ? null : aadhaarNumber || undefined,
         });
@@ -301,6 +320,9 @@ export default function FranchisePage() {
           ...form,
           ...(photo!==undefined ? {photo} : {}),
           panNumber,
+          gstNumber,
+          address,
+          pincode,
           aadhaarNumber,
           adminUser: { ...form.adminUser, email: form.adminUser.email.trim() },
         });
@@ -876,6 +898,86 @@ export default function FranchisePage() {
                         <p className="mt-1 text-[11px] font-semibold text-red-500">{fieldErrors.panNumber}</p>
                       )}
                     </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+                        GSTIN
+                      </label>
+                      <input
+                        value={form.gstNumber}
+                        onChange={(e) => {
+                          setForm((f) => ({
+                            ...f,
+                            gstNumber: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15),
+                          }));
+                          clearServerError("gstNumber");
+                        }}
+                        maxLength={15}
+                        autoComplete="off"
+                        className={clsx(
+                          "w-full px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all",
+                          fieldErrors.gstNumber && "!border-red-400"
+                        )}
+                        placeholder="27AAAAA0000A1Z5 (optional)"
+                      />
+                      <p className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Printed on this branch&apos;s bills and e-way bills
+                      </p>
+                      {fieldErrors.gstNumber && (
+                        <p className="mt-1 text-[11px] font-semibold text-red-500">{fieldErrors.gstNumber}</p>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+                        PIN Code
+                      </label>
+                      <input
+                        value={form.pincode}
+                        onChange={(e) => {
+                          setForm((f) => ({
+                            ...f,
+                            pincode: e.target.value.replace(/\D/g, "").slice(0, 6),
+                          }));
+                          clearServerError("pincode");
+                        }}
+                        inputMode="numeric"
+                        maxLength={6}
+                        autoComplete="off"
+                        className={clsx(
+                          "w-full px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all",
+                          fieldErrors.pincode && "!border-red-400"
+                        )}
+                        placeholder="6-digit PIN (optional)"
+                      />
+                      {fieldErrors.pincode && (
+                        <p className="mt-1 text-[11px] font-semibold text-red-500">{fieldErrors.pincode}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+                      Address
+                    </label>
+                    <input
+                      value={form.address}
+                      onChange={(e) => {
+                        setForm((f) => ({
+                          ...f,
+                          address: e.target.value.slice(0, 300),
+                        }));
+                        clearServerError("address");
+                      }}
+                      maxLength={300}
+                      className={clsx(
+                        "w-full px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all",
+                        fieldErrors.address && "!border-red-400"
+                      )}
+                      placeholder="Branch address (optional)"
+                    />
+                    {fieldErrors.address && (
+                      <p className="mt-1 text-[11px] font-semibold text-red-500">{fieldErrors.address}</p>
+                    )}
                   </div>
 
                   {!editing && (

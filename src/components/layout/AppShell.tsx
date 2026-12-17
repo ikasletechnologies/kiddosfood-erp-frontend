@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { SidebarProvider } from "@/context/SidebarContext";
+import { branchHomeFor, isHqOnlyPath } from "@/config/branch-access";
 
 const Sidebar = dynamic(() => import("./Sidebar"), {
   ssr: false,
@@ -44,6 +45,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // normal dashboard before the redirect effect below has a value to act on.
   const isWaitingOnSetupStatus =
     isSuperAdminUser && !isSetupPath && (setupStatusLoading || setupStatus === null);
+  const isFranchiseBlockedPath = role === "FRANCHISE_ADMIN" && isHqOnlyPath(pathname);
 
   useEffect(() => {
     if (loading) return;
@@ -76,12 +78,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       }
     }
 
-    if (pathname === "/" && role === "FRANCHISE_ADMIN") {
-      router.replace("/franchise/dashboard");
+    if (role === "FRANCHISE_ADMIN" && (pathname === "/" || isHqOnlyPath(pathname))) {
+      router.replace(branchHomeFor(pathname));
     }
   }, [user, loading, isPublicPath, isSetupPath, role, isSuperAdminUser, setupStatus, setupStatusLoading, pathname, router]);
 
-  if (loading || isWaitingOnSetupStatus) {
+  if (loading || isWaitingOnSetupStatus || isFranchiseBlockedPath) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <Loader2 size={32} className="animate-spin text-orange-500" />

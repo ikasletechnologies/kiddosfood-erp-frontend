@@ -476,6 +476,12 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
       //   roles: SUPER_ONLY,
       // },
       {
+        icon: ClipboardList,
+        label: "Product Requests",
+        href: "/franchise/requests",
+        roles: SUPER_ONLY,
+      },
+      {
         icon: ShoppingCart,
         label: "Franchise Orders",
         href: "/franchise-orders",
@@ -701,6 +707,12 @@ export const franchiseMenuSections: MenuSection[] = [
   {
     title: "STOCK PROCUREMENT",
     items: [
+      {
+        icon: ClipboardList,
+        label: "Product Requests",
+        href: "/franchise/requests",
+        roles: FRANCHISE_ONLY,
+      },
       {
         icon: Send,
         label: "Product Orders",

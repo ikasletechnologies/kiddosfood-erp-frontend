@@ -22,6 +22,7 @@ import {
 import { clsx } from "clsx";
 import api from "@/lib/api";
 import FranchiseDocuments from "@/components/franchise/FranchiseDocuments";
+import { validatePincode } from "@/lib/franchise-validation";
 import { toast } from "react-hot-toast";
 
 type TabType = "PERSONAL" | "BRANCH" | "FINANCIALS" | "SECURITY";
@@ -44,6 +45,9 @@ export default function AgencyProfilePage() {
     location: "",
     ownerName: "",
     contactNum: "",
+    address: "",
+    pincode: "",
+    gstNumber: "",
     status: "ACTIVE"
   });
 
@@ -74,6 +78,9 @@ export default function AgencyProfilePage() {
           location: res.data.franchise.location || "",
           ownerName: res.data.franchise.ownerName || "",
           contactNum: res.data.franchise.contactNum || "",
+          address: res.data.franchise.address || "",
+          pincode: res.data.franchise.pincode || "",
+          gstNumber: res.data.franchise.gstNumber || "",
           status: res.data.franchise.status || "ACTIVE"
         });
       }
@@ -105,18 +112,25 @@ export default function AgencyProfilePage() {
       toast.error("No active franchise associated with this user");
       return;
     }
+    const pincodeErr = validatePincode(branchForm.pincode);
+    if (pincodeErr) {
+      toast.error(pincodeErr);
+      return;
+    }
     setSaving(true);
     try {
       await api.patch(`/api/franchise/${user.franchiseId}`, {
         name: branchForm.name,
         location: branchForm.location,
         ownerName: branchForm.ownerName,
-        contactNum: branchForm.contactNum
+        contactNum: branchForm.contactNum,
+        address: branchForm.address.trim(),
+        pincode: branchForm.pincode.trim(),
       });
       toast.success("Branch profile details updated successfully");
       await fetchProfile();
     } catch (error: any) {
-      toast.error(error.response?.data?.error || "Failed to update branch profile");
+      toast.error(error.response?.data?.fieldErrors?.pincode || error.response?.data?.fieldErrors?.address || error.response?.data?.error || "Failed to update branch profile");
     } finally {
       setSaving(false);
     }
@@ -339,6 +353,27 @@ export default function AgencyProfilePage() {
                           className="w-full px-4 py-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm font-semibold focus:ring-1 focus:ring-[#7C3AED] focus:border-[#7C3AED] dark:text-white" 
                         />
                       </div>
+                      <div className="space-y-2">
+                        <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest ml-1">GSTIN</label>
+                        <input
+                          type="text"
+                          value={branchForm.gstNumber || "Not added yet. Ask the Super Admin to add it."}
+                          readOnly
+                          disabled
+                          className="w-full px-4 py-3.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm font-semibold text-slate-500 dark:text-slate-400 cursor-not-allowed"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest ml-1">Address</label>
+                        <input
+                          type="text"
+                          maxLength={300}
+                          value={branchForm.address}
+                          onChange={(e) => setBranchForm({ ...branchForm, address: e.target.value.slice(0, 300) })}
+                          placeholder="Registered branch address"
+                          className="w-full px-4 py-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm font-semibold focus:ring-1 focus:ring-[#7C3AED] focus:border-[#7C3AED] dark:text-white"
+                        />
+                      </div>
                     </div>
 
                     <div className="space-y-6">
@@ -358,6 +393,18 @@ export default function AgencyProfilePage() {
                           value={branchForm.contactNum}
                           onChange={(e) => setBranchForm({ ...branchForm, contactNum: e.target.value })}
                           className="w-full px-4 py-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm font-semibold focus:ring-1 focus:ring-[#7C3AED] focus:border-[#7C3AED] dark:text-white" 
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest ml-1">PIN Code</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={branchForm.pincode}
+                          onChange={(e) => setBranchForm({ ...branchForm, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+                          placeholder="6-digit PIN code"
+                          className="w-full px-4 py-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm font-semibold focus:ring-1 focus:ring-[#7C3AED] focus:border-[#7C3AED] dark:text-white"
                         />
                       </div>
                     </div>

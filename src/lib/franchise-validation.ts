@@ -5,10 +5,17 @@
 export const EMAIL_REGEX =
   /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
 export const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+export const GSTIN_REGEX = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+export const PINCODE_REGEX = /^[1-9]\d{5}$/;
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 72;
 
-export type FranchiseFieldErrors = Partial<Record<"aadhaarNumber" | "panNumber" | "email" | "password" | "contactNum" | "photo", string>>;
+export type FranchiseFieldErrors = Partial<
+  Record<
+    "aadhaarNumber" | "panNumber" | "gstNumber" | "address" | "pincode" | "email" | "password" | "contactNum" | "photo",
+    string
+  >
+>;
 
 export function validateEmail(raw: string): string | undefined {
   const email = raw.trim();
@@ -31,4 +38,14 @@ export function validateAadhaar(raw: string): string | undefined {
 export function validatePan(raw: string): string | undefined {
   const v = raw.trim().toUpperCase();
   if (v && !PAN_REGEX.test(v)) return "Enter a valid PAN (format: AAAAA9999A)";
+}
+
+export function validateGstin(raw: string): string | undefined {
+  const v = raw.trim().toUpperCase();
+  if (v && !GSTIN_REGEX.test(v)) return "Enter a valid 15-character GSTIN (e.g. 27AAAAA0000A1Z5)";
+}
+
+export function validatePincode(raw: string): string | undefined {
+  const v = raw.trim();
+  if (v && !PINCODE_REGEX.test(v)) return "Enter a valid 6-digit PIN code";
 }

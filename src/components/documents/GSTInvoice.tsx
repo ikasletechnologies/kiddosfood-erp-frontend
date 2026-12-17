@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X, QrCode, Download, Share2, Loader2 } from 'lucide-react';
 import { formatDate, calculateSalesDocumentTotals, formatQuantity } from '@/lib/utils';
+import { useSellerDetails } from '@/lib/hooks/useSellerDetails';
 
 // The one shared visual template for every billing/order document in the
 // app — a document TYPE only changes its heading, "#" field label, and
@@ -50,6 +51,7 @@ interface GSTInvoiceProps {
     email: string;
     phone: string;
   };
+  sellerFranchiseId?: string | null;
   onClose: () => void;
   // Defaults to TAX_INVOICE (the original, pre-existing behavior) so every
   // call site that predates this prop keeps rendering exactly as before.
@@ -97,7 +99,8 @@ function numberToWords(num: number): string {
   return str.trim();
 }
 
-export default function GSTInvoice({ order, vendor, companyDetails, onClose, documentType = "TAX_INVOICE", dueDateDays = 15, terms, notes, autoAction, savedGrandTotal, paymentSummary }: GSTInvoiceProps) {
+export default function GSTInvoice({ order, vendor, companyDetails: initialCompanyDetails, sellerFranchiseId, onClose, documentType = "TAX_INVOICE", dueDateDays = 15, terms, notes, autoAction, savedGrandTotal, paymentSummary }: GSTInvoiceProps) {
+  const { details: companyDetails, loading: sellerLoading } = useSellerDetails(sellerFranchiseId, initialCompanyDetails);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const docRef = useRef<HTMLDivElement>(null);
@@ -279,7 +282,7 @@ export default function GSTInvoice({ order, vendor, companyDetails, onClose, doc
   };
 
   useEffect(() => {
-    if (!mounted || !autoAction) return;
+    if (!mounted || !autoAction || sellerLoading) return;
     // Let the DOM (and the logo image) finish painting before snapshotting/printing.
     const t = setTimeout(() => {
       if (autoAction === 'print') window.print();
@@ -288,7 +291,7 @@ export default function GSTInvoice({ order, vendor, companyDetails, onClose, doc
     }, 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted, autoAction]);
+  }, [mounted, autoAction, sellerLoading]);
 
   if (!mounted) return null;
 
@@ -373,10 +376,12 @@ export default function GSTInvoice({ order, vendor, companyDetails, onClose, doc
             <p className="text-xs text-gray-600 mb-4 leading-relaxed max-w-[200px]">
               {companyDetails.address}
             </p>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-bold text-gray-900">GSTIN</span>
-              <span className="text-gray-600 font-mono">{companyDetails.gstin}</span>
-            </div>
+            {companyDetails.gstin && (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-bold text-gray-900">GSTIN</span>
+                <span className="text-gray-600 font-mono">{companyDetails.gstin}</span>
+              </div>
+            )}
 
           </div>
           

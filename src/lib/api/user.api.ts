@@ -34,6 +34,7 @@ export const workflowApprovalsApi = {
 
 // --- System Settings & Company Profile ---
 export const settingsApi = {
-  getCompanyProfile: () => api.get('/api/settings/company'),
+  getCompanyProfile: (franchiseId?: string) =>
+    api.get('/api/settings/company', franchiseId ? { params: { franchiseId } } : undefined),
   updateCompanyProfile: (data: any) => api.patch('/api/settings/company', data),
 };
