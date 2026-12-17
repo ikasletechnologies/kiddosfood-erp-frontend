@@ -262,7 +262,11 @@ export default function FranchiseOrdersPage() {
   const [orderSearch, setOrderSearch] = useState("");
   const [invoiceModalData, setInvoiceModalData] = useState<{ order: any; vendor: any; billed: boolean; total?: number } | null>(null);
   const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => {
+    setMounted(true);
+    const q = new URLSearchParams(window.location.search).get("search");
+    if (q) setOrderSearch(q);
+  }, []);
   const [companyDetails, setCompanyDetails] = useState<any>(null);
 
   // Create form

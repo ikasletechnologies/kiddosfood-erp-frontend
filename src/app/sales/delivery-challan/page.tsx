@@ -9,7 +9,7 @@ import {
   MapPin, Hash, ArrowRight,
   ChevronDown, Trash2, MoreVertical,
   ArrowLeft, Download, FileSpreadsheet, Printer, Pencil,
-  Loader2
+  Loader2, RotateCcw
 } from "lucide-react";
 import { clsx } from "clsx";
 import { customersApi, dealersApi, productsFullApi, franchiseApi, inventoryApi, salesApi, productBatchesApi, settingsApi } from "@/lib/api";
@@ -21,6 +21,8 @@ import { LotChip } from "@/components/sales/LotSelector";
 import InvoiceLotAllocation from "@/components/sales/InvoiceLotAllocation";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeById, matchesSearch } from "@/lib/search";
+import { ReturnGoodsModal } from "./ReturnGoodsModal";
+import { PendingReturns } from "./PendingReturns";
 
 const FALLBACK_COMPANY = {
   name: "My Restaurant",
@@ -394,6 +396,7 @@ export default function DeliveryChallanPage() {
   const [previewingChallan, setPreviewingChallan] = useState<any>(null);
   const [deliveringChallan, setDeliveringChallan] = useState<any>(null);
   const [returningChallan, setReturningChallan] = useState<any>(null);
+  const [returnsRefreshKey, setReturnsRefreshKey] = useState(0);
   const [convertingChallan, setConvertingChallan] = useState<any>(null);
   const [companyProfile, setCompanyProfile] = useState<any>(null);
   const currentCompany = companyProfile || FALLBACK_COMPANY;
@@ -2300,6 +2303,12 @@ export default function DeliveryChallanPage() {
           </button>
         </div>
 
+        <PendingReturns
+          refreshKey={returnsRefreshKey}
+          onReceived={fetchData}
+          showToast={showToast}
+        />
+
         {/* ── Empty State ── */}
         {filteredChallans.length === 0 ? (
           <div className="bg-white dark:bg-card border border-gray-200 dark:border-white/5 rounded-2xl py-16 sm:py-20 flex flex-col items-center justify-center text-center space-y-4 px-4 shadow-2xs">
@@ -2449,6 +2458,14 @@ export default function DeliveryChallanPage() {
                               >
                                 <Printer className="h-3.5 w-3.5 text-gray-400" /> Print
                               </button>
+                              {["OPEN", "IN_TRANSIT", "CLOSED"].includes(dc.status) && (
+                                <button
+                                  onClick={() => { setShowRowMenu(null); setReturningChallan(dc); }}
+                                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 text-xs font-medium text-gray-700 dark:text-slate-200 text-left"
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5 text-rose-500" /> Return Goods
+                                </button>
+                              )}
                               <div className="my-1 border-t border-gray-100 dark:border-white/5" />
                               <button
                                 disabled={dc.status !== "DRAFT"}
@@ -2557,7 +2574,7 @@ export default function DeliveryChallanPage() {
         <ReturnGoodsModal
           challan={returningChallan}
           onClose={() => setReturningChallan(null)}
-          onReturned={() => { setReturningChallan(null); fetchData(); }}
+          onReturned={() => { setReturningChallan(null); fetchData(); setReturnsRefreshKey(k => k + 1); }}
           showToast={showToast}
         />
       )}
@@ -2789,131 +2806,6 @@ function MarkDeliveredModal({
                 <span>Mark Delivered</span>
               </>
             )}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Return Goods modal ───────────────────────────────────────────────────────
-const RETURN_REASONS = ["Unused Goods", "Demo Completed", "Sample Returned", "Excess Quantity", "Customer Rejected", "Damaged", "Wrong Product", "Replacement Return", "Job Work Returned", "Other"];
-const RETURN_CONDITIONS = ["GOOD", "DAMAGED", "EXPIRED", "REJECTED", "QUARANTINE"];
-
-function ReturnGoodsModal({ challan, onClose, onReturned, showToast }: { challan: any; onClose: () => void; onReturned: () => void; showToast: (msg: string, type?: any) => void }) {
-  const [reason, setReason] = useState(RETURN_REASONS[0]);
-  const [otherReason, setOtherReason] = useState("");
-  const [condition, setCondition] = useState("GOOD");
-  const [qtyByItem, setQtyByItem] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
-
-  const items = (challan.items || []) as any[];
-
-  const submit = async () => {
-    const lines = items
-      .map(it => ({ challanItemId: it.id, quantity: Number(qtyByItem[it.id] || 0) }))
-      .filter(l => l.quantity > 0);
-    if (lines.length === 0) {
-      showToast("Enter a return quantity for at least one item", "error");
-      return;
-    }
-    setSaving(true);
-    try {
-      const res = await salesApi.createDeliveryChallanReturn({
-        challanId: challan.id,
-        reason,
-        otherReason: reason === "Other" ? (otherReason || undefined) : undefined,
-        items: lines,
-        idempotencyKey,
-      });
-      const ret = (res as any).data;
-      const itemConditions = (ret.items || []).map((ri: any) => ({ returnItemId: ri.id, condition }));
-      const receiveRes = await salesApi.receiveDeliveryChallanReturn(ret.id, itemConditions);
-      const receivedItems = (receiveRes as any)?.data?.items || [];
-      const recallFlagged = receivedItems.some((ri: any) => !!ri.recallId);
-      if (recallFlagged) {
-        showToast(
-          `Return ${ret.returnNumber} recorded — one or more items traced back to a RECALLED batch and were kept in quarantine, not restocked as saleable, regardless of the condition selected.`,
-          "warning"
-        );
-      } else {
-        showToast(`Return ${ret.returnNumber} recorded`, "success");
-      }
-      onReturned();
-    } catch (e: any) {
-      showToast(e?.response?.data?.error || "Failed to record return", "error");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white dark:bg-card rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar border border-gray-200 dark:border-white/10" onClick={e => e.stopPropagation()}>
-        <div>
-          <h3 className="text-base font-bold text-gray-800 dark:text-white">Return Goods</h3>
-          <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">{challan.challanNo || challan.challanNumber}</p>
-        </div>
-
-        <div className="border border-gray-200 dark:border-white/10 rounded-xl overflow-hidden">
-          <table className="w-full text-xs">
-            <thead className="bg-gray-50 dark:bg-white/[0.02] text-gray-500 dark:text-slate-400">
-              <tr>
-                <th className="text-left px-3 py-2">Item</th>
-                <th className="text-right px-3 py-2">Dispatched</th>
-                <th className="text-right px-3 py-2 w-28">Return Qty</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-white/5">
-              {items.map(it => (
-                <tr key={it.id}>
-                  <td className="px-3 py-2 text-gray-700 dark:text-slate-200">{it.productName}</td>
-                  <td className="px-3 py-2 text-right text-gray-500 dark:text-slate-400">{it.quantity} {it.unit}</td>
-                  <td className="px-3 py-2">
-                    <input
-                      type="number" min={0} max={it.quantity}
-                      value={qtyByItem[it.id] || ""}
-                      onChange={e => setQtyByItem(prev => ({ ...prev, [it.id]: e.target.value }))}
-                      className="w-full border border-gray-300 dark:border-white/10 bg-white dark:bg-[#13151f] text-gray-800 dark:text-white rounded px-2 py-1 text-right outline-none focus:border-orange-400"
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Reason</label>
-            <select value={reason} onChange={e => setReason(e.target.value)} className="w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-800 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-[#13151f]">
-              {RETURN_REASONS.map(r => <option key={r} value={r} className="dark:bg-card">{r}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Condition on Receipt</label>
-            <select value={condition} onChange={e => setCondition(e.target.value)} className="w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-800 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-[#13151f]">
-              {RETURN_CONDITIONS.map(c => <option key={c} value={c} className="dark:bg-card">{c}</option>)}
-            </select>
-          </div>
-        </div>
-        {reason === "Other" && (
-          <div>
-            <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Note</label>
-            <input value={otherReason} onChange={e => setOtherReason(e.target.value)} className="w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-800 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-[#13151f]" />
-          </div>
-        )}
-        {condition !== "GOOD" && (
-          <p className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-lg px-3 py-2">
-            {condition} condition returns are logged for traceability but are NOT added to available warehouse stock.
-          </p>
-        )}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <button onClick={onClose} className="px-4 py-2 text-sm text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200">Cancel</button>
-          <button onClick={submit} disabled={saving} className="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg disabled:opacity-50 shadow-sm">
-            {saving ? "Saving..." : "Record Return"}
           </button>
         </div>
       </div>

@@ -14,15 +14,18 @@ import { formatDate } from "@/lib/utils";
 import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
 import { loadFailed, trackLoad } from "@/lib/load-sources";
 import { customersApi, salesApi } from "@/lib/api/sales.api";
-import { accountingApi } from "@/lib/api/accounting.api";
+import { accountingApi, accountsApi } from "@/lib/api/accounting.api";
 import api from "@/lib/api/base";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 interface ReceivableItem {
   id: string;
+  isInvoice: boolean;
   invoiceNumber: string;
   orderId?: string;
+  partyType: string;
+  entityId: string;
   customerId: string;
   customerName: string;
   customerPhone: string;
@@ -60,6 +63,12 @@ const fmtINR = (amount: number) => {
     maximumFractionDigits: 2,
   })}`;
 };
+
+function compatibleAccountType(mode: string): "CASH" | "BANK" | "UPI" {
+  if (mode === "CASH") return "CASH";
+  if (mode === "UPI") return "UPI";
+  return "BANK";
+}
 
 // ── Date Preset Helpers ────────────────────────────────────────────────────────
 
@@ -141,6 +150,8 @@ export default function ReceivablesPage() {
   const [paymentDate, setPaymentDate] = useState<string>(() => new Date().toISOString().split("T")[0]);
   const [paymentReference, setPaymentReference] = useState<string>("");
   const [paymentNotes, setPaymentNotes] = useState<string>("");
+  const [accounts, setAccounts] = useState<any[]>([]);
+  const [selectedAccountId, setSelectedAccountId] = useState<string>("");
   const [recordingPayment, setRecordingPayment] = useState(false);
   const [failedLoads, setFailedLoads] = useState<string[]>([]);
   const balancesUnknown = loadFailed(failedLoads, "Invoices") || loadFailed(failedLoads, "Sales orders");
@@ -233,8 +244,11 @@ export default function ReceivablesPage() {
 
         combinedItems.push({
           id,
+          isInvoice: true,
           invoiceNumber: invNumber,
           orderId: inv.orderId || inv.order?.id || inv.salesOrderId,
+          partyType: inv.order?.partyType || inv.partyType || "CUSTOMER",
+          entityId: inv.order?.partyId || inv.order?.customerId || inv.partyId || inv.customerId || customer.id || "",
           customerId: inv.order?.customerId || inv.customerId || customer.id || "",
           customerName: inv.order?.customerName || inv.order?.customer?.name || inv.customerName || customer.name || (inv.payments?.[0]?.transactionRef) || "Walk-in Customer",
           customerPhone: inv.order?.customerPhone || inv.order?.customer?.phone || inv.customerPhone || customer.phone || customer.mobile || "—",
@@ -295,8 +309,11 @@ export default function ReceivablesPage() {
 
         combinedItems.push({
           id,
+          isInvoice: false,
           invoiceNumber: invNum,
           orderId: id,
+          partyType: ord.partyType || "CUSTOMER",
+          entityId: ord.partyId || ord.customerId || customer.id || "",
           customerId: ord.customerId || customer.id || "",
           customerName: ord.customerName || customer.name || "Standard Customer",
           customerPhone: ord.customerPhone || customer.phone || "—",
@@ -327,7 +344,25 @@ export default function ReceivablesPage() {
 
   useEffect(() => {
     fetchReceivables();
+    accountsApi
+      .getAll()
+      .then((res) => {
+        const list = Array.isArray(res?.data) ? res.data : res?.data?.data ?? [];
+        setAccounts(list);
+      })
+      .catch(() => {});
   }, [fetchReceivables]);
+
+  const compatibleAccounts = useMemo(
+    () => accounts.filter((a) => a.status === "ACTIVE" && a.type === compatibleAccountType(paymentMode)),
+    [accounts, paymentMode]
+  );
+
+  useEffect(() => {
+    if (!compatibleAccounts.some((a) => a.id === selectedAccountId)) {
+      setSelectedAccountId(compatibleAccounts[0]?.id || "");
+    }
+  }, [compatibleAccounts, selectedAccountId]);
 
   // ── Filtered Receivables ─────────────────────────────────────────────────────
 
@@ -461,27 +496,43 @@ export default function ReceivablesPage() {
       return;
     }
 
+    if (!selectedAccountId) {
+      toast.error(`No active ${compatibleAccountType(paymentMode)} account available for ${paymentMode}`);
+      return;
+    }
+
     setRecordingPayment(true);
     try {
+      const methodMap: Record<string, string> = {
+        CASH: "CASH",
+        UPI: "UPI",
+        BANK: "BANK_TRANSFER",
+        CARD: "CARD",
+      };
       await accountingApi.recordPayment({
-        customerId: paymentModalInvoice.customerId,
-        invoiceId: paymentModalInvoice.id,
-        orderId: paymentModalInvoice.orderId,
         amount,
-        paymentMode,
-        paymentDate,
-        reference: paymentReference,
-        notes: paymentNotes,
-        type: "INFLOW",
-        direction: "IN",
-        status: "PAID"
+        flow: "IN",
+        status: "PAID",
+        method: methodMap[paymentMode] || paymentMode,
+        sourceAccount: selectedAccountId,
+        entityId: paymentModalInvoice.entityId || undefined,
+        entityType: paymentModalInvoice.partyType || "CUSTOMER",
+        entity: paymentModalInvoice.customerName,
+        allocations: [{ invoiceId: paymentModalInvoice.id, amount }],
+        linkedDocType: "INVOICE",
+        linkedDocId: paymentModalInvoice.orderId || undefined,
+        type: "INVOICE_LINKED",
+        sourceModule: "MANUAL",
+        reference: paymentReference || undefined,
+        note: paymentNotes || undefined,
+        createdAt: paymentDate ? new Date(paymentDate).toISOString() : undefined,
       });
 
       toast.success(`Payment of ${fmtINR(amount)} recorded successfully`);
       setPaymentModalInvoice(null);
       fetchReceivables();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || "Failed to record payment");
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || "Failed to record payment");
     } finally {
       setRecordingPayment(false);
     }
@@ -964,7 +1015,7 @@ export default function ReceivablesPage() {
                           >
                             <Eye size={15} />
                           </button>
-                          {inv.outstandingAmount > 0.01 && (
+                          {inv.isInvoice && inv.outstandingAmount > 0.01 && (
                             <button
                               onClick={() => handleOpenPayment(inv)}
                               className="px-2.5 py-1 bg-[#f58220] hover:bg-[#e0751a] text-white text-[11px] font-bold rounded-lg transition-all shadow-2xs cursor-pointer inline-flex items-center gap-1"
@@ -1041,7 +1092,7 @@ export default function ReceivablesPage() {
                     >
                       View Details
                     </button>
-                    {inv.outstandingAmount > 0.01 && (
+                    {inv.isInvoice && inv.outstandingAmount > 0.01 && (
                       <button
                         onClick={() => handleOpenPayment(inv)}
                         className="px-3.5 py-1.5 bg-[#f58220] hover:bg-[#e0751a] text-white text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer inline-flex items-center gap-1"
@@ -1235,7 +1286,7 @@ export default function ReceivablesPage() {
               >
                 Close
               </button>
-              {selectedInvoice.outstandingAmount > 0.01 && (
+              {selectedInvoice.isInvoice && selectedInvoice.outstandingAmount > 0.01 && (
                 <button
                   onClick={() => {
                     const inv = selectedInvoice;
@@ -1328,6 +1379,47 @@ export default function ReceivablesPage() {
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Account Picker */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-gray-700 dark:text-slate-300">
+                  Deposit To
+                </label>
+                {compatibleAccounts.length === 0 ? (
+                  <p className="text-xs text-rose-500 bg-rose-50 dark:bg-rose-500/10 border border-rose-100 dark:border-rose-500/20 rounded-xl px-3 py-2">
+                    No active {compatibleAccountType(paymentMode)} account found. Create one under Business Accounts.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {compatibleAccounts.map((acc) => {
+                      const isSelected = acc.id === selectedAccountId;
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() => setSelectedAccountId(acc.id)}
+                          className={clsx(
+                            "w-full flex items-center justify-between px-3 py-2 rounded-xl border text-left transition-colors",
+                            isSelected
+                              ? "border-[#f58220] bg-orange-50 dark:bg-orange-500/10"
+                              : "border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20"
+                          )}
+                        >
+                          <div>
+                            <p className="text-xs font-semibold text-gray-800 dark:text-white">{acc.name}</p>
+                            {acc.accountCode && (
+                              <p className="text-[10px] text-gray-400 dark:text-slate-500">{acc.accountCode}</p>
+                            )}
+                          </div>
+                          <p className="text-xs font-semibold font-mono text-gray-700 dark:text-slate-300">
+                            ₹{Number(acc.balance ?? 0).toLocaleString("en-IN")}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Payment Date & Reference */}

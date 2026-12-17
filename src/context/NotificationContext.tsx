@@ -167,17 +167,8 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     const isSuperAdmin = role === "SUPER_ADMIN";
     const userFranchiseId = user?.franchiseId;
 
-    const token =
-      typeof window !== "undefined"
-        ? localStorage.getItem("token") || localStorage.getItem("auth_token")
-        : null;
-
     const newSocket = io(SOCKET_URL, {
-      auth: {
-        token,
-        role,
-        franchiseId: userFranchiseId,
-      },
+      auth: (cb) => cb({ token: localStorage.getItem("access_token") || "" }),
     });
 
     newSocket.on("connect", () => {

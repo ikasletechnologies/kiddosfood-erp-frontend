@@ -1182,6 +1182,8 @@ export default function EstimationsPageClient({
           itemSearch: it.productName || "",
           qty,
           unit: it.unit || "NONE",
+          lotId: it.inventoryBatchId || null,
+          lotNumber: it.lotNumber || null,
           rate,
           discountPct: parseFloat(discPct.toFixed(2)),
           discountAmount: discAmt,
@@ -1207,6 +1209,34 @@ export default function EstimationsPageClient({
           showToast("Converted Proforma Invoice to Sales Order successfully", "success");
         }
       } else {
+        // The server converts the saved estimate, so what was changed on this
+        // form has to be saved first.
+        const party = estimations.find((e: any) => e.id === convertingEstId)?.partyType || "CUSTOMER";
+        await salesApi.updateQuotation(convertingEstId, {
+          partyType: party,
+          partyId: selectedCustomer?.id,
+          customerId: party === "CUSTOMER" ? selectedCustomer?.id : undefined,
+          customerName: selectedCustomer?.name || customerSearch,
+          customerPhone,
+          stateOfSupply: stateOfSupply || undefined,
+          termsConditions: termsText || undefined,
+          notes: description || undefined,
+          items: items.filter(i => (i.productId || i.itemSearch.trim()) && i.qty > 0).map(i => ({
+            productId: i.productId || undefined,
+            productName: i.itemSearch,
+            quantity: i.qty,
+            unit: i.unit,
+            rate: i.rate,
+            discountPercent: i.discountPct || 0,
+            discountPct: i.discountPct || 0,
+            discountAmount: i.discountAmount || parseFloat(((i.qty * i.rate * (i.discountPct || 0)) / 100).toFixed(2)),
+            taxPercent: i.taxPct,
+            inventoryBatchId: i.lotId || undefined,
+          })),
+          discountAmount: totalDisc,
+          totalAmount: calcResult.finalTotal,
+          roundOffAmount: roundOff,
+        });
         if (convertView === "SALE") {
           await salesApi.convertToSale(convertingEstId, {
             customerId: selectedCustomer?.id,

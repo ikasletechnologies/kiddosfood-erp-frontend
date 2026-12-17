@@ -25,7 +25,6 @@ type ReqStatus =
   | "APPROVED"
   | "PROCESSING"
   | "DISPATCHED"
-  | "DELIVERY_ISSUE"
   | "DELIVERED"
   | "REJECTED"
   | "CANCELLED";
@@ -57,12 +56,6 @@ const STATUS_CONFIG: Record<
     badge: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300 border-indigo-200 dark:border-indigo-700/50",
     text: "text-indigo-600 dark:text-indigo-400",
     dot: "bg-indigo-500",
-  },
-  DELIVERY_ISSUE: {
-    label: "Delivery Issue",
-    badge: "bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-300 border-rose-200 dark:border-rose-700/50",
-    text: "text-rose-600 dark:text-rose-400",
-    dot: "bg-rose-500",
   },
   DELIVERED: {
     label: "Delivered & Inwarded",
@@ -124,33 +117,6 @@ function FranchiseRequestsContent() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [approveModal, setApproveModal] = useState<{ id: string; items: ProductItem[]; note: string } | null>(null);
   const [rejectModal, setRejectModal] = useState<{ id: string; reason: string } | null>(null);
-  const [processModal, setProcessModal] = useState<{ id: string; request: any } | null>(null);
-  const [dispatchModal, setDispatchModal] = useState<{
-    id: string;
-    request: any;
-    dispatchDate: string;
-    dispatchReference: string;
-    transporter: string;
-    vehicleNumber: string;
-    trackingNumber: string;
-    dispatchNote: string;
-    items: Array<{ productId: string; dispatchedQuantity: number }>;
-  } | null>(null);
-  const [receiptModal, setReceiptModal] = useState<{
-    id: string;
-    request: any;
-    receiptNote: string;
-    items: Array<{
-      productId: string;
-      productName: string;
-      unit: string;
-      dispatchedQuantity: number;
-      receivedQuantity: number;
-      damagedQuantity: number;
-      missingQuantity: number;
-    }>;
-  } | null>(null);
-  const [resolveModal, setResolveModal] = useState<{ id: string; resolutionNote: string } | null>(null);
   const [cancelModal, setCancelModal] = useState<{ id: string; reason: string } | null>(null);
   const [historyModal, setHistoryModal] = useState<{ request: any } | null>(null);
 
@@ -296,7 +262,7 @@ function FranchiseRequestsContent() {
       });
 
       const created = res?.data;
-      const reqNum = created?.requestNumber || `FPR-${Date.now().toString().slice(-4)}`;
+      const reqNum = created?.requestNumber || "";
       const fName = (user as any)?.franchiseName || (user as any)?.franchise?.name || "Blackbulls";
 
       window.dispatchEvent(
@@ -315,7 +281,7 @@ function FranchiseRequestsContent() {
         })
       );
 
-      toast.success("Product request submitted to Central HQ!");
+      toast.success(reqNum ? `Product request ${reqNum} submitted to Central HQ!` : "Product request submitted to Central HQ!");
       setShowCreateModal(false);
       setRequestNotes("");
       setItems([{ productId: "", productName: "", requestedQuantity: 1, unit: "kg" }]);
@@ -375,109 +341,6 @@ function FranchiseRequestsContent() {
     } catch (e: any) {
       console.error("Failed to reject request:", e);
       toast.error(e?.response?.data?.error ?? "Failed to reject request");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Super Admin: Start Processing (Stock Reservation)
-  const handleStartProcessing = async () => {
-    if (!isAdmin || !processModal) return;
-    setSaving(true);
-    try {
-      await franchiseProductRequestsApi.startProcessing(processModal.id);
-      toast.success("Processing started & stock reserved");
-      setProcessModal(null);
-      await fetchAll();
-    } catch (e: any) {
-      console.error("Failed to start processing:", e);
-      toast.error(e?.response?.data?.error ?? "Failed to start processing");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Super Admin: Dispatch
-  const handleConfirmDispatch = async () => {
-    if (!isAdmin || !dispatchModal) return;
-    if (!dispatchModal.dispatchReference.trim() || !dispatchModal.transporter.trim()) {
-      toast.error("Challan/Reference number and Transporter are required");
-      return;
-    }
-    setSaving(true);
-    try {
-      await franchiseProductRequestsApi.dispatch(dispatchModal.id, {
-        dispatchDate: dispatchModal.dispatchDate,
-        dispatchReference: dispatchModal.dispatchReference.trim(),
-        transporter: dispatchModal.transporter.trim(),
-        vehicleNumber: dispatchModal.vehicleNumber.trim() || undefined,
-        trackingNumber: dispatchModal.trackingNumber.trim() || undefined,
-        dispatchNote: dispatchModal.dispatchNote.trim() || undefined,
-        items: dispatchModal.items,
-      });
-      toast.success("Stock dispatched successfully");
-      setDispatchModal(null);
-      await fetchAll();
-    } catch (e: any) {
-      console.error("Failed to dispatch request:", e);
-      toast.error(e?.response?.data?.error ?? "Failed to dispatch stock");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Franchise Admin: Confirm Receipt (Handles Clean Delivery vs Delivery Issue)
-  const handleConfirmReceipt = async () => {
-    if (!isFranchiseAdmin || !receiptModal) return;
-    const hasDiscrepancy = receiptModal.items.some(
-      (it) => (it.damagedQuantity || 0) > 0 || (it.missingQuantity || 0) > 0
-    );
-
-    if (hasDiscrepancy && !confirm("You have reported damaged or missing items. This will flag a DELIVERY ISSUE to Central HQ. Proceed?")) {
-      return;
-    }
-
-    setSaving(true);
-    try {
-      await franchiseProductRequestsApi.confirmReceipt(receiptModal.id, {
-        receiptNote: receiptModal.receiptNote.trim() || undefined,
-        items: receiptModal.items.map((it) => ({
-          productId: it.productId,
-          receivedQuantity: Number(it.receivedQuantity || 0),
-          damagedQuantity: Number(it.damagedQuantity || 0),
-          missingQuantity: Number(it.missingQuantity || 0),
-        })),
-      });
-
-      toast.success(hasDiscrepancy ? "Delivery discrepancy reported to HQ" : "Delivery receipt confirmed & stock inwarded!");
-      setReceiptModal(null);
-      await fetchAll();
-    } catch (e: any) {
-      console.error("Failed to confirm receipt:", e);
-      toast.error(e?.response?.data?.error ?? "Failed to confirm receipt");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Super Admin: Resolve Delivery Issue
-  const handleResolveDeliveryIssue = async () => {
-    if (!isAdmin || !resolveModal) return;
-    if (!resolveModal.resolutionNote.trim()) {
-      toast.error("Please enter a resolution note");
-      return;
-    }
-    setSaving(true);
-    try {
-      await franchiseProductRequestsApi.resolveDeliveryIssue(resolveModal.id, {
-        resolutionNote: resolveModal.resolutionNote.trim(),
-      });
-      toast.success("Delivery issue resolved");
-      setResolveModal(null);
-      await fetchAll();
-    } catch (e: any) {
-      console.error("Failed to resolve issue:", e);
-      toast.error(e?.response?.data?.error ?? "Failed to resolve issue");
     } finally {
       setSaving(false);
     }
@@ -574,7 +437,7 @@ function FranchiseRequestsContent() {
 
       {/* ── Status Stat Counters ─────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-        {(["ALL", "PENDING", "APPROVED", "PROCESSING", "DISPATCHED", "DELIVERY_ISSUE", "DELIVERED", "REJECTED"] as const).map((s) => {
+        {(["ALL", "PENDING", "APPROVED", "PROCESSING", "DISPATCHED", "DELIVERED", "REJECTED", "CANCELLED"] as const).map((s) => {
           const count = s === "ALL" ? requests.length : requests.filter((r) => r.status === s).length;
           return (
             <button
@@ -588,7 +451,7 @@ function FranchiseRequestsContent() {
               )}
             >
               <p className="text-[9px] font-black text-gray-400 uppercase tracking-wider truncate">
-                {s === "DELIVERY_ISSUE" ? "Issues" : s === "ALL" ? "Total" : s}
+                {s === "ALL" ? "Total" : s}
               </p>
               <p className="text-xl font-black text-gray-900 dark:text-white mt-0.5">{count}</p>
             </button>
@@ -618,7 +481,7 @@ function FranchiseRequestsContent() {
       <div className="bg-white dark:bg-card rounded-3xl border border-gray-100 dark:border-white/5 p-4 space-y-3">
         {/* Status Tabs */}
         <div className="flex items-center gap-1.5 flex-wrap overflow-x-auto pb-1">
-          {(["ALL", "PENDING", "APPROVED", "PROCESSING", "DISPATCHED", "DELIVERY_ISSUE", "DELIVERED", "REJECTED", "CANCELLED"] as const).map((s) => (
+          {(["ALL", "PENDING", "APPROVED", "PROCESSING", "DISPATCHED", "DELIVERED", "REJECTED", "CANCELLED"] as const).map((s) => (
             <button
               key={s}
               onClick={() => setStatusFilter(s)}
@@ -786,21 +649,15 @@ function FranchiseRequestsContent() {
                   <div className="flex items-center justify-between text-xs font-bold gap-2 overflow-x-auto">
                     {[
                       { step: "Requested", done: true },
-                      { step: "Approved", done: ["APPROVED", "PROCESSING", "DISPATCHED", "DELIVERY_ISSUE", "DELIVERED"].includes(req.status) },
-                      { step: "Processing", done: ["PROCESSING", "DISPATCHED", "DELIVERY_ISSUE", "DELIVERED"].includes(req.status) },
-                      { step: "Dispatched", done: ["DISPATCHED", "DELIVERY_ISSUE", "DELIVERED"].includes(req.status) },
-                      {
-                        step: req.status === "DELIVERY_ISSUE" ? "Delivery Issue" : "Delivered",
-                        done: ["DELIVERED", "DELIVERY_ISSUE"].includes(req.status),
-                        isIssue: req.status === "DELIVERY_ISSUE"
-                      },
+                      { step: "Approved", done: ["APPROVED", "PROCESSING", "DISPATCHED", "DELIVERED"].includes(req.status) },
+                      { step: "Processing", done: ["PROCESSING", "DISPATCHED", "DELIVERED"].includes(req.status) },
+                      { step: "Dispatched", done: ["DISPATCHED", "DELIVERED"].includes(req.status) },
+                      { step: "Delivered", done: req.status === "DELIVERED" },
                     ].map((st, i, arr) => (
                       <div key={st.step} className="flex items-center gap-2 shrink-0">
                         <div className={clsx(
                           "w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black",
-                          st.isIssue
-                            ? "bg-red-500 text-white"
-                            : st.done
+                          st.done
                             ? "bg-emerald-500 text-white"
                             : "bg-gray-200 dark:bg-gray-700 text-gray-400"
                         )}>
@@ -808,9 +665,7 @@ function FranchiseRequestsContent() {
                         </div>
                         <span className={clsx(
                           "text-[11px]",
-                          st.isIssue
-                            ? "text-red-500 font-black"
-                            : st.done
+                          st.done
                             ? "text-gray-900 dark:text-white font-bold"
                             : "text-gray-400"
                         )}>
@@ -853,45 +708,6 @@ function FranchiseRequestsContent() {
                   </div>
                 )}
 
-                {/* Dispatch Details Card */}
-                {["DISPATCHED", "DELIVERY_ISSUE", "DELIVERED"].includes(req.status) && (
-                  <div className="p-4 bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/60 dark:border-indigo-900/30 rounded-2xl text-xs space-y-2">
-                    <div className="flex items-center justify-between font-bold text-indigo-900 dark:text-indigo-300">
-                      <span className="flex items-center gap-1.5 uppercase tracking-wider text-[10px]">
-                        <Truck size={14} /> Dispatch & Logistics Details
-                      </span>
-                      {req.dispatchedAt && (
-                        <span className="text-[11px] text-gray-500 font-medium">
-                          Dispatched: {formatDate(req.dispatchedAt)}
-                        </span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1 text-gray-700 dark:text-slate-300">
-                      <div>
-                        <p className="text-[10px] text-gray-400">Challan / Ref #</p>
-                        <p className="font-black">{req.dispatchReference || "N/A"}</p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-gray-400">Transporter</p>
-                        <p className="font-black">{req.transporter || "N/A"}</p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-gray-400">Vehicle #</p>
-                        <p className="font-black">{req.vehicleNumber || "N/A"}</p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-gray-400">Tracking #</p>
-                        <p className="font-black">{req.trackingNumber || "N/A"}</p>
-                      </div>
-                    </div>
-                    {req.dispatchNote && (
-                      <p className="text-[11px] text-gray-600 dark:text-slate-400 pt-1">
-                        <span className="font-bold">Dispatch Note:</span> {req.dispatchNote}
-                      </p>
-                    )}
-                  </div>
-                )}
-
                 {/* ── Product Items Matrix ────────────────────── */}
                 <div className="space-y-2">
                   <p className="text-[11px] font-black uppercase tracking-wider text-gray-400">
@@ -907,9 +723,6 @@ function FranchiseRequestsContent() {
                           <th className="py-2.5 px-3 text-center">Approved</th>
                           <th className="py-2.5 px-3 text-center">Dispatched</th>
                           <th className="py-2.5 px-3 text-center">Received</th>
-                          {req.status === "DELIVERY_ISSUE" && (
-                            <th className="py-2.5 px-3 text-center text-red-500">Discrepancy</th>
-                          )}
                           <th className="py-2.5 px-3 text-right">Line Status</th>
                         </tr>
                       </thead>
@@ -932,12 +745,6 @@ function FranchiseRequestsContent() {
                             <td className="py-2.5 px-3 text-center font-bold text-emerald-600 dark:text-emerald-400">
                               {item.receivedQuantity !== undefined ? item.receivedQuantity : "-"}
                             </td>
-                            {req.status === "DELIVERY_ISSUE" && (
-                              <td className="py-2.5 px-3 text-center text-red-500 font-bold">
-                                {(item.damagedQuantity || 0) > 0 && `Damaged: ${item.damagedQuantity} `}
-                                {(item.missingQuantity || 0) > 0 && `Missing: ${item.missingQuantity}`}
-                              </td>
-                            )}
                             <td className="py-2.5 px-3 text-right">
                               <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-slate-300">
                                 {item.itemStatus || req.status}
@@ -954,114 +761,54 @@ function FranchiseRequestsContent() {
                 <div className="pt-4 border-t border-gray-100 dark:border-white/5 flex items-center justify-between flex-wrap gap-3">
                   <div className="text-xs text-gray-400 font-medium">
                     {req.status === "PENDING" && "Awaiting HQ approval"}
-                    {req.status === "APPROVED" && "Approved. Ready for processing & stock reservation."}
-                    {req.status === "PROCESSING" && "HQ is preparing goods. Ready for dispatch."}
-                    {req.status === "DISPATCHED" && "Goods in transit. Awaiting branch delivery receipt."}
-                    {req.status === "DELIVERY_ISSUE" && "Discrepancy reported by branch. Awaiting HQ resolution."}
-                    {req.status === "DELIVERED" && "Delivery completed & stock inwarded to branch inventory."}
+                    {req.status === "APPROVED" && (req.orderNumber ? `Approved. Order ${req.orderNumber} placed with HQ.` : "Approved. Order placed with HQ.")}
+                    {req.status === "PROCESSING" && "HQ is preparing the order."}
+                    {req.status === "DISPATCHED" && "Goods in transit. Confirm the receipt on the order."}
+                    {req.status === "DELIVERED" && "Delivered."}
                   </div>
 
-                  {/* Super Admin Operations */}
-                  {isAdmin && (
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {req.status === "PENDING" && (
-                        <>
-                          <button
-                            onClick={() => setApproveModal({
-                              id: req.id,
-                              items: prods.map(p => ({ ...p, approvedQuantity: p.requestedQuantity, itemStatus: "APPROVED" })),
-                              note: ""
-                            })}
-                            className="flex items-center gap-1.5 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
-                          >
-                            <CheckCircle2 size={14} /> Review & Approve
-                          </button>
-                          <button
-                            onClick={() => setRejectModal({ id: req.id, reason: "" })}
-                            className="flex items-center gap-1.5 px-4 py-2 border border-red-200 dark:border-red-800/40 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-xl text-xs font-bold transition-all"
-                          >
-                            <XCircle size={14} /> Reject Request
-                          </button>
-                        </>
-                      )}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {req.orderNumber && (
+                      <Link
+                        href={`/franchise-orders?search=${encodeURIComponent(req.orderNumber)}`}
+                        className="flex items-center gap-1.5 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
+                      >
+                        Open Order {req.orderNumber} <ArrowUpRight size={14} />
+                      </Link>
+                    )}
 
-                      {req.status === "APPROVED" && (
+                    {/* Super Admin Operations */}
+                    {isAdmin && req.status === "PENDING" && (
+                      <>
                         <button
-                          onClick={() => setProcessModal({ id: req.id, request: req })}
-                          className="flex items-center gap-1.5 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
-                        >
-                          <PackageCheck size={14} /> Start Processing & Reserve Stock
-                        </button>
-                      )}
-
-                      {req.status === "PROCESSING" && (
-                        <button
-                          onClick={() => setDispatchModal({
+                          onClick={() => setApproveModal({
                             id: req.id,
-                            request: req,
-                            dispatchDate: new Date().toISOString().split("T")[0],
-                            dispatchReference: `DC-${Date.now().toString().slice(-6)}`,
-                            transporter: "",
-                            vehicleNumber: "",
-                            trackingNumber: "",
-                            dispatchNote: "",
-                            items: prods.map(p => ({
-                              productId: p.productId,
-                              dispatchedQuantity: p.approvedQuantity || p.requestedQuantity
-                            }))
+                            items: prods.map(p => ({ ...p, approvedQuantity: p.requestedQuantity, itemStatus: "APPROVED" })),
+                            note: ""
                           })}
-                          className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
+                          className="flex items-center gap-1.5 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
                         >
-                          <Truck size={14} /> Dispatch Goods (Issue DC)
+                          <CheckCircle2 size={14} /> Review & Approve
                         </button>
-                      )}
-
-                      {req.status === "DELIVERY_ISSUE" && (
                         <button
-                          onClick={() => setResolveModal({ id: req.id, resolutionNote: "" })}
-                          className="flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
+                          onClick={() => setRejectModal({ id: req.id, reason: "" })}
+                          className="flex items-center gap-1.5 px-4 py-2 border border-red-200 dark:border-red-800/40 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-xl text-xs font-bold transition-all"
                         >
-                          <ShieldCheck size={14} /> Resolve Delivery Discrepancy
+                          <XCircle size={14} /> Reject Request
                         </button>
-                      )}
-                    </div>
-                  )}
+                      </>
+                    )}
 
-                  {/* Franchise Admin Operations */}
-                  {isFranchiseAdmin && (
-                    <div className="flex items-center gap-2">
-                      {req.status === "PENDING" && (
-                        <button
-                          onClick={() => setCancelModal({ id: req.id, reason: "" })}
-                          className="flex items-center gap-1.5 px-3.5 py-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-xl text-xs font-bold transition-all"
-                        >
-                          <Trash2 size={14} /> Cancel Request
-                        </button>
-                      )}
-
-                      {req.status === "DISPATCHED" && (
-                        <button
-                          onClick={() => setReceiptModal({
-                            id: req.id,
-                            request: req,
-                            receiptNote: "",
-                            items: prods.map(p => ({
-                              productId: p.productId,
-                              productName: p.productName,
-                              unit: p.unit,
-                              dispatchedQuantity: p.dispatchedQuantity || p.approvedQuantity || p.requestedQuantity,
-                              receivedQuantity: p.dispatchedQuantity || p.approvedQuantity || p.requestedQuantity,
-                              damagedQuantity: 0,
-                              missingQuantity: 0,
-                            }))
-                          })}
-                          className="flex items-center gap-1.5 px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl text-xs font-bold shadow-lg shadow-emerald-500/20 transition-all hover:scale-[1.02]"
-                        >
-                          <PackageCheck size={15} /> Confirm Receipt & Inward Stock
-                        </button>
-                      )}
-                    </div>
-                  )}
+                    {/* Franchise Admin Operations */}
+                    {isFranchiseAdmin && req.status === "PENDING" && (
+                      <button
+                        onClick={() => setCancelModal({ id: req.id, reason: "" })}
+                        className="flex items-center gap-1.5 px-3.5 py-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-xl text-xs font-bold transition-all"
+                      >
+                        <Trash2 size={14} /> Cancel Request
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );
@@ -1281,232 +1028,7 @@ function FranchiseRequestsContent() {
         </div>
       )}
 
-      {/* ── 4. Start Processing Modal (Super Admin) ──────────── */}
-      {processModal && isAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-[#12141c] rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-4 border border-gray-100 dark:border-white/10">
-            <h2 className="text-base font-black text-purple-600 dark:text-purple-400 flex items-center gap-2">
-              <PackageCheck size={18} /> Start Processing & Reserve Stock
-            </h2>
-            <p className="text-xs text-gray-500">
-              Starting processing will verify Central HQ finished-goods availability and transition approved quantities to <strong>Reserved Stock</strong>.
-            </p>
-            <div className="p-3 bg-purple-50 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-900/30 rounded-2xl text-xs text-purple-900 dark:text-purple-300">
-              <p className="font-bold uppercase text-[10px] tracking-wider mb-1">Atomic Stock Reservation Rule</p>
-              <p>Reserved stock cannot be allocated to other sales or branch transfers while processing.</p>
-            </div>
-            <div className="flex gap-3 justify-end pt-2">
-              <button onClick={() => setProcessModal(null)} className="px-4 py-2 rounded-xl border text-xs font-bold">
-                Cancel
-              </button>
-              <button onClick={handleStartProcessing} disabled={saving} className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold">
-                {saving ? "Processing..." : "Confirm & Reserve"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── 5. Dispatch Logistics Modal (Super Admin) ────────── */}
-      {dispatchModal && isAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-[#12141c] rounded-3xl shadow-2xl w-full max-w-lg p-6 space-y-4 border border-gray-100 dark:border-white/10 max-h-[92vh] overflow-y-auto">
-            <h2 className="text-base font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
-              <Truck size={18} /> Dispatch Goods & Issue Delivery Challan
-            </h2>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="block font-bold text-gray-700 dark:text-slate-300 mb-1">Challan / Ref # *</label>
-                <input
-                  type="text"
-                  value={dispatchModal.dispatchReference}
-                  onChange={(e) => setDispatchModal(prev => prev ? { ...prev, dispatchReference: e.target.value } : null)}
-                  className="w-full bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-gray-700 dark:text-slate-300 mb-1">Dispatch Date *</label>
-                <input
-                  type="date"
-                  value={dispatchModal.dispatchDate}
-                  onChange={(e) => setDispatchModal(prev => prev ? { ...prev, dispatchDate: e.target.value } : null)}
-                  className="w-full bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-gray-700 dark:text-slate-300 mb-1">Transporter / Method *</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Self Van / VRL Logistics"
-                  value={dispatchModal.transporter}
-                  onChange={(e) => setDispatchModal(prev => prev ? { ...prev, transporter: e.target.value } : null)}
-                  className="w-full bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-gray-700 dark:text-slate-300 mb-1">Vehicle # (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. TN-38-AB-1234"
-                  value={dispatchModal.vehicleNumber}
-                  onChange={(e) => setDispatchModal(prev => prev ? { ...prev, vehicleNumber: e.target.value } : null)}
-                  className="w-full bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1">Dispatch Note</label>
-              <textarea
-                rows={2}
-                placeholder="Add delivery instructions or driver contact..."
-                value={dispatchModal.dispatchNote}
-                onChange={(e) => setDispatchModal(prev => prev ? { ...prev, dispatchNote: e.target.value } : null)}
-                className="w-full bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs resize-none"
-              />
-            </div>
-
-            <div className="flex gap-3 justify-end pt-2">
-              <button onClick={() => setDispatchModal(null)} className="px-4 py-2 rounded-xl border text-xs font-bold">
-                Cancel
-              </button>
-              <button onClick={handleConfirmDispatch} disabled={saving} className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold">
-                {saving ? "Dispatching..." : "Confirm Dispatch"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── 6. Confirm Receipt Modal (Franchise Admin) ───────── */}
-      {receiptModal && isFranchiseAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-[#12141c] rounded-3xl shadow-2xl w-full max-w-lg p-6 space-y-4 border border-gray-100 dark:border-white/10 max-h-[92vh] overflow-y-auto">
-            <h2 className="text-base font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
-              <PackageCheck size={18} /> Confirm Goods Receipt & Inward Stock
-            </h2>
-            <p className="text-xs text-gray-500">
-              Verify the received quantities against dispatched stock. Damaged/short goods will be flagged as a discrepancy.
-            </p>
-
-            <div className="space-y-3">
-              {receiptModal.items.map((item, idx) => (
-                <div key={idx} className="p-3 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-100 dark:border-white/5 space-y-2 text-xs">
-                  <div className="flex items-center justify-between font-bold">
-                    <span className="text-gray-900 dark:text-white">{item.productName}</span>
-                    <span className="text-indigo-600">Dispatched: {item.dispatchedQuantity} {item.unit}</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <label className="text-[10px] text-gray-400 block mb-0.5 font-bold">Good Received</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={item.dispatchedQuantity}
-                        value={item.receivedQuantity}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          setReceiptModal(prev => prev ? {
-                            ...prev,
-                            items: prev.items.map((it, i) => i === idx ? { ...it, receivedQuantity: val } : it)
-                          } : null);
-                        }}
-                        className="w-full bg-white dark:bg-card border rounded-xl px-2.5 py-1 text-xs font-bold text-center"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-red-500 block mb-0.5 font-bold">Damaged</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={item.damagedQuantity}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          setReceiptModal(prev => prev ? {
-                            ...prev,
-                            items: prev.items.map((it, i) => i === idx ? { ...it, damagedQuantity: val } : it)
-                          } : null);
-                        }}
-                        className="w-full bg-white dark:bg-card border border-red-200 dark:border-red-800/40 text-red-500 rounded-xl px-2.5 py-1 text-xs font-bold text-center"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-amber-500 block mb-0.5 font-bold">Missing / Short</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={item.missingQuantity}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          setReceiptModal(prev => prev ? {
-                            ...prev,
-                            items: prev.items.map((it, i) => i === idx ? { ...it, missingQuantity: val } : it)
-                          } : null);
-                        }}
-                        className="w-full bg-white dark:bg-card border border-amber-200 dark:border-amber-800/40 text-amber-500 rounded-xl px-2.5 py-1 text-xs font-bold text-center"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1">Receipt Note</label>
-              <textarea
-                rows={2}
-                placeholder="Add receipt comments or remarks on package condition..."
-                value={receiptModal.receiptNote}
-                onChange={(e) => setReceiptModal(prev => prev ? { ...prev, receiptNote: e.target.value } : null)}
-                className="w-full bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs resize-none"
-              />
-            </div>
-
-            <div className="flex gap-3 justify-end pt-2">
-              <button onClick={() => setReceiptModal(null)} className="px-4 py-2 rounded-xl border text-xs font-bold">
-                Cancel
-              </button>
-              <button onClick={handleConfirmReceipt} disabled={saving} className="px-5 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold">
-                {saving ? "Inwarding..." : "Confirm & Inward Stock"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── 7. Resolve Delivery Issue Modal (Super Admin) ──── */}
-      {resolveModal && isAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-[#12141c] rounded-3xl shadow-2xl w-full max-w-sm p-6 space-y-4 border border-gray-100 dark:border-white/10">
-            <h2 className="text-base font-black text-rose-600 dark:text-rose-400 flex items-center gap-2">
-              <ShieldCheck size={18} /> Resolve Delivery Discrepancy
-            </h2>
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1">
-                Resolution Note *
-              </label>
-              <textarea
-                rows={3}
-                value={resolveModal.resolutionNote}
-                onChange={(e) => setResolveModal(prev => prev ? { ...prev, resolutionNote: e.target.value } : null)}
-                placeholder="e.g. Credit note issued for damaged boxes / Replacement batch sent in transfer #123..."
-                className="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl resize-none"
-              />
-            </div>
-            <div className="flex gap-3 justify-end">
-              <button onClick={() => setResolveModal(null)} className="px-4 py-2 rounded-xl border text-xs font-bold">
-                Cancel
-              </button>
-              <button onClick={handleResolveDeliveryIssue} disabled={saving || !resolveModal.resolutionNote.trim()} className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold">
-                {saving ? "Resolving..." : "Resolve Discrepancy"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── 8. Cancel Request Modal (Franchise Admin) ───────── */}
+      {/* ── 4. Cancel Request Modal (Franchise Admin) ───────── */}
       {cancelModal && isFranchiseAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
           <div className="bg-white dark:bg-[#12141c] rounded-3xl shadow-2xl w-full max-w-sm p-6 space-y-4 border border-gray-100 dark:border-white/10">

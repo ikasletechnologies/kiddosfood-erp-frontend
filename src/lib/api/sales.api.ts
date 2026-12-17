@@ -7,7 +7,7 @@ export const posApi = {
   getOrderById: (id: string) => api.get(`/api/orders/${id}`),
   getInvoice: (orderId: string) => api.get(`/api/invoices/${orderId}`),
   updateStatus: (id: string, status: string) => api.patch(`/api/orders/${id}/status`, { status }),
-  addPayment: (id: string, data: any) => api.post(`/api/orders/${id}/payment`, data),
+  addPayment: (id: string, data: any) => api.post(`/api/orders/${id}/pay`, data),
   // Estimated bill profit/loss — server re-prices exactly as checkout; read-only.
   estimateProfit: (data: { franchiseId?: string | null; partyType?: string; items: Array<{ productId: string; quantity: number; unit?: string; discountPerUnit?: number }>; manualDiscount?: number }) =>
     api.post('/api/pos/profitability', data),

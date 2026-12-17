@@ -17,6 +17,13 @@ interface LineItem { id: string; item: string; qty: number; rate: number; }
 
 const CATEGORIES = ["RENT", "SALARY", "TRANSPORT", "UTILITIES", "MARKETING", "MAINTENANCE", "OTHER"];
 const PAYMENT_TYPES = ["Cash", "Bank Transfer", "UPI", "Cheque", "Card"];
+const PAYMENT_MODE_MAP: Record<string, string> = {
+  Cash: "CASH",
+  "Bank Transfer": "BANK_TRANSFER",
+  UPI: "UPI",
+  Cheque: "CHEQUE",
+  Card: "CARD",
+};
 
 // Which Account.type a chosen Payment Type can draw from — matches the
 // mapping the backend already uses for payment-mode classification
@@ -97,6 +104,9 @@ export default function ExpensesPage() {
   const [showDateCal, setShowDateCal] = useState(false);
   const [items, setItems] = useState<LineItem[]>([makeItem()]);
   const [paymentType, setPaymentType] = useState("Cash");
+  const [chequeNumber, setChequeNumber] = useState("");
+  const [chequeDate, setChequeDate] = useState("");
+  const [bankName, setBankName] = useState("");
   const [selectedAccountId, setSelectedAccountId] = useState("");
   const [roundOffEnabled, setRoundOffEnabled] = useState(true);
   const [isGstEnabled, setIsGstEnabled] = useState(false);
@@ -163,7 +173,8 @@ export default function ExpensesPage() {
 
   const resetForm = () => {
     setCategory("OTHER"); setExpenseDate(todayStr()); setItems([makeItem()]);
-    setPaymentType("Cash"); setSelectedAccountId(""); setRoundOffEnabled(true); setIsGstEnabled(false);
+    setPaymentType("Cash"); setChequeNumber(""); setChequeDate(""); setBankName("");
+    setSelectedAccountId(""); setRoundOffEnabled(true); setIsGstEnabled(false);
     setNoteText(""); setShowNote(false);
   };
 
@@ -194,6 +205,10 @@ export default function ExpensesPage() {
     const valid = items.filter(it => it.item.trim() || it.rate > 0);
     if (!valid.length) { toast.error("Add at least one item"); return; }
     if (!selectedAccountId) { toast.error("Select a payment account to pay from"); return; }
+    if (paymentType === "Cheque") {
+      if (!chequeNumber.trim()) { toast.error("Enter cheque number"); return; }
+      if (!chequeDate) { toast.error("Select cheque date"); return; }
+    }
     if (selectedAccount && selectedAccount.balance < grandTotal) {
       toast.error(`Insufficient balance in ${selectedAccount.name}. Available: ₹${selectedAccount.balance.toLocaleString("en-IN")}`);
       return;
@@ -208,7 +223,14 @@ export default function ExpensesPage() {
         date: expenseDate,
         isPaidImmediately: true,
         accountId: selectedAccountId,
-        paymentMode: paymentType.toUpperCase(),
+        paymentMode: PAYMENT_MODE_MAP[paymentType] || "CASH",
+        ...(paymentType === "Cheque"
+          ? {
+              chequeNumber: chequeNumber.trim(),
+              chequeDate,
+              bankName: bankName.trim() || undefined,
+            }
+          : {}),
       });
       toast.success("Expense saved");
       setView("list");
@@ -389,12 +411,52 @@ export default function ExpensesPage() {
               <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-4">
                 <p className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide mb-3">Payment Type</p>
                 <select
+                  aria-label="Payment Type"
                   value={paymentType}
                   onChange={e => setPaymentType(e.target.value)}
                   className="border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-700 dark:text-slate-200 bg-white dark:bg-[#13151f] outline-none w-full focus:ring-2 focus:ring-orange-100 focus:border-orange-400 transition-all"
                 >
                   {PAYMENT_TYPES.map(t => <option key={t} value={t} className="dark:bg-card">{t}</option>)}
                 </select>
+
+                {paymentType === "Cheque" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
+                    <div>
+                      <label htmlFor="expense-cheque-number" className="block text-xs text-gray-500 dark:text-slate-400 mb-1">Cheque Number *</label>
+                      <input
+                        id="expense-cheque-number"
+                        type="text"
+                        required
+                        placeholder="Enter cheque number"
+                        value={chequeNumber}
+                        onChange={e => setChequeNumber(e.target.value)}
+                        className="border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-700 dark:text-slate-200 bg-white dark:bg-[#13151f] outline-none w-full focus:ring-2 focus:ring-orange-100 focus:border-orange-400 transition-all"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="expense-cheque-date" className="block text-xs text-gray-500 dark:text-slate-400 mb-1">Cheque Date *</label>
+                      <input
+                        id="expense-cheque-date"
+                        type="date"
+                        required
+                        value={chequeDate}
+                        onChange={e => setChequeDate(e.target.value)}
+                        className="border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-700 dark:text-slate-200 bg-white dark:bg-[#13151f] outline-none w-full focus:ring-2 focus:ring-orange-100 focus:border-orange-400 transition-all"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="expense-bank-name" className="block text-xs text-gray-500 dark:text-slate-400 mb-1">Bank Name</label>
+                      <input
+                        id="expense-bank-name"
+                        type="text"
+                        placeholder="Enter bank name"
+                        value={bankName}
+                        onChange={e => setBankName(e.target.value)}
+                        className="border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-700 dark:text-slate-200 bg-white dark:bg-[#13151f] outline-none w-full focus:ring-2 focus:ring-orange-100 focus:border-orange-400 transition-all"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <p className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide mt-4 mb-2">Paid From</p>
                 {compatibleAccounts.length === 0 ? (

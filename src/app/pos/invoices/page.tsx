@@ -35,12 +35,48 @@ interface Invoice {
   subTotal: number;
   taxAmount: number;
   discountAmount: number;
-  paymentMode: 'CASH' | 'UPI' | 'CARD';
+  paymentMode: 'CASH' | 'UPI' | 'CARD' | 'SPLIT' | 'CREDIT' | string;
   orderType: string;
   status: string;
   createdAt: string;
   customer?: { id?: string; name: string; phone?: string };
-  items?: any[];
+  items: any[];
+}
+
+function normalizeOrder(inv: any): Invoice {
+  const rawItems = inv.orderItems ?? inv.items ?? [];
+  const items = rawItems.map((item: any) => {
+    const unitPrice = Number(item.unitPrice ?? item.price ?? 0);
+    const quantity = Number(item.quantity ?? 0);
+    return {
+      ...item,
+      productName: item.productName || item.product?.name || "",
+      unitPrice,
+      totalPrice: Number(item.totalPrice ?? unitPrice * quantity),
+    };
+  });
+
+  const paymentModes = Array.from(
+    new Set(
+      (Array.isArray(inv.payments) ? inv.payments : [])
+        .filter((p: any) => !p?.isCancelled)
+        .map((p: any) => String(p?.paymentMode || p?.method || "").toUpperCase())
+        .filter(Boolean)
+    )
+  );
+  const paymentMode =
+    paymentModes.length === 0
+      ? (inv.paymentMode || "CREDIT")
+      : paymentModes.length === 1
+      ? paymentModes[0]
+      : "SPLIT";
+
+  return {
+    ...inv,
+    orderNumber: inv.orderNumber || inv.invoiceNum || inv.id || '',
+    items,
+    paymentMode,
+  };
 }
 
 function InvoicesPageContent() {
@@ -73,10 +109,7 @@ function InvoicesPageContent() {
     try {
       const res = await posApi.getOrders();
       const data = res.data?.data || res.data || [];
-      const mapped = data.map((inv: any) => ({
-        ...inv,
-        orderNumber: inv.orderNumber || inv.invoiceNum || inv.id || ''
-      }));
+      const mapped = data.map(normalizeOrder);
       setInvoices(mapped);
     } catch (err) {
       toast.error("Failed to fetch invoices");
@@ -234,7 +267,7 @@ function InvoicesPageContent() {
                            </div>
                         </td>
                         <td className="px-8 py-5">
-                           <span className="text-sm font-black text-slate-900 dark:text-white">₹{invoice.totalAmount.toLocaleString()}</span>
+                           <span className="text-sm font-black text-slate-900 dark:text-white">₹{(invoice.totalAmount ?? 0).toLocaleString()}</span>
                         </td>
                         <td className="px-8 py-5 text-slate-500 font-bold text-[11px]">
                            {formatDate(invoice.createdAt)}
@@ -292,7 +325,7 @@ function InvoicesPageContent() {
                      <div className="space-y-1 text-right">
                         <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Payment Source</p>
                         <p className="text-xs font-black text-slate-900 dark:text-white uppercase">{selectedInvoice.paymentMode}</p>
-                        <p className="text-[10px] font-bold text-slate-500">{selectedInvoice.orderType.toUpperCase()}</p>
+                        <p className="text-[10px] font-bold text-slate-500">{(selectedInvoice.orderType || "").toUpperCase()}</p>
                      </div>
                   </div>
 
@@ -303,10 +336,10 @@ function InvoicesPageContent() {
                         {selectedInvoice.items?.map((item, i) => (
                            <div key={i} className="flex justify-between items-center p-4 bg-slate-50 dark:bg-white/5 rounded-2xl border border-slate-100 dark:border-white/5">
                               <div>
-                                 <p className="text-[11px] font-black text-slate-900 dark:text-white uppercase line-clamp-1">{item.productName || "Product Item"}</p>
-                                 <p className="text-[10px] font-bold text-slate-400 mt-1">₹{item.unitPrice} × {item.quantity}</p>
+                                 <p className="text-[11px] font-black text-slate-900 dark:text-white uppercase line-clamp-1">{item.productName || item.product?.name || "Product Item"}</p>
+                                 <p className="text-[10px] font-bold text-slate-400 mt-1">₹{item.unitPrice ?? item.price ?? 0} × {item.quantity}</p>
                               </div>
-                              <p className="text-xs font-black text-slate-900 dark:text-white">₹{item.totalPrice.toLocaleString()}</p>
+                              <p className="text-xs font-black text-slate-900 dark:text-white">₹{(item.totalPrice ?? (Number(item.unitPrice ?? item.price ?? 0) * Number(item.quantity ?? 0))).toLocaleString()}</p>
                            </div>
                         ))}
                      </div>
@@ -316,11 +349,11 @@ function InvoicesPageContent() {
                   <div className="bg-slate-900 dark:bg-orange-500 p-8 rounded-[32px] text-white space-y-4 shadow-xl shadow-black/5">
                      <div className="flex justify-between text-[11px] font-black uppercase tracking-widest opacity-60">
                         <span>Subtotal</span>
-                        <span>₹{selectedInvoice.subTotal.toLocaleString()}</span>
+                        <span>₹{(selectedInvoice.subTotal ?? 0).toLocaleString()}</span>
                      </div>
                      <div className="flex justify-between text-[11px] font-black uppercase tracking-widest opacity-60">
                         <span>GST / Tax</span>
-                        <span>₹{selectedInvoice.taxAmount.toLocaleString()}</span>
+                        <span>₹{(selectedInvoice.taxAmount ?? 0).toLocaleString()}</span>
                      </div>
                      {selectedInvoice.discountAmount > 0 && (
                         <div className="flex justify-between text-[11px] font-black uppercase tracking-widest text-orange-200">
@@ -330,7 +363,7 @@ function InvoicesPageContent() {
                      )}
                      <div className="pt-4 border-t border-white/10 flex justify-between items-end">
                         <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60">Final Total</p>
-                        <p className="text-3xl font-black tabular-nums tracking-tighter">₹{selectedInvoice.totalAmount.toLocaleString()}</p>
+                        <p className="text-3xl font-black tabular-nums tracking-tighter">₹{(selectedInvoice.totalAmount ?? 0).toLocaleString()}</p>
                      </div>
                   </div>
                </div>

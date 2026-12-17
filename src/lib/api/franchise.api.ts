@@ -205,78 +205,13 @@ export const franchiseProductRequestsApi = {
       itemStatus: string;
       adminNote?: string;
     }>;
-  }) => api.patch(`/api/franchise/product-requests/${id}/approve`, data).catch((err) => {
-    if (err?.response?.status === 404) {
-      return api.patch(`/api/franchise/product-requests/${id}`, { status: 'APPROVED', ...data });
-    }
-    throw err;
-  }),
+  }) => api.patch(`/api/franchise/product-requests/${id}/approve`, data),
 
   reject: (id: string, data: { rejectionReason: string }) =>
-    api.patch(`/api/franchise/product-requests/${id}/reject`, data).catch((err) => {
-      if (err?.response?.status === 404) {
-        return api.patch(`/api/franchise/product-requests/${id}`, { status: 'REJECTED', adminResponse: data.rejectionReason, ...data });
-      }
-      throw err;
-    }),
+    api.patch(`/api/franchise/product-requests/${id}/reject`, data),
 
   cancel: (id: string, data?: { cancellationReason?: string }) =>
-    api.patch(`/api/franchise/product-requests/${id}/cancel`, data || {}).catch((err) => {
-      if (err?.response?.status === 404) {
-        return api.delete(`/api/franchise/product-requests/${id}`);
-      }
-      throw err;
-    }),
-
-  startProcessing: (id: string) =>
-    api.patch(`/api/franchise/product-requests/${id}/start-processing`, {}).catch((err) => {
-      if (err?.response?.status === 404) {
-        return api.patch(`/api/franchise/product-requests/${id}`, { status: 'PROCESSING' });
-      }
-      throw err;
-    }),
-
-  dispatch: (id: string, data: {
-    dispatchDate: string;
-    dispatchReference: string;
-    transporter: string;
-    vehicleNumber?: string;
-    trackingNumber?: string;
-    dispatchNote?: string;
-    items?: Array<{ productId: string; dispatchedQuantity: number }>;
-  }) => api.patch(`/api/franchise/product-requests/${id}/dispatch`, data).catch((err) => {
-    if (err?.response?.status === 404) {
-      return api.patch(`/api/franchise/product-requests/${id}`, { status: 'DISPATCHED', ...data });
-    }
-    throw err;
-  }),
-
-  confirmReceipt: (id: string, data: {
-    receiptNote?: string;
-    items: Array<{
-      productId: string;
-      receivedQuantity: number;
-      damagedQuantity?: number;
-      missingQuantity?: number;
-    }>;
-  }) => api.patch(`/api/franchise/product-requests/${id}/confirm-receipt`, data).catch((err) => {
-    if (err?.response?.status === 404) {
-      const hasIssue = data.items.some(i => (i.damagedQuantity || 0) > 0 || (i.missingQuantity || 0) > 0);
-      return api.patch(`/api/franchise/product-requests/${id}`, {
-        status: hasIssue ? 'DELIVERY_ISSUE' : 'DELIVERED',
-        ...data,
-      });
-    }
-    throw err;
-  }),
-
-  resolveDeliveryIssue: (id: string, data: { resolutionNote: string }) =>
-    api.patch(`/api/franchise/product-requests/${id}/resolve-delivery-issue`, data).catch((err) => {
-      if (err?.response?.status === 404) {
-        return api.patch(`/api/franchise/product-requests/${id}`, { status: 'DELIVERED', ...data });
-      }
-      throw err;
-    }),
+    api.patch(`/api/franchise/product-requests/${id}/cancel`, data || {}),
 
   update: (id: string, data: { status: string; [key: string]: any }) =>
     api.patch(`/api/franchise/product-requests/${id}`, data),
