@@ -373,6 +373,16 @@ export default function PurchaseBillsPage() {
            }
            setSourcePoId(grn.poId);
            setSourceGrnId(grn.id);
+           // Posting the GRN already made its bill: show that bill's number and date.
+           vendorInvoicesApi.getAll({ vendorId: grn.procurementOrder?.vendorId || grn.vendorId }).then(r => {
+             const own = (Array.isArray(r.data) ? r.data : []).find((b: any) => b.grnId === grn.id);
+             if (!own) return;
+             setBillNumber(own.invoiceNumber);
+             // Its amounts are posted; sending others would be refused.
+             setDiscount(Number(own.discountAmount) || 0);
+             setFreight(Number(own.freightCost) || 0);
+             if (own.billDate) setBillDate(new Date(own.billDate).toLocaleDateString("en-CA"));
+           }).catch(() => {});
             let poItems: any[] = [];
             try {
                if (typeof grn.procurementOrder?.items === 'string') {
@@ -693,7 +703,7 @@ export default function PurchaseBillsPage() {
     setPreviewBill(buildDraftBillPreview());
   };
 
-  const handleSave = async () => {
+  const handleSave = async (confirmDuplicate = false) => {
     if (!selectedVendor) { toast.error("Please select a vendor"); return; }
     if (!billDate) { toast.error("Bill Date / Invoice Date is required"); return; }
     const validItems = items.filter(i => i.name && i.qty > 0);
@@ -704,8 +714,9 @@ export default function PurchaseBillsPage() {
         vendorId: selectedVendor.id,
         poId: sourcePoId || undefined,
         grnId: sourceGrnId || undefined,
-        invoiceNumber: billNumber !== "Auto" ? billNumber : `BILL-${Date.now().toString().slice(-6)}`,
+        invoiceNumber: billNumber.trim() && billNumber !== "Auto" ? billNumber.trim() : undefined,
         billDate,
+        confirmDuplicate: confirmDuplicate || undefined,
         stateOfSupply: stateOfSupply || undefined,
         paymentType,
         amount: finalTotal,
@@ -729,6 +740,11 @@ export default function PurchaseBillsPage() {
       setView("list");
       fetchData();
     } catch (e: any) {
+      if (e?.response?.data?.code === "POSSIBLE_DUPLICATE_BILL") {
+        setSaving(false);
+        if (window.confirm(`${e.response.data.error}\n\nSave this as another bill? It will add to what you owe this vendor.`)) await handleSave(true);
+        return;
+      }
       toast.error(e?.response?.data?.error || "Failed to save bill");
     } finally { setSaving(false); }
   };
@@ -792,6 +808,7 @@ export default function PurchaseBillsPage() {
 
   const openPaymentModal = async (bill: any) => {
     setPaymentBill(bill);
+    setPaymentIdempotencyKey(`bill-${bill.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     const outstanding = bill.outstanding ?? Math.max(0, (bill.amount || 0) - (bill.advanceApplied || 0) - (bill.paidAmount || 0));
     setPaymentAmount(outstanding.toString());
     setPaymentNote(`Payment for ${bill.invoiceNumber || 'Bill'}`);
@@ -840,11 +857,19 @@ export default function PurchaseBillsPage() {
             </button>
             <h2 className="text-base font-semibold text-gray-800 dark:text-white">New Purchase Bill</h2>
           </div>
-          <span className="text-xs text-gray-400 dark:text-slate-500">Bill No: <span className="text-orange-500 font-semibold">Auto</span></span>
+          <span className="text-xs text-gray-400 dark:text-slate-500">Bill No: <span className="text-orange-500 font-semibold">{billNumber}</span></span>
         </div>
 
         {/* Scrollable body */}
         <div className="flex-1 overflow-y-auto min-h-0 px-4 sm:px-6 py-4 sm:py-5 space-y-4 custom-scrollbar w-full min-w-0">
+
+          {!sourceGrnId && (
+            <p role="note" className="rounded-lg border border-amber-200 dark:border-amber-500/20 bg-amber-50 dark:bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+              {sourcePoId
+                ? "This enters the vendor's bill number and date on the bill made by this order's GRN. Without a GRN there is nothing to bill."
+                : "This bill adds no stock. For goods received on a GRN, the bill is already made: open it from the GRN instead of typing it here."}
+            </p>
+          )}
 
           {/* Vendor + Bill Details */}
           <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-4 sm:p-5 shadow-sm w-full min-w-0">
@@ -907,9 +932,17 @@ export default function PurchaseBillsPage() {
 
               {/* Right: Bill Details */}
               <div className="space-y-3 min-w-0">
-                <div className="flex items-center justify-between py-1">
-                  <span className="text-xs font-medium text-gray-500 dark:text-slate-400">Bill Number</span>
-                  <span className="text-sm font-semibold text-gray-700 dark:text-slate-200">Auto</span>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="vendor-bill-number" className="text-xs font-medium text-gray-500 dark:text-slate-400">Vendor&apos;s Bill No.</label>
+                  <input
+                    id="vendor-bill-number"
+                    value={billNumber === "Auto" ? "" : billNumber}
+                    onChange={e => setBillNumber(e.target.value || "Auto")}
+                    placeholder="Auto"
+                    maxLength={60}
+                    title="The number printed on the vendor's bill. Leave it empty to number it automatically."
+                    className="w-48 border border-gray-300 dark:border-white/10 rounded-lg px-3 py-1.5 bg-white dark:bg-white/5 text-sm text-gray-700 dark:text-white outline-none focus:border-orange-400 transition-colors"
+                  />
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-gray-500 dark:text-slate-400">Bill Date <span className="text-rose-500 font-bold">*</span></span>
@@ -1290,7 +1323,7 @@ export default function PurchaseBillsPage() {
               </div>
             )}
           </div>
-          <button onClick={handleSave} disabled={saving}
+          <button onClick={() => handleSave()} disabled={saving}
             className="px-6 py-2 text-sm font-semibold text-white bg-orange-500 hover:bg-orange-600 rounded-lg disabled:opacity-60 transition-colors"
           >
             {saving ? "Saving..." : "Save"}

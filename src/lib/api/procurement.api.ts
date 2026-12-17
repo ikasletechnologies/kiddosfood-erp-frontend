@@ -125,16 +125,6 @@ export const grnApi = {
 // --- Quality Control ---
 export const qcApi = {
   getPending: () => api.get('/api/qc/pending'),
-  inspect: (data: {
-    grnItemId: string;
-    approvedQty: number;
-    rejectedQty: number;
-    actionTaken: 'APPROVE' | 'REJECT_RETURN' | 'REJECT_SCRAP' | 'REWORK' | 'HOLD';
-    remarks?: string;
-    temperature?: number;
-    moistureContent?: number;
-    packagingOk?: boolean;
-  }) => api.post('/api/qc/inspect', data),
 };
 
 // --- Vendor Invoices & Matching ---
@@ -143,5 +133,4 @@ export const vendorInvoicesApi = {
   create: (data: any) => api.post('/api/vendor-invoices', data),
   match: (id: string) => api.post(`/api/vendor-invoices/${id}/match`),
   approve: (id: string) => api.post(`/api/vendor-invoices/${id}/approve`),
-  updateStatus: (id: string, status: string) => api.patch(`/api/vendor-invoices/${id}/status`, { status }),
 };

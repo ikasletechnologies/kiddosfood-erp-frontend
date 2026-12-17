@@ -340,7 +340,7 @@ export default function VendorsClient() {
     if (balanceFilter.value) {
       const val = Number(balanceFilter.value);
       result = result.filter(e => {
-        const balance = e.runningBalance || e.balanceAfterTransaction || 0;
+        const balance = e.runningBalance ?? e.balanceAfterTransaction ?? 0;
         const absBal = Math.abs(balance);
         if (balanceFilter.category === 'Range' && balanceFilter.endValue) {
           const end = Number(balanceFilter.endValue);
@@ -392,7 +392,7 @@ export default function VendorsClient() {
     }
 
     const rowsHtml = [...targetData].reverse().map(e => {
-      const balance = e.runningBalance || e.balanceAfterTransaction || 0;
+      const balance = e.runningBalance ?? e.balanceAfterTransaction ?? 0;
       const refNo = e.returnNumber || e.paymentNumber || e.referenceId || '—';
       return `
         <tr>
@@ -482,7 +482,7 @@ export default function VendorsClient() {
     let runningCredit = 0;
     
     const rows = [...targetData].reverse().map(e => {
-      const balance = e.runningBalance || e.balanceAfterTransaction || 0;
+      const balance = e.runningBalance ?? e.balanceAfterTransaction ?? 0;
       const debitVal = e.type === 'DEBIT' ? Math.round(e.amount) : 0;
       const creditVal = e.type === 'CREDIT' ? Math.round(e.amount) : 0;
       const refNo = e.returnNumber || e.paymentNumber || e.referenceId || '';
@@ -551,7 +551,7 @@ export default function VendorsClient() {
     let runningCredit = 0;
     
     const rows = [...targetData].reverse().map(e => {
-      const balance = e.runningBalance || e.balanceAfterTransaction || 0;
+      const balance = e.runningBalance ?? e.balanceAfterTransaction ?? 0;
       const debitVal = e.type === 'DEBIT' ? Math.round(e.amount) : 0;
       const creditVal = e.type === 'CREDIT' ? Math.round(e.amount) : 0;
       const refNo = e.returnNumber || e.paymentNumber || e.referenceId || '';
@@ -1456,7 +1456,7 @@ export default function VendorsClient() {
                             </tr>
                           ) : (
                             filteredLedger.map(e => {
-                              const balance = e.runningBalance || e.balanceAfterTransaction || 0;
+                              const balance = e.runningBalance ?? e.balanceAfterTransaction ?? 0;
                               const cleanRefType = formatReferenceType(e.referenceType);
                               let refNo = e.returnNumber || e.paymentNumber || e.referenceId || "—";
                               
@@ -1767,7 +1767,7 @@ export default function VendorsClient() {
               { label: "Date", value: new Date(ledgerDetailEntry.createdAt).toLocaleString() },
               { label: "Debit", value: ledgerDetailEntry.type === 'DEBIT' ? `${formatCurrency(ledgerDetailEntry.amount)}` : "—" },
               { label: "Credit", value: ledgerDetailEntry.type === 'CREDIT' ? `${formatCurrency(ledgerDetailEntry.amount)}` : "—" },
-              { label: "Balance After", value: `${formatCurrency(Math.abs(ledgerDetailEntry.runningBalance || ledgerDetailEntry.balanceAfterTransaction || 0))} ${(ledgerDetailEntry.runningBalance || ledgerDetailEntry.balanceAfterTransaction || 0) >= 0 ? 'Cr' : 'Dr'}` },
+              { label: "Balance After", value: `${formatCurrency(Math.abs(ledgerDetailEntry.runningBalance ?? ledgerDetailEntry.balanceAfterTransaction ?? 0))} ${(ledgerDetailEntry.runningBalance ?? ledgerDetailEntry.balanceAfterTransaction ?? 0) >= 0 ? 'Cr' : 'Dr'}` },
               { label: "Note", value: ledgerDetailEntry.note || "—" },
             ].map((row) => (
               <div key={row.label} className="flex items-start justify-between gap-4 py-1 border-b border-slate-50 dark:border-white/5 last:border-0">

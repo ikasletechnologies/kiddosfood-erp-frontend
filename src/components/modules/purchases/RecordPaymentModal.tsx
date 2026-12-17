@@ -46,7 +46,7 @@ export default function RecordPaymentModal({
 
   useEffect(() => {
     if (isOpen && payingPO) {
-      const balance = Math.max(0, (payingPO.totalAmount ?? 0) - (payingPO.paid ?? 0));
+      const balance = Math.max(0, payingPO.balanceDue ?? (payingPO.totalAmount ?? 0) - (payingPO.paid ?? 0));
       setPaymentAmount(balance);
       setIdempotencyKey(`po-pay-${payingPO.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
       setPaymentDate(new Date().toLocaleDateString('en-CA')); // YYYY-MM-DD local format
@@ -71,7 +71,7 @@ export default function RecordPaymentModal({
 
   // Calculate outstanding bills
   const outstandingBills = vendorDetails?.invoices?.filter((inv: any) => inv.status !== 'PAID') || [];
-  const outstandingBillsTotal = outstandingBills.reduce((sum: number, inv: any) => sum + (inv.amount - (inv.paid || 0)), 0);
+  const outstandingBillsTotal = outstandingBills.reduce((sum: number, inv: any) => sum + (inv.outstanding ?? inv.amount - (inv.paid || 0)), 0);
 
   const handleRecordPayment = async () => {
     if (paymentAmount <= 0) {
@@ -181,7 +181,7 @@ export default function RecordPaymentModal({
             <div className="bg-slate-50 dark:bg-white/5 rounded-2xl p-3 border border-slate-100 dark:border-white/5">
               <p className="text-[8px] font-black text-slate-400 uppercase tracking-[0.1em]">This PO Remaining</p>
               <p className="text-sm font-black text-red-500 mt-0.5">
-                {formatCurrency(Math.max(0, (payingPO.totalAmount ?? 0) - (payingPO.paid ?? 0)))}
+                {formatCurrency(Math.max(0, payingPO.balanceDue ?? (payingPO.totalAmount ?? 0) - (payingPO.paid ?? 0)))}
               </p>
             </div>
           </div>

@@ -23,6 +23,8 @@ interface PayableBill {
   id: string;
   billNumber: string;
   poId?: string;
+  /** An order with no bill yet: `id` is the order's. */
+  isOrder?: boolean;
   vendorId: string;
   vendorName: string;
   vendorPhone: string;
@@ -137,6 +139,8 @@ export default function PayablesPage() {
   // Modal States
   const [selectedBill, setSelectedBill] = useState<PayableBill | null>(null);
   const [paymentModalBill, setPaymentModalBill] = useState<PayableBill | null>(null);
+  // One key per opened form: the same form sent twice is one payment.
+  const [paymentKey, setPaymentKey] = useState("");
   const [paymentAmount, setPaymentAmount] = useState<string>("");
   const [paymentAccountId, setPaymentAccountId] = useState<string>("");
   const [paymentMode, setPaymentMode] = useState<string>("BANK");
@@ -208,7 +212,8 @@ export default function PayablesPage() {
         const total = Number(inv.grandTotal || inv.totalAmount || inv.amount || inv.total || 0);
         // An advance settled against the bill is paid too.
         const paid = Number(inv.paidAmount || (inv.payments?.reduce((s: number, p: any) => s + (p.amount || 0), 0)) || 0) + Number(inv.advanceApplied || 0);
-        const outstanding = Math.max(0, total - paid);
+        // The server's figure also takes off goods sent back.
+        const outstanding = Number(inv.outstanding ?? Math.max(0, total - paid));
 
         const billDateStr = inv.invoiceDate || inv.date || inv.createdAt || new Date().toISOString();
         const dueDateStr = inv.dueDate || billDateStr;
@@ -263,8 +268,8 @@ export default function PayablesPage() {
 
         const vendor = vendorMap.get(po.vendorId) || vendorMap.get((po.vendorName || "").toLowerCase().trim()) || po.vendor || {};
         const total = Number(po.grandTotal || po.totalAmount || po.total || 0);
-        const paid = Number(po.advancePaid || po.paidAmount || (po.status === 'PAID' ? total : 0));
-        const outstanding = Math.max(0, total - paid);
+        const paid = Number(po.paid ?? po.advancePaid ?? po.paidAmount ?? (po.status === 'PAID' ? total : 0));
+        const outstanding = Number(po.balanceDue ?? Math.max(0, total - paid));
 
         const billDateStr = po.orderDate || po.createdAt || new Date().toISOString();
         const dueDateStr = po.expectedDeliveryDate || po.dueDate || billDateStr;
@@ -293,6 +298,7 @@ export default function PayablesPage() {
           id,
           billNumber: billNum,
           poId: id,
+          isOrder: true,
           vendorId: po.vendorId || vendor.id || "",
           vendorName: po.vendorName || vendor.name || "Registered Vendor",
           vendorPhone: po.vendorPhone || vendor.phone || "—",
@@ -439,6 +445,7 @@ export default function PayablesPage() {
       return;
     }
     setPaymentModalBill(bill);
+    setPaymentKey(`payable-${bill.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     setPaymentAmount(bill.outstandingAmount.toFixed(2));
     setPaymentMode("BANK");
     setPaymentDate(new Date().toISOString().split("T")[0]);
@@ -469,8 +476,8 @@ export default function PayablesPage() {
           note: paymentNotes || `Supplier payment for ${paymentModalBill.billNumber}`,
           accountId: paymentAccountId || (accountsList[0]?.id || accountsList[0]?._id),
           paymentMode,
-          referenceId: paymentModalBill.id,
-          vendorInvoiceId: paymentModalBill.id,
+          ...(paymentModalBill.isOrder ? { referenceId: paymentModalBill.id } : { vendorInvoiceId: paymentModalBill.id }),
+          idempotencyKey: paymentKey,
           transactionRef: paymentReference,
           date: paymentDate
         });
