@@ -148,7 +148,7 @@ export default function QCClient({ embedded = false }: { embedded?: boolean }) {
   };
 
   return (
-    <div className={clsx("text-gray-800 dark:text-foreground", !embedded && "min-h-screen bg-gray-50 dark:bg-background -m-4 md:-m-6")}>
+    <div className={clsx("text-gray-800 dark:text-foreground", !embedded && "min-h-screen bg-gray-50 dark:bg-background -m-3 sm:-m-4 md:-m-6")}>
       {/* Page Header Toolbar */}
       <div className={clsx("bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-4 sm:px-6 py-3 flex items-center justify-end", embedded && "rounded-xl border")}>
         <button onClick={fetchPending} className="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-colors" title="Refresh">
@@ -156,7 +156,7 @@ export default function QCClient({ embedded = false }: { embedded?: boolean }) {
         </button>
       </div>
 
-      <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-5 space-y-5 w-full min-w-0">
+      <div className="px-3 sm:px-6 py-4 sm:py-5 space-y-5 w-full min-w-0">
         {/* Production Batches */}
         <div className="space-y-4 w-full min-w-0">
           <div className="relative w-full sm:max-w-sm">

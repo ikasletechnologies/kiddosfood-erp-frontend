@@ -22,7 +22,7 @@ export default function ProductProfitabilityReport() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FDFCFD] dark:bg-[#020617] -m-8 font-sans">
+    <div className="min-h-screen bg-[#FDFCFD] dark:bg-[#020617] -m-3 sm:-m-4 md:-m-6 font-sans">
       <div className="p-8 space-y-6">
         {/* Breadcrumbs & Header */}
         <div className="space-y-4">

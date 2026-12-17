@@ -64,7 +64,7 @@ export default function FranchiseDashboardPage() {
   ];
 
   return (
-    <div className="max-w-7xl mx-auto space-y-4 py-4 px-4 pb-16 animate-in fade-in duration-300">
+    <div className="w-full space-y-4 py-4 px-4 pb-16 animate-in fade-in duration-300">
       <div className="flex items-center gap-3"><FranchisePhoto photo={profile?.photo} name={profile?.name || "Franchise"} className="h-14 w-16" /><div className="min-w-0"><h1 className="break-words text-lg font-bold">{profile?.name || "Franchise Dashboard"}</h1>{profile?.location && <p className="text-xs text-slate-500">{profile.location}</p>}</div></div>
       
       {/* ── Top Action Toolbar ── */}
@@ -99,7 +99,7 @@ export default function FranchiseDashboardPage() {
             <BarChart3 size={13} className="shrink-0" />
             <span>Analytics</span>
           </Link>
-          <Link href="/pos" className="justify-center flex items-center gap-1 bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm whitespace-nowrap text-center">
+          <Link href="/sales/invoices/new" className="justify-center flex items-center gap-1 bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm whitespace-nowrap text-center">
             <Plus size={13} className="shrink-0" />
             <span>New Invoice</span>
           </Link>
@@ -162,7 +162,7 @@ export default function FranchiseDashboardPage() {
               <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider truncate">Recent Sales Invoices</h3>
               <p className="text-[10px] text-slate-500 font-medium truncate">Today's billing pipeline overview.</p>
             </div>
-            <Link href="/pos/invoices" className="text-[10px] font-black text-indigo-500 uppercase tracking-widest hover:underline flex items-center gap-1 shrink-0">
+            <Link href="/sales/invoices" className="text-[10px] font-black text-indigo-500 uppercase tracking-widest hover:underline flex items-center gap-1 shrink-0">
               <span>View All</span> <ChevronRight size={10} />
             </Link>
           </div>
@@ -217,7 +217,7 @@ export default function FranchiseDashboardPage() {
               { label: "Pending Deliveries", val: summary?.stats?.pendingDeliveries ?? 0, sub: "items needing shipment", href: "/franchise-orders", color: "text-blue-600 border-blue-100 bg-blue-50/50" },
               { label: "Pending Collections", val: fmt(summary?.stats?.pendingCollections ?? 0), sub: "overdue from dealers", href: "/accounting/ledgers", color: "text-rose-600 border-rose-100 bg-rose-50/50" },
               { label: "Low Stock Alerts", val: summary?.stats?.lowStockCount ?? 0, sub: "under safety limit", href: "/franchise/stock", color: "text-amber-600 border-amber-100 bg-amber-50/50" },
-              { label: "Invoices Pending", val: summary?.stats?.orderCountToday ?? 0, sub: "sales draft status", href: "/pos/invoices", color: "text-slate-600 border-slate-100 bg-slate-50" },
+              { label: "Invoices Pending", val: summary?.stats?.orderCountToday ?? 0, sub: "sales draft status", href: "/sales/invoices", color: "text-slate-600 border-slate-100 bg-slate-50" },
               { label: "Overdue Dealers", val: summary?.stats?.overdueDealersCount ?? 0, sub: "requires ledger review", href: "/franchise/dealers", color: "text-purple-600 border-purple-100 bg-purple-50/50" }
             ].map((op, idx) => (
               <Link 

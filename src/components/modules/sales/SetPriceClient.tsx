@@ -125,7 +125,7 @@ export default function SetPriceClient() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-background text-gray-800 dark:text-slate-100 w-full min-w-0">
-      <div className="max-w-7xl mx-auto p-3 sm:p-4 md:p-6 space-y-4 w-full min-w-0">
+      <div className="p-3 sm:p-4 md:p-6 space-y-4 w-full min-w-0">
         {/* Title */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">

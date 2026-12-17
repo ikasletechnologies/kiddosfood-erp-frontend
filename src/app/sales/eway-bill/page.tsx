@@ -209,8 +209,8 @@ export default function EWayBillPage() {
         </div>
 
         {/* ── Filters Row ── */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 w-full min-w-0">
-          <div className="relative flex-1 min-w-0 sm:max-w-xs">
+        <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-2.5 sm:gap-3 w-full min-w-0">
+          <div className="relative flex-1 min-w-0 xl:max-w-xs">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-slate-500" />
             <input aria-label="Search EWB no., document, party, vehicle"
               value={search}
@@ -223,7 +223,7 @@ export default function EWayBillPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-between sm:justify-end min-w-0">
+          <div className="flex items-center gap-2 flex-wrap xl:flex-nowrap justify-between xl:justify-end min-w-0">
             <div className={S.segWrap}>
               {TABS.map((t) => (
                 <button key={t.key} onClick={() => setTab(t.key)} className={clsx(S.seg, tab === t.key ? S.segOn : S.segOff)}>

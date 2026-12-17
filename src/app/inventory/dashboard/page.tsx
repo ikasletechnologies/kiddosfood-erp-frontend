@@ -101,7 +101,7 @@ export default function InventoryDashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAF9] dark:bg-background -m-3 sm:-m-4 md:-m-6 p-4 sm:p-6 md:p-10 w-[calc(100%+1.5rem)] sm:w-[calc(100%+2rem)] md:w-[calc(100%+3rem)] min-w-0">
-      <div className="max-w-6xl mx-auto w-full min-w-0">
+      <div className="w-full min-w-0">
 
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">

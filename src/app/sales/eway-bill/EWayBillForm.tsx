@@ -272,7 +272,7 @@ export default function EWayBillForm({ masters, editing, initialInvoiceId, onExi
   return (
     <div className={S.formPage}>
       <div className="border-b border-slate-200 bg-white px-4 py-4 dark:border-white/5 dark:bg-card sm:px-6">
-        <div className="mx-auto flex max-w-[1480px] flex-col gap-4">
+        <div className="w-full flex flex-col gap-4">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div>
               <button onClick={cancelDraft} className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-blue-600 dark:text-slate-400">
@@ -303,7 +303,7 @@ export default function EWayBillForm({ masters, editing, initialInvoiceId, onExi
         </div>
       </div>
       <div id="ewb-form-body" className={S.formBody}>
-        <div className="mx-auto w-full min-w-0 max-w-[1480px] space-y-3 p-3 sm:p-4 md:p-6">
+        <div className="w-full min-w-0 space-y-3 p-3 sm:p-4 md:p-6">
           {errors.length > 0 && (
             <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl px-4 py-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-400 mb-1">
@@ -593,7 +593,7 @@ export default function EWayBillForm({ masters, editing, initialInvoiceId, onExi
       </div>
 
       <div className="sticky bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(15,23,42,0.06)] backdrop-blur dark:border-white/5 dark:bg-card/95 sm:px-6">
-        <div className="mx-auto flex max-w-[1480px] flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="w-full flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <p className="flex flex-1 items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300"><Info className="h-4 w-4 shrink-0" /> E-Way Bill number is issued only after successful validation on the authorised GST E-Way Bill system.</p>
           <div className="flex flex-wrap items-center justify-end gap-3">
             <button onClick={cancelDraft} className="h-10 rounded-md border border-slate-300 bg-white px-5 text-sm font-semibold text-[#142b4b] hover:bg-slate-50 dark:border-white/10 dark:bg-card dark:text-white">Cancel</button>

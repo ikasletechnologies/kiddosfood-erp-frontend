@@ -176,10 +176,10 @@ export default function AgencyProfilePage() {
   ];
 
   return (
-    <div className="flex bg-[#FDFCFD] dark:bg-slate-950 min-h-screen -m-8 relative">
+    <div className="flex flex-col lg:flex-row bg-[#FDFCFD] dark:bg-slate-950 min-h-screen -m-3 sm:-m-4 md:-m-6 relative">
       
       {/* Left Settings Sidebar */}
-      <div className="w-80 border-r border-[#F0EAF0] dark:border-slate-800 p-8 flex flex-col justify-between bg-[#FDFCFD] dark:bg-slate-950">
+      <div className="w-full lg:w-80 lg:shrink-0 border-b lg:border-b-0 lg:border-r border-[#F0EAF0] dark:border-slate-800 p-4 sm:p-6 lg:p-8 flex flex-col justify-between gap-6 bg-[#FDFCFD] dark:bg-slate-950">
         <div>
           <h2 className="text-[17px] font-black text-[#1A1A1A] dark:text-white mb-8 px-4 uppercase tracking-tight">
             Branch Settings
@@ -215,7 +215,7 @@ export default function AgencyProfilePage() {
       </div>
 
       {/* Right Content Pane */}
-      <div className="flex-1 p-12 max-w-5xl space-y-12 overflow-y-auto">
+      <div className="w-full min-w-0 flex-1 p-4 sm:p-6 lg:p-12 space-y-12 overflow-y-auto">
         
         {/* Render Tab 1: Personal Information */}
         {activeTab === "PERSONAL" && (

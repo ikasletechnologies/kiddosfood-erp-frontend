@@ -39,7 +39,7 @@ export default function SettingsLayout({
 
 
   return (
-    <div className="min-h-screen bg-[#FDFCFD] dark:bg-[#020617] font-sans -m-4 sm:-m-8">
+    <div className="min-h-screen bg-[#FDFCFD] dark:bg-[#020617] font-sans -m-3 sm:-m-4 md:-m-6">
       <div className="p-4 sm:p-8 space-y-6">
         {/* Breadcrumbs */}
         <div className="flex items-center gap-2 text-[10px] font-bold text-[#999] uppercase tracking-widest transition-all">

@@ -428,7 +428,7 @@ export default function StockSummaryReport() {
       </div>
 
       {/* ── Main Content Body ── */}
-      <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto w-full min-w-0">
+      <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6 w-full min-w-0">
         {/* ── Filters Toolbar ── */}
         <div className="bg-white dark:bg-card p-3.5 sm:p-4 rounded-xl border border-gray-200 dark:border-white/5 shadow-2xs flex flex-wrap items-center justify-between gap-3 w-full min-w-0 print:hidden">
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 flex-1 min-w-0">

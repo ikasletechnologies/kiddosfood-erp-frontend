@@ -538,7 +538,7 @@ function EditItemForm() {
   );
 
   return (
-    <div className="max-w-6xl mx-auto pb-24 px-4 sm:px-6">
+    <div className="w-full pb-24 px-4 sm:px-6">
 
       {/* Strategic Header */}
       <div className="sticky -top-3 sm:-top-4 md:-top-6 z-[60] bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md pt-3 sm:pt-4 md:pt-6 pb-4 mb-6 border-b border-slate-200 dark:border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-6 animate-in fade-in duration-300">

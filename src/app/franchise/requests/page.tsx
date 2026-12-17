@@ -410,7 +410,7 @@ function FranchiseRequestsContent() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-12">
+    <div className="w-full space-y-6 pb-12">
       {/* ── Page Header ────────────────────────────────────── */}
       <div className="flex flex-col md:flex-row md:items-center justify-end gap-4 bg-white dark:bg-card p-4 rounded-3xl border border-gray-100 dark:border-white/5 shadow-sm">
 

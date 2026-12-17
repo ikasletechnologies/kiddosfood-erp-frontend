@@ -21,7 +21,7 @@ export default function ProfileHero() {
 
 
       {/* Profile Detail Area */}
-      <div className="max-w-[1200px] mx-auto px-10 -mt-16 pb-10 flex flex-col items-center">
+      <div className="w-full px-10 -mt-16 pb-10 flex flex-col items-center">
         {/* Avatar */}
         <div className="relative group">
           <div className="w-32 h-32 rounded-3xl bg-[#2D3748] border-4 border-white dark:border-slate-900 flex items-center justify-center shadow-xl overflow-hidden relative">

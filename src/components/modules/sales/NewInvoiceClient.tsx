@@ -11,13 +11,13 @@ import { PurchaseOrderProvider, usePurchaseOrder } from "@/context/PurchaseOrder
 function NewInvoiceContent() {
   const { invoiceNo, setInvoiceNo, purchaseDate, setPurchaseDate, dueDate, setDueDate } = usePurchaseOrder();
   return (
-    <div className="min-h-screen bg-[#FDFCFD] dark:bg-[#020617] -m-8">
+    <div className="min-h-screen bg-[#FDFCFD] dark:bg-[#020617] -m-3 sm:-m-4 md:-m-6">
       <DocumentHeader 
         activeStep={1} 
         steps={["Add Invoice Details", "Design & Share (optional)"]} 
       />
 
-      <main className="max-w-[1400px] mx-auto p-10 space-y-8 pb-32">
+      <main className="w-full p-10 space-y-8 pb-32">
         <div className="bg-white dark:bg-[#0A0D14] rounded-3xl border border-[#F0EAF0] dark:border-slate-800 shadow-2xl shadow-purple-100/20 p-10 space-y-12">
           
           <div className="flex flex-col items-center justify-center gap-4 text-center">

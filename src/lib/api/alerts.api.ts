@@ -12,9 +12,9 @@ export interface AlertFilters {
 }
 
 export const alertsApi = {
-  getAlerts: (params?: AlertFilters) => api.get('/alerts', { params }),
-  getSummary: (params?: { franchiseId?: string }) => api.get('/alerts/summary', { params }),
-  markAsRead: (id: string) => api.patch(`/alerts/${id}/read`),
-  markAllAsRead: (params?: { franchiseId?: string }) => api.post('/alerts/mark-all-read', params),
-  reconcile: (params?: { franchiseId?: string }) => api.post('/alerts/reconcile', null, { params }),
+  getAlerts: (params?: AlertFilters) => api.get('/api/alerts', { params }),
+  getSummary: (params?: { franchiseId?: string }) => api.get('/api/alerts/summary', { params }),
+  markAsRead: (id: string) => api.patch(`/api/alerts/${id}/read`),
+  markAllAsRead: (params?: { franchiseId?: string }) => api.post('/api/alerts/mark-all-read', params),
+  reconcile: (params?: { franchiseId?: string }) => api.post('/api/alerts/reconcile', null, { params }),
 };

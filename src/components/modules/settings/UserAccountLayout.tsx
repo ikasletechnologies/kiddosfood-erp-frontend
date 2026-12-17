@@ -47,7 +47,7 @@ export default function UserAccountLayout({ children }: UserAccountLayoutProps) 
       </div>
  
        {/* Content Area */}
-      <div className="flex-1 p-4 sm:p-6 md:p-10 max-w-7xl overflow-y-auto w-full min-w-0">
+      <div className="flex-1 p-4 sm:p-6 md:p-10 overflow-y-auto w-full min-w-0">
         {children}
       </div>
     </div>

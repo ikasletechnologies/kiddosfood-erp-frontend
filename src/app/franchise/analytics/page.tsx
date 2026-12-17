@@ -47,7 +47,7 @@ export default function FranchiseAnalyticsPage() {
   }, [fetchAll]);
 
   return (
-    <div className="w-full max-w-7xl mx-auto space-y-6 sm:space-y-8 py-4 sm:py-6 px-3 sm:px-4 pb-16 min-w-0 animate-in fade-in duration-300">
+    <div className="w-full space-y-6 sm:space-y-8 py-4 sm:py-6 px-3 sm:px-4 pb-16 min-w-0 animate-in fade-in duration-300">
       
       {/* ── Top Action Toolbar ── */}
       <div className="flex items-center justify-between gap-3 pb-2 border-b border-slate-200 dark:border-white/10">

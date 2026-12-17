@@ -170,7 +170,7 @@ function InvoicesPageContent() {
   };
 
   return (
-    <div className="max-w-[1400px] mx-auto h-[calc(100vh-100px)] flex flex-col space-y-6 py-6 px-4 animate-in fade-in duration-700">
+    <div className="w-full h-[calc(100vh-100px)] flex flex-col space-y-6 py-6 px-4 animate-in fade-in duration-700">
       {/* Header */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white dark:bg-card/40 p-8 rounded-[40px] border border-slate-100 dark:border-white/5 shadow-2xl shadow-black/[0.03]">
         <div className="flex items-center gap-3">

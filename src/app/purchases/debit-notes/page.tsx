@@ -344,7 +344,7 @@ export default function DebitNotesPage() {
 
   if (view === "create") {
     return (
-      <div className="flex flex-col bg-gray-50 dark:bg-background text-gray-800 dark:text-foreground -m-8" style={{ minHeight: "100vh" }}>
+      <div className="flex flex-col bg-gray-50 dark:bg-background text-gray-800 dark:text-foreground -m-3 sm:-m-4 md:-m-6" style={{ minHeight: "100vh" }}>
         {/* Top Bar */}
         <div className="bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-6 py-3 flex items-center justify-between sticky top-0 z-20">
           <div className="flex items-center gap-3">
@@ -707,7 +707,7 @@ export default function DebitNotesPage() {
   // ── LIST VIEW ─────────────────────────────────────────────────────────────────
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-background text-gray-800 dark:text-foreground -m-8">
+    <div className="min-h-screen bg-gray-50 dark:bg-background text-gray-800 dark:text-foreground -m-3 sm:-m-4 md:-m-6">
       {/* Page Header Toolbar */}
       <div className="bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-6 py-3 flex items-center justify-end">
         <button

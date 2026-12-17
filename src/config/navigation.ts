@@ -9,7 +9,6 @@ import {
   ClipboardList,
   Building2,
   Warehouse,
-  Send,
   Factory,
   ChefHat,
   Store,
@@ -598,91 +597,50 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
 // Mirrors the HQ module's structure/functionality wherever the workflow spec
 // calls for it (Wholesale & Dispatch, Financial, Reports), but every route here
 // is franchise-scoped data — it never reads or writes HQ-wide records.
+// Sections, order and labels follow SUPER_ADMIN_SIDEBAR, so both menus read the
+// same. HQ-only sections (Formulation, Production) are left out; HEAD OFFICE is
+// the branch side of HQ's FRANCHISE section.
 export const franchiseMenuSections: MenuSection[] = [
   {
     title: "DASHBOARD",
     items: [
-      {
-        icon: LayoutDashboard,
-        label: "Branch Dashboard",
-        href: "/franchise/dashboard",
-        roles: FRANCHISE_ONLY,
-      },
-      {
-        icon: MessagesSquare,
-        label: "Chat with Super Admin",
-        href: "/chat",
-        roles: FRANCHISE_ONLY,
-        badge: "chat",
-      },
+      { icon: LayoutDashboard, label: "Branch Dashboard", href: "/franchise/dashboard", roles: FRANCHISE_ONLY },
     ],
   },
   {
-    title: "WAREHOUSE",
+    title: "PROCUREMENT",
     items: [
-      {
-        icon: Building2,
-        label: "Warehouse",
-        href: "/warehouse",
-        roles: FRANCHISE_ONLY,
-      },
+      // The branch's own vendors and bills. Finished goods come from HQ (Head Office).
+      { icon: Users, label: "Vendors", href: "/vendors", roles: FRANCHISE_ONLY },
+      { icon: ClipboardList, label: "Purchase Orders", href: "/purchases/orders", roles: FRANCHISE_ONLY },
+      { icon: PackageCheck, label: "GRN", href: "/purchases/grn", roles: FRANCHISE_ONLY },
+      { icon: Receipt, label: "Purchase Bills", href: "/purchases/invoices", roles: FRANCHISE_ONLY },
+      { icon: Undo2, label: "Purchase Returns", href: "/purchases/returns", roles: FRANCHISE_ONLY },
+      { icon: FileText, label: "Purchase Requests", href: "/purchases/requests", roles: FRANCHISE_ONLY },
+      { icon: FileCheck2, label: "Debit Notes", href: "/purchases/debit-notes", roles: FRANCHISE_ONLY },
     ],
   },
   {
     title: "INVENTORY",
     items: [
-      {
-        icon: Package,
-        label: "Product Inventory",
-        href: "/franchise/stock",
-        roles: FRANCHISE_ONLY,
-      },
-      {
-        icon: Clock,
-        label: "Expiry Tracking",
-        href: "/inventory/expiry-tracking",
-        roles: FRANCHISE_ONLY,
-      },
+      { icon: Layers, label: "Product Inventory", href: "/franchise/stock", roles: FRANCHISE_ONLY },
+      { icon: Package, label: "Materials", href: "/franchise/materials", roles: FRANCHISE_ONLY },
+      { icon: Clock, label: "Expiry Tracking", href: "/inventory/expiry-tracking", roles: FRANCHISE_ONLY },
     ],
   },
   {
     title: "POS",
     items: [
-      {
-        icon: Store,
-        label: "Counter Billing",
-        href: "/pos",
-        roles: FRANCHISE_ONLY,
-      },
-      {
-        icon: Undo2,
-        label: "Returns",
-        href: "/sales/returns",
-        roles: FRANCHISE_ONLY,
-      },
-      {
-        icon: Clock,
-        label: "Day Closing",
-        href: "/pos/settlement",
-        roles: FRANCHISE_ONLY,
-      },
+      { icon: Store, label: "Counter Billing", href: "/pos", roles: FRANCHISE_ONLY },
+      { icon: Undo2, label: "Returns", href: "/sales/returns", roles: FRANCHISE_ONLY },
+      { icon: Clock, label: "Day Closing", href: "/pos/settlement", roles: FRANCHISE_ONLY },
     ],
   },
   {
     title: "PARTNERS",
     items: [
-      {
-        icon: Store,
-        label: "Dealers",
-        href: "/franchise/dealers",
-        roles: FRANCHISE_ONLY,
-      },
-      {
-        icon: Users,
-        label: "Customers",
-        href: "/customers",
-        roles: FRANCHISE_ONLY,
-      },
+      { icon: Users, label: "Customers", href: "/customers", roles: FRANCHISE_ONLY },
+      { icon: Store, label: "Dealers", href: "/franchise/dealers", roles: FRANCHISE_ONLY },
     ],
   },
   {
@@ -705,82 +663,29 @@ export const franchiseMenuSections: MenuSection[] = [
     ],
   },
   {
-    title: "STOCK PROCUREMENT",
+    title: "HEAD OFFICE",
     items: [
-      {
-        icon: ClipboardList,
-        label: "Product Requests",
-        href: "/franchise/requests",
-        roles: FRANCHISE_ONLY,
-      },
-      {
-        icon: Send,
-        label: "Product Orders",
-        href: "/franchise-orders",
-        roles: FRANCHISE_ONLY,
-      },
-      {
-        icon: PackageCheck,
-        label: "Incoming Stock",
-        href: "/purchases/inward",
-        roles: FRANCHISE_ONLY,
-      },
-      // {
-      //   icon: Landmark,
-      //   label: "Supplier Ledger",
-      //   href: "/franchise/supplier-ledger",
-      //   roles: FRANCHISE_ONLY,
-      // },
+      { icon: MessagesSquare, label: "Chat with Super Admin", href: "/chat", roles: FRANCHISE_ONLY, badge: "chat" },
+      { icon: ClipboardList, label: "Product Requests", href: "/franchise/requests", roles: FRANCHISE_ONLY },
+      { icon: ShoppingCart, label: "Product Orders", href: "/franchise-orders", roles: FRANCHISE_ONLY },
+      { icon: PackageCheck, label: "Incoming Stock", href: "/purchases/inward", roles: FRANCHISE_ONLY },
     ],
   },
   {
-    title: "PURCHASE",
+    title: "WAREHOUSE",
     items: [
-      // The branch's own vendors and bills. Finished goods come from HQ (Stock Procurement).
-      { icon: Users, label: "Vendors", href: "/vendors", roles: FRANCHISE_ONLY },
-      { icon: Package, label: "Materials", href: "/franchise/materials", roles: FRANCHISE_ONLY },
-      { icon: ClipboardList, label: "Purchase Requests", href: "/purchases/requests", roles: FRANCHISE_ONLY },
-      { icon: FileText, label: "Purchase Orders", href: "/purchases/orders", roles: FRANCHISE_ONLY },
-      { icon: PackageCheck, label: "Goods Receipt", href: "/purchases/grn", roles: FRANCHISE_ONLY },
-      { icon: Receipt, label: "Purchase Bills", href: "/purchases/invoices", roles: FRANCHISE_ONLY },
-      { icon: Undo2, label: "Purchase Returns", href: "/purchases/returns", roles: FRANCHISE_ONLY },
-      { icon: FileCheck2, label: "Debit Notes", href: "/purchases/debit-notes", roles: FRANCHISE_ONLY },
+      { icon: Warehouse, label: "Warehouse", href: "/warehouse", roles: FRANCHISE_ONLY },
     ],
   },
   {
-    title: "FINANCIAL",
+    title: "ACCOUNTS",
     items: [
-      {
-        icon: Wallet,
-        label: "Cash Flow",
-        href: "/accounting/cash-flow",
-        roles: FRANCHISE_ONLY,
-      },
-      {
-        icon: Landmark,
-        label: "Receivables",
-        href: "/accounting/receivables",
-        roles: FRANCHISE_ONLY,
-      },
+      { icon: Wallet, label: "Cash Flow", href: "/accounting/cash-flow", roles: FRANCHISE_ONLY },
+      { icon: Landmark, label: "Receivables", href: "/accounting/receivables", roles: FRANCHISE_ONLY },
       // The branch's own vendor bills. What it owes HQ is paid on Product Orders.
-      {
-        icon: Wallet,
-        label: "Payables",
-        href: "/accounting/payables",
-        roles: FRANCHISE_ONLY,
-      },
-      {
-        icon: TrendingUp,
-        label: "Expenses",
-        href: "/accounting/expenses",
-        roles: FRANCHISE_ONLY,
-      },
-      {
-        icon: Landmark,
-        label: "Bank Accounts",
-        href: "/franchise/bank-accounts",
-        roles: FRANCHISE_ONLY,
-      },
+      { icon: Landmark, label: "Payables", href: "/accounting/payables", roles: FRANCHISE_ONLY },
+      { icon: TrendingUp, label: "Expenses", href: "/accounting/expenses", roles: FRANCHISE_ONLY },
+      { icon: Landmark, label: "Bank Accounts", href: "/franchise/bank-accounts", roles: FRANCHISE_ONLY },
     ],
   },
   {
@@ -788,14 +693,9 @@ export const franchiseMenuSections: MenuSection[] = [
     items: [reportsMenu(FRANCHISE_REPORT_GROUPS, FRANCHISE_ONLY)],
   },
   {
-    title: "SETTINGS",
+    title: "SYSTEM",
     items: [
-      {
-        icon: Settings,
-        label: "Branch Profile",
-        href: "/profile/agency",
-        roles: FRANCHISE_ONLY,
-      },
+      { icon: Settings, label: "Branch Profile", href: "/profile/agency", roles: FRANCHISE_ONLY },
     ],
   },
 ];

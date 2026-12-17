@@ -295,7 +295,7 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
 
       </div>
 
-      <div className="p-3 sm:p-4 md:p-5 max-w-[1600px] mx-auto space-y-3.5 w-full min-w-0 pb-24">
+      <div className="p-3 sm:p-4 md:p-5 space-y-3.5 w-full min-w-0 pb-24">
         {contextMessage && (
           <div className="bg-orange-50/80 border border-orange-200 p-3.5 rounded-xl flex items-center justify-between shadow-sm gap-3">
             <div className="flex items-center gap-3 min-w-0">

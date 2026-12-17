@@ -8,14 +8,14 @@ import { Plus, Globe, MapPin } from "lucide-react";
 
 export default function AgencyProfilePage() {
   return (
-    <div className="min-h-screen bg-[#FDFCFD] dark:bg-[#020617] -m-8 relative">
+    <div className="min-h-screen bg-[#FDFCFD] dark:bg-[#020617] -m-3 sm:-m-4 md:-m-6 relative">
       {/* Sticky Management Bar */}
       <ProfileTopBar />
 
       {/* Profile Hero with Cover & Info */}
       <ProfileHero />
 
-      <div className="max-w-[1200px] mx-auto px-10 py-12 space-y-16">
+      <div className="w-full px-10 py-12 space-y-16">
         
         {/* Stats Section */}
         <div className="bg-white dark:bg-slate-900 border border-[#F0EAF0] dark:border-slate-800 rounded-3xl p-8 shadow-sm">

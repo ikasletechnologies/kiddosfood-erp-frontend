@@ -38,7 +38,7 @@ export default function UserSecuritySettingsPage() {
            <h2 className="text-[17px] font-black text-[#1A1A1A] dark:text-white">Password & Security</h2>
         </div>
 
-        <div className="space-y-12 max-w-5xl">
+        <div className="w-full space-y-12">
            {/* Change Password */}
            <div className="flex flex-col gap-6 p-8 bg-white dark:bg-slate-900 border border-[#FDFCFD] dark:border-slate-800 rounded-3xl shadow-sm">
               <div className="space-y-1">

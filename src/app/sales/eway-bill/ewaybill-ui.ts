@@ -12,7 +12,7 @@ export const S = {
   iconTile: "p-2.5 bg-orange-50 dark:bg-orange-500/10 text-[#f58220] rounded-xl shrink-0",
   pageTitle: "text-base sm:text-lg font-bold text-gray-900 dark:text-white tracking-tight truncate",
   pageSubtitle: "text-xs text-gray-500 dark:text-slate-400 font-medium truncate",
-  container: "max-w-6xl mx-auto p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-5 w-full min-w-0",
+  container: "p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-5 w-full min-w-0",
 
   card: "bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 shadow-2xs w-full min-w-0",
   cardHead: "flex items-center justify-between gap-2 px-4 py-2.5 border-b border-gray-100 dark:border-white/5 bg-gray-50/60 dark:bg-white/[0.02]",

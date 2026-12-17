@@ -178,7 +178,7 @@ export default function ChequeRegistryPage() {
   });
 
   return (
-    <div className="space-y-6 sm:space-y-8 max-w-[1400px] mx-auto p-4 sm:p-6 animate-in fade-in duration-700 w-full min-w-0 text-slate-800 dark:text-slate-100">
+    <div className="space-y-6 sm:space-y-8 p-4 sm:p-6 animate-in fade-in duration-700 w-full min-w-0 text-slate-800 dark:text-slate-100">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 w-full min-w-0">
         <div>

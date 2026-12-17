@@ -395,7 +395,7 @@ export default function RecipesPage() {
 
   return (
     <>
-      <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6 w-full min-w-0 p-3 sm:p-0">
+      <div className="space-y-4 sm:space-y-6 w-full min-w-0 p-3 sm:p-0">
         {/* Action Toolbar */}
         <div className="flex items-center justify-end gap-2 pb-2 border-b border-slate-200 dark:border-white/10">
           <div className="flex gap-2">

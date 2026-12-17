@@ -503,7 +503,7 @@ function PackagingContent() {
         )}
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+      <div className="w-full px-4 sm:px-6 py-5 space-y-4">
         {legacyTicketCount > 0 && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl border border-amber-200 dark:border-amber-500/20 bg-amber-50 dark:bg-amber-500/10 text-xs text-amber-800 dark:text-amber-300">
             <span className="flex items-center gap-2 font-medium">

@@ -196,7 +196,7 @@ export default function InventoryPage() {
   if (!mounted) return <div className="min-h-screen bg-[#FDFCFD] dark:bg-[#020617]" />;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-12 animate-in fade-in duration-700">
+    <div className="w-full space-y-12 animate-in fade-in duration-700">
       <header className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 py-6 border-b border-slate-200 dark:border-slate-800">
         <div>
           <h1 className="text-4xl font-bold tracking-tight text-slate-900 dark:text-white uppercase">

@@ -827,7 +827,7 @@ function BatchRecallContent() {
         </div>
       </div>
 
-      <div className="max-w-[1400px] mx-auto px-3 sm:px-4 md:px-6 py-5 space-y-5">
+      <div className="w-full px-3 sm:px-4 md:px-6 py-5 space-y-5">
         <Pipeline details={details} />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

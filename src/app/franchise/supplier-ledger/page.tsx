@@ -65,7 +65,7 @@ export default function SupplierLedgerPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-[1400px] mx-auto p-4 md:p-6 animate-in fade-in duration-700">
+    <div className="w-full space-y-6 p-4 md:p-6 animate-in fade-in duration-700">
       {/* Header Toolbar */}
       <div className="flex flex-col md:flex-row md:items-center justify-end gap-4 pb-2 border-b border-slate-200 dark:border-white/10">
         <div className="flex items-center gap-3">

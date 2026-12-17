@@ -1376,7 +1376,7 @@ export default function DeliveryChallanPage() {
         </div>
 
         {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 space-y-5 custom-scrollbar w-full max-w-7xl mx-auto min-w-0">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 space-y-5 custom-scrollbar w-full min-w-0">
 
           {/* 1. DESTINATION SECTION */}
           <div className="bg-white dark:bg-card rounded-2xl border border-gray-200 dark:border-white/5 p-4 sm:p-6 shadow-2xs space-y-4">
@@ -2102,7 +2102,7 @@ export default function DeliveryChallanPage() {
             <RefreshCw className={clsx("h-4 w-4", transitLoading && "animate-spin text-orange-500")} />
           </button>
         </div>
-        <div className="max-w-6xl mx-auto p-3 sm:p-4 md:p-6 w-full min-w-0">
+        <div className="p-3 sm:p-4 md:p-6 w-full min-w-0">
           {transitLoading ? (
             <div className="py-20 flex justify-center"><RefreshCw className="h-8 w-8 animate-spin text-orange-400 opacity-50" /></div>
           ) : transitStock.length === 0 ? (
@@ -2189,7 +2189,7 @@ export default function DeliveryChallanPage() {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-5 w-full min-w-0">
+      <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-5 w-full min-w-0">
 
         {/* ── Summary Strip ── */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full min-w-0">

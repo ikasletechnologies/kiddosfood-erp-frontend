@@ -269,7 +269,7 @@ export default function AlertsPage() {
         </div>
       </div>
 
-      <div className="p-6 space-y-6 max-w-7xl mx-auto">
+      <div className="w-full p-6 space-y-6">
         <LoadErrorNotice
           failed={failedLoads}
           onRetry={fetchAlerts}

@@ -75,6 +75,9 @@ export default function DealersClient() {
   const hqFranchiseId = franchises.find((f: any) => f.isHQ)?.id;
   const effectiveFranchiseId = hqFranchiseId || (user as any)?.franchiseId;
   const hqName = franchises.find((f: any) => f.isHQ)?.name || "Kiddos Food Headquarters";
+  const isHqUser = user?.role === "SUPER_ADMIN";
+  // A branch sees its own name here; this page shows only its own parties.
+  const scopeLabel = isHqUser ? `HQ — ${hqName}` : franchises.find((f: any) => f.id === effectiveFranchiseId)?.name || "Your branch";
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isStatementOpen, setIsStatementOpen] = useState(false);
@@ -354,10 +357,10 @@ export default function DealersClient() {
   }, [filteredDealers, selectedDealerId]);
 
   return (
-    <div className="flex h-[calc(100vh-64px)] w-full overflow-hidden bg-white dark:bg-background text-slate-800 dark:text-slate-100">
+    <div className="flex flex-col lg:flex-row h-auto lg:h-[calc(100vh-64px)] w-full overflow-hidden bg-white dark:bg-background text-slate-800 dark:text-slate-100">
       
       {/* Left Sidebar - Dealer List */}
-      <div className="w-[300px] border-r border-slate-200 dark:border-white/5 flex flex-col shrink-0 bg-white dark:bg-card relative z-10">
+      <div className="w-full lg:w-[300px] max-h-[380px] lg:max-h-full border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-white/5 flex flex-col shrink-0 bg-white dark:bg-card relative z-10">
 
         {/* Search & List Headers */}
         <div className="p-3 border-b border-slate-200 dark:border-white/5 space-y-2.5">
@@ -435,10 +438,10 @@ export default function DealersClient() {
         <div className="flex items-center justify-between gap-3 px-6 py-3 border-b border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#0A0D14] shadow-2xs">
           <div>
             <h1 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
-              HQ Dealers & Ledger
+              {isHqUser ? "HQ Dealers & Ledger" : "Dealers & Ledger"}
             </h1>
             <p className="text-[10px] font-bold text-slate-400">
-              {franchisesLoading ? "Loading HQ..." : `HQ — ${hqName}`}
+              {franchisesLoading ? "Loading..." : scopeLabel}
             </p>
           </div>
 
@@ -976,8 +979,8 @@ export default function DealersClient() {
       <AddDealerModal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        title="ADD HQ DEALER"
-        scopeLabel={`HQ — ${hqName}`}
+        title={isHqUser ? "ADD HQ DEALER" : "ADD DEALER"}
+        scopeLabel={scopeLabel}
         onSave={async (data) => {
           if (!effectiveFranchiseId) {
             toast.error("HQ is not configured.");
@@ -987,7 +990,7 @@ export default function DealersClient() {
             ...data,
             franchiseId: effectiveFranchiseId
           });
-          toast.success("HQ Dealer added successfully");
+          toast.success("Dealer added successfully");
           await fetchDealers();
           if (res.data?.id) {
             setSelectedDealerId(res.data.id);
@@ -1003,8 +1006,8 @@ export default function DealersClient() {
           setSelectedDealerForEdit(null);
         }}
         initialData={selectedDealerForEdit || selectedDealer}
-        title="EDIT HQ DEALER"
-        scopeLabel={`HQ — ${hqName}`}
+        title={isHqUser ? "EDIT HQ DEALER" : "EDIT DEALER"}
+        scopeLabel={scopeLabel}
         onSave={async (data) => {
           const dealerId = selectedDealerForEdit?.id || selectedDealer?.id;
           if (!dealerId) return;

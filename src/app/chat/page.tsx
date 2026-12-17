@@ -101,7 +101,7 @@ function FranchiseChat() {
   }, []);
 
   return (
-    <div className={clsx(FULL_HEIGHT, PANEL, "max-w-4xl mx-auto")}>
+    <div className={clsx(FULL_HEIGHT, PANEL, "w-full")}>
       {error ? (
         <Centered>{error}</Centered>
       ) : !conversation ? (

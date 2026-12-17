@@ -471,7 +471,7 @@ export default function FranchiseStockPage() {
   };
 
   return (
-    <div className="max-w-[1600px] mx-auto space-y-6 sm:space-y-8 animate-in fade-in duration-500 py-6 px-4 sm:px-6 lg:px-8">
+    <div className="w-full space-y-6 sm:space-y-8 animate-in fade-in duration-500 py-6 px-4 sm:px-6 lg:px-8">
       
       <LoadErrorNotice
         failed={failedLoads}
@@ -569,7 +569,7 @@ export default function FranchiseStockPage() {
       {/* ── View Switcher, Search & Filter Toolbar ── */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-[#0A0D14] p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm w-full min-w-0">
         {/* Left: Tab Switcher */}
-        <div className="flex bg-slate-100 dark:bg-white/5 p-1 rounded-xl border border-slate-200 dark:border-white/10 shrink-0">
+        <div className="flex max-w-full overflow-x-auto bg-slate-100 dark:bg-white/5 p-1 rounded-xl border border-slate-200 dark:border-white/10 lg:shrink-0">
           <button
             onClick={() => setViewTab("CATALOG")}
             className={clsx(

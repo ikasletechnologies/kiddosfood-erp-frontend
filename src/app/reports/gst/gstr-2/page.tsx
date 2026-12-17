@@ -166,7 +166,7 @@ export default function GSTR2Page() {
   const filenameBase = `GSTR2_${tab === "bills" ? "Purchase_Bills" : "Debit_Notes"}_${appliedRange.startDate}_${appliedRange.endDate}`;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-4 sm:space-y-5 p-3.5 sm:p-6 text-slate-800 dark:text-slate-100 w-full min-w-0 print:p-0 print:m-0 print:max-w-none">
+    <div className="space-y-4 sm:space-y-5 p-3.5 sm:p-6 text-slate-800 dark:text-slate-100 w-full min-w-0 print:p-0 print:m-0 print:max-w-none">
       {/* ── Print-only Header ── */}
       <div className="hidden print:flex flex-row justify-between items-start border-b-2 border-gray-800 pb-3 mb-4">
         <div>

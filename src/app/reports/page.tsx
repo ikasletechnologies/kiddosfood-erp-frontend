@@ -3124,7 +3124,7 @@ function ReportsContent() {
         )}
       </div>
 
-      <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto w-full min-w-0 print:p-0 print:m-0 print:max-w-none print:space-y-3">
+      <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6 w-full min-w-0 print:p-0 print:m-0 print:max-w-none print:space-y-3">
 
         {/* Party Statement: its own unified panel (party type / party / period / ledger). */}
         {activeChild?.id === "Party Statement" ? (

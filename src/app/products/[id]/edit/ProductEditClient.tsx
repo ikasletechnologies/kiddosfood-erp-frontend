@@ -140,7 +140,7 @@ export default function ProductEditClient() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto pb-20">
+    <div className="w-full pb-20">
       <div className="flex items-center justify-between mb-8">
         <div className="space-y-1">
           <div className="flex items-center gap-3 mb-2">

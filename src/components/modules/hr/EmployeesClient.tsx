@@ -258,7 +258,7 @@ export default function EmployeesClient() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 sm:space-y-8 p-4 sm:p-6 w-full min-w-0">
+    <div className="space-y-6 sm:space-y-8 p-4 sm:p-6 w-full min-w-0">
       {/* Header Section */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-4 pb-2 border-b border-slate-200 dark:border-white/10 w-full min-w-0">
         <div className="flex flex-wrap justify-end gap-2 w-full sm:w-auto">

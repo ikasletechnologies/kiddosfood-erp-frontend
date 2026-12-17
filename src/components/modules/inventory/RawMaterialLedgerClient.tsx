@@ -119,7 +119,7 @@ export default function RawMaterialLedgerClient() {
   const openingStock = Math.max(0, closingStock - totalInward + totalOutward);
 
   return (
-    <div className="max-w-[1600px] mx-auto space-y-8 animate-in fade-in duration-500 p-4 md:p-8">
+    <div className="w-full space-y-8 animate-in fade-in duration-500 p-4 md:p-8">
       <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-1">
           <div className="flex items-center gap-3">

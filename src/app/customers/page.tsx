@@ -48,6 +48,8 @@ export default function PartiesPage() {
   const hqFranchiseId = franchises.find((f: any) => f.isHQ)?.id;
   const effectiveFranchiseId = hqFranchiseId || (user as any)?.franchiseId;
   const hqName = franchises.find((f: any) => f.isHQ)?.name || "HQ";
+  // A branch sees its own name here; this page shows only its own parties.
+  const scopeLabel = isSuper ? `HQ — ${hqName}` : franchises.find((f: any) => f.id === effectiveFranchiseId)?.name || "Your branch";
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isStatementOpen, setIsStatementOpen] = useState(false);
@@ -631,10 +633,10 @@ export default function PartiesPage() {
             </span>
             <div className="min-w-0">
               <h1 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider truncate">
-                HQ Customers & Ledger
+                {isSuper ? "HQ Customers & Ledger" : "Customers & Ledger"}
               </h1>
               <p className="text-[10px] font-bold text-slate-400 truncate">
-                {franchisesLoading ? "Loading HQ..." : `HQ — ${hqName}`}
+                {franchisesLoading ? "Loading..." : scopeLabel}
               </p>
             </div>
           </div>
@@ -1295,9 +1297,9 @@ export default function PartiesPage() {
             throw error;
           }
         }}
-        title="ADD HQ CUSTOMER"
+        title={isSuper ? "ADD HQ CUSTOMER" : "ADD CUSTOMER"}
         partyType="customer"
-        scopeLabel={`HQ — ${hqName}`}
+        scopeLabel={scopeLabel}
       />
 
       <AddPartyModal
@@ -1318,9 +1320,9 @@ export default function PartiesPage() {
             throw error;
           }
         }}
-        title="EDIT HQ CUSTOMER"
+        title={isSuper ? "EDIT HQ CUSTOMER" : "EDIT CUSTOMER"}
         partyType="customer"
-        scopeLabel={`HQ — ${hqName}`}
+        scopeLabel={scopeLabel}
       />
 
     </div>

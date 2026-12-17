@@ -286,7 +286,7 @@ export default function RawMaterialStockClient() {
   });
 
   return (
-    <div className="max-w-[1600px] mx-auto space-y-6 sm:space-y-8 animate-in fade-in duration-500 p-3 sm:p-4 md:p-8 w-full min-w-0">
+    <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-500 p-3 sm:p-4 md:p-8 w-full min-w-0">
 
       {/* No big header here since Stock Hub has its own page header */}
       <div className="flex flex-wrap justify-end gap-2 sm:gap-3">

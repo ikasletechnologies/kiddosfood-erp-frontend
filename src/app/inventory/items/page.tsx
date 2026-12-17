@@ -66,7 +66,7 @@ export default function InventoryItemsPage() {
   const lowStockCount = STOCK_DATA.filter(i => i.currentStock <= i.minStock).length;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-10 animate-in fade-in duration-700">
+    <div className="w-full space-y-10 animate-in fade-in duration-700">
       {/* Strategic Header */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 py-6 border-b border-slate-200 dark:border-slate-800">
         <div>

@@ -104,7 +104,7 @@ export default function CentralWarehouse() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 text-slate-800 dark:bg-background dark:text-slate-100 sm:p-6">
-      <div className="mx-auto w-full max-w-4xl space-y-5">
+      <div className="w-full space-y-5">
         <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-card">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-orange-500/10 text-[#f58220]"><Wallet className="h-6 w-6" /></div>

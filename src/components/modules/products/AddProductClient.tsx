@@ -69,7 +69,7 @@ export default function AddProductClient() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto py-4 px-6 animate-in fade-in duration-700">
+    <div className="w-full py-4 px-6 animate-in fade-in duration-700">
       {/* Elegant Header */}
       <div className="flex items-center justify-between mb-6 border-b border-slate-100 pb-4">
         <div className="flex items-center gap-4">

@@ -426,7 +426,7 @@ export default function PurchaseOrdersClient() {
   return (
     <div className={clsx("min-h-screen bg-gray-50 dark:bg-background text-gray-800 dark:text-foreground", (showPaymentModal || viewingDetailsPO) && "relative z-[10000]")}>
       {/* ── Page Header Toolbar ── */}
-      <div className="bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-4 sm:px-6 flex items-end justify-between gap-3">
+      <div className="bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-4 sm:px-6 flex flex-wrap items-end justify-between gap-x-3">
         <div className="flex items-end gap-1">
           <button type="button" onClick={() => { setPoView("ACTIVE"); setFilterStatus("ALL"); }} className={clsx("px-4 py-3 text-xs font-semibold border-b-2 transition-colors", poView === "ACTIVE" ? "border-[#f58220] text-[#f58220]" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white")}>Purchase Orders</button>
           <button type="button" onClick={() => { setPoView("HISTORY"); setFilterStatus("ALL"); }} className={clsx("px-4 py-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5", poView === "HISTORY" ? "border-[#f58220] text-[#f58220]" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white")}>PO History <span className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-[9px]">{historyCount}</span></button>
@@ -460,7 +460,7 @@ export default function PurchaseOrdersClient() {
         </div>
       </div>
 
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5 w-full min-w-0">
+      <div className="px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5 w-full min-w-0">
         <LoadErrorNotice failed={failedLookups} onRetry={fetchAll} retrying={loading} detail="Those lists will look empty until they load." />
 
         {/* ── Summary Strip ── */}

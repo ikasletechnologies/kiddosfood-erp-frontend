@@ -30,7 +30,7 @@ function StockInventoryContent() {
   }, [typeParam]);
 
   return (
-    <div className="max-w-[1600px] mx-auto space-y-8 animate-in fade-in duration-500 p-4 md:p-8">
+    <div className="w-full space-y-8 animate-in fade-in duration-500 p-4 md:p-8">
       {/* ── Page Header & Top Tab Switcher ── */}
       <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-end justify-between gap-4 sm:gap-6 pb-2 w-full min-w-0">
         <div className="min-w-0">

@@ -1094,7 +1094,7 @@ export default function GRNPage() {
 
       {/* ── Top Header / Tab Bar ── */}
       <div className="bg-white dark:bg-[#13151f] border-b border-gray-200 dark:border-white/5 px-4 sm:px-6">
-        <div className="max-w-[1600px] mx-auto flex items-center justify-between">
+        <div className="w-full flex items-center justify-between">
           <div className="flex items-center gap-4">
             <button
               type="button"
@@ -1150,7 +1150,7 @@ export default function GRNPage() {
         </div>
       </div>
 
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5 w-full min-w-0">
+      <div className="px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5 w-full min-w-0">
         {view === "HISTORY" ? (
           /* ── HISTORY VIEW ── */
           <div className="space-y-3.5">

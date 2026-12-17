@@ -249,7 +249,7 @@ export default function PaymentsPage() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 sm:space-y-12 p-4 sm:p-6 py-4 animate-in fade-in duration-700 text-slate-800 dark:text-slate-100 w-full min-w-0">
+    <div className="space-y-6 sm:space-y-12 p-4 sm:p-6 py-4 animate-in fade-in duration-700 text-slate-800 dark:text-slate-100 w-full min-w-0">
       {/* Refined Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-8 border-b border-gray-100 dark:border-white/5 pb-6 sm:pb-10 w-full min-w-0">
         <div className="space-y-3 min-w-0">
@@ -313,7 +313,7 @@ export default function PaymentsPage() {
 
       {/* Minimalist Search & Filter */}
       <div className="flex flex-col gap-4 sm:gap-6 w-full min-w-0">
-        <div className="flex flex-col md:flex-row gap-3 sm:gap-4 justify-between items-stretch md:items-center w-full min-w-0">
+        <div className="flex flex-col lg:flex-row gap-3 sm:gap-4 justify-between items-stretch lg:items-center w-full min-w-0">
           <div className="flex p-1 bg-slate-50 dark:bg-white/5 rounded-2xl shrink-0 overflow-x-auto custom-scrollbar max-w-full">
             {(["ALL", "IN", "OUT"] as FlowType[]).map(tab => (
               <button key={tab} onClick={() => setActiveTab(tab)}
@@ -325,7 +325,7 @@ export default function PaymentsPage() {
             ))}
           </div>
 
-          <div className="relative group w-full md:w-auto md:min-w-[320px] lg:min-w-[400px]">
+          <div className="relative group w-full lg:w-auto lg:min-w-[320px] xl:min-w-[400px]">
             <Search size={16} className="absolute left-4 sm:left-6 top-1/2 -translate-y-1/2 text-slate-300 dark:text-slate-500 group-focus-within:text-orange-500 transition-colors" />
             <input aria-label="Search payment # or entity" 
               type="text" 

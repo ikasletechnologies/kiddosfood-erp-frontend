@@ -122,7 +122,7 @@ export default function LabelsBarcodesPage() {
         </select>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 py-5 print:p-0 print:max-w-none">
+      <div className="w-full px-6 py-5 print:p-0 print:max-w-none">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
           {/* Packaging log list */}

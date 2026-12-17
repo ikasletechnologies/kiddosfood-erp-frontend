@@ -664,7 +664,7 @@ export default function SalesReturnsPage() {
         </div>
 
         {/* Scrollable Form Workspace */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 custom-scrollbar max-w-7xl mx-auto w-full">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 custom-scrollbar w-full">
 
           {/* Super Admin only: Return Source toggle */}
           {!isFranchiseUser && (
@@ -1055,7 +1055,7 @@ export default function SalesReturnsPage() {
 
         {/* Footer Toolbar */}
         <div className="bg-white dark:bg-card border-t border-gray-200 dark:border-white/5 px-4 sm:px-6 py-3 shrink-0">
-          <div className="max-w-7xl mx-auto w-full flex items-center justify-end gap-3">
+          <div className="w-full flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={() => { resetForm(); setView("list"); }}
@@ -1098,7 +1098,7 @@ export default function SalesReturnsPage() {
         </button>
       </div>
 
-      <div className="max-w-6xl mx-auto px-6 py-5 space-y-5">
+      <div className="w-full px-6 py-5 space-y-5">
         {/* Summary Stats Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
           {[

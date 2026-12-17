@@ -41,7 +41,7 @@ export default function ProductsPage() {
   const categories = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 sm:space-y-12 p-4 sm:p-6 py-4 animate-in fade-in duration-700 w-full min-w-0">
+    <div className="space-y-6 sm:space-y-12 p-4 sm:p-6 py-4 animate-in fade-in duration-700 w-full min-w-0">
       {/* Refined Header */}
       <div className="flex flex-wrap items-center justify-end gap-3 sm:gap-4 border-b border-gray-100 pb-4 w-full min-w-0">
 

@@ -137,7 +137,7 @@ export default function AccountDetailPage() {
         </h1>
       </div>
 
-      <div className="max-w-4xl mx-auto px-6 py-6 space-y-5">
+      <div className="w-full px-6 py-6 space-y-5">
         <div className="bg-white dark:bg-card border border-gray-200 dark:border-white/5 rounded-lg p-5 flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-4">
             <div className={clsx(

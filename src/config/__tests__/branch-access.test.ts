@@ -66,18 +66,17 @@ describe("isHqOnlyPath", () => {
   });
 });
 
-describe("Franchise PURCHASE navigation and access", () => {
-  it("has a PURCHASE section with all branch-open purchase routes", () => {
-    const section = franchiseMenuSections.find((s) => s.title === "PURCHASE");
+describe("Franchise PROCUREMENT navigation and access", () => {
+  it("has a PROCUREMENT section with all branch-open purchase routes", () => {
+    const section = franchiseMenuSections.find((s) => s.title === "PROCUREMENT");
     expect(section).toBeDefined();
     expect(section!.items.map((item) => item.href)).toEqual([
       "/vendors",
-      "/franchise/materials",
-      "/purchases/requests",
       "/purchases/orders",
       "/purchases/grn",
       "/purchases/invoices",
       "/purchases/returns",
+      "/purchases/requests",
       "/purchases/debit-notes",
     ]);
   });
@@ -94,11 +93,31 @@ describe("Franchise PURCHASE navigation and access", () => {
   });
 });
 
+describe("Franchise menu follows the HQ menu", () => {
+  it("shows the shared sections in HQ's order", () => {
+    const hq = SUPER_ADMIN_SIDEBAR.map((s) => (s.title === "FRANCHISE" ? "HEAD OFFICE" : s.title));
+    const branch = franchiseMenuSections.map((s) => s.title);
+    expect(branch).toEqual(hq.filter((title) => title !== "FORMULATION" && title !== "PRODUCTION"));
+  });
+
+  it("shows shared pages with HQ's label and order inside each section", () => {
+    for (const section of franchiseMenuSections) {
+      const hqItems = SUPER_ADMIN_SIDEBAR.find((s) => s.title === section.title)?.items ?? [];
+      const shared = section.items.filter((i) => hqItems.some((h) => h.href === i.href));
+      expect(shared.map((i) => i.label), section.title).toEqual(
+        hqItems.filter((h) => shared.some((i) => i.href === h.href)).map((h) => h.label)
+      );
+    }
+  });
+});
+
 describe("Product Requests navigation entries", () => {
-  it("places Product Requests first in franchise STOCK PROCUREMENT with FRANCHISE_ADMIN role", () => {
-    const section = franchiseMenuSections.find((s) => s.title === "STOCK PROCUREMENT");
+  it("places Product Requests before Product Orders in franchise HEAD OFFICE with FRANCHISE_ADMIN role", () => {
+    const section = franchiseMenuSections.find((s) => s.title === "HEAD OFFICE");
     expect(section).toBeDefined();
-    expect(section!.items[0]).toMatchObject({
+    const reqIdx = section!.items.findIndex((i) => i.href === "/franchise/requests");
+    expect(section!.items[reqIdx + 1].href).toBe("/franchise-orders");
+    expect(section!.items[reqIdx]).toMatchObject({
       label: "Product Requests",
       href: "/franchise/requests",
       roles: ["FRANCHISE_ADMIN"],

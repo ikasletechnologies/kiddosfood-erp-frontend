@@ -7,7 +7,7 @@ export default function PurchasesPage() {
   const router = useRouter();
 
   return (
-    <div className="min-h-screen bg-[#FDFCFD] dark:bg-[#020617] -m-8">
+    <div className="min-h-screen bg-[#FDFCFD] dark:bg-[#020617] -m-3 sm:-m-4 md:-m-6">
       <div className="p-10">
         <RefrensEmptyState 
           title="Purchases and Expenses"

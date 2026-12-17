@@ -1164,7 +1164,7 @@ export default function SalesOrdersPage() {
           disabled={readOnly}
           style={{ border: 0, margin: 0, padding: 0, display: "contents" }}
         >
-        <div className="flex-1 p-3 sm:p-4 md:p-6 max-w-6xl mx-auto space-y-4 sm:space-y-5 w-full min-w-0">
+        <div className="flex-1 p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-5 w-full min-w-0">
           {/* Customer + Order Details */}
           <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-4 sm:p-5 w-full min-w-0 shadow-2xs">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 w-full min-w-0">
@@ -1873,9 +1873,9 @@ export default function SalesOrdersPage() {
     <div className="min-h-screen bg-gray-50 dark:bg-background text-gray-800 dark:text-slate-100 -m-3 sm:-m-4 md:-m-6 w-[calc(100%+1.5rem)] sm:w-[calc(100%+2rem)] md:w-[calc(100%+3rem)] min-w-0">
 
         {/* ── Page Header Toolbar ── */}
-        <div className="bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-4 sm:px-6 md:px-8 py-3.5 sm:py-4 flex items-center justify-between gap-3 w-full min-w-0">
+        <div className="bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-4 sm:px-6 md:px-8 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-3 w-full min-w-0">
           <h1 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white uppercase tracking-wider">SALES ORDERS</h1>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={() => {
                 const openOrders = filteredOrders.filter(o => o.status !== "CLOSED" && o.status !== "CANCELLED");
@@ -1900,7 +1900,7 @@ export default function SalesOrdersPage() {
           </div>
         </div>
 
-        <div className="w-full max-w-[1600px] mx-auto p-4 sm:p-6 md:p-8 space-y-5 w-full min-w-0">
+        <div className="w-full p-4 sm:p-6 md:p-8 space-y-5 min-w-0">
 
           {/* ── Summary Stats ── */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full min-w-0">

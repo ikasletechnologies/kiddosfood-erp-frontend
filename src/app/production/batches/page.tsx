@@ -190,7 +190,7 @@ function ProductBatchesRegistry() {
 
       {/* ── Main Content ── */}
 
-      <div className="max-w-screen-2xl mx-auto space-y-4 sm:space-y-5 w-full min-w-0">
+      <div className="space-y-4 sm:space-y-5 w-full min-w-0">
 
         {/* ── Tab Bar ── */}
         <div className="flex items-center border border-gray-200 dark:border-white/10 rounded-xl overflow-x-auto max-w-full bg-white dark:bg-card w-full sm:w-fit custom-scrollbar">

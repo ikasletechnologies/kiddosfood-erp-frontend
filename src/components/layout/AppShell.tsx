@@ -117,7 +117,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <Suspense fallback={<div className="w-full h-16 border-b border-slate-200/70 dark:border-white/5 shrink-0" />}>
             <RefrensHeader />
           </Suspense>
-          <main className="flex-1 overflow-x-hidden overflow-y-auto bg-background custom-scrollbar p-4 sm:p-5 lg:p-6">
+          <main className="flex-1 overflow-x-hidden overflow-y-auto bg-background custom-scrollbar p-3 sm:p-4 md:p-6">
             <FranchiseWarehouseGuard>
               {children}
             </FranchiseWarehouseGuard>
