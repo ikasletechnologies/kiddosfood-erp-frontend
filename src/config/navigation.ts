@@ -736,12 +736,7 @@ export const franchiseMenuSections: MenuSection[] = [
         href: "/accounting/receivables",
         roles: FRANCHISE_ONLY,
       },
-      {
-        icon: Landmark,
-        label: "Payables",
-        href: "/accounting/payables",
-        roles: FRANCHISE_ONLY,
-      },
+      // No Payables: vendor bills are HQ's. What a branch owes HQ is paid on Product Orders.
       {
         icon: TrendingUp,
         label: "Expenses",

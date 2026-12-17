@@ -133,7 +133,8 @@ function FranchiseRequestsContent() {
     try {
       const promises: Promise<any>[] = [
         franchiseProductRequestsApi.getAll(),
-        productsFullApi.getAll(),
+        // What HQ supplies, not only what the branch already stocks.
+        productsFullApi.getAll({ stockSource: "HQ" }),
       ];
       if (isAdmin) {
         promises.push(franchiseApi.getAll());

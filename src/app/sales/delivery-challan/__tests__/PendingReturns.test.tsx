@@ -29,7 +29,7 @@ const pendingReturnFromHq = {
   id: 'ret-1',
   returnNumber: 'DCR-001',
   status: 'PENDING',
-  challan: { challanNumber: 'DC-001', franchiseId: null },
+  challan: { challanNumber: 'DC-001', sourceFranchiseId: 'hq', franchiseId: 'f1' },
   items: [
     { id: 'ri-1', productName: 'Ghee Tin', quantity: 2 },
     { id: 'ri-2', productName: 'Paneer', quantity: 1 },
@@ -70,4 +70,13 @@ it('shows waiting text and no Receive button for a receiving franchise user', as
   expect(await screen.findByText('DCR-001')).toBeInTheDocument();
   expect(screen.getByText('Waiting for the sender to receive it')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Receive' })).not.toBeInTheDocument();
+});
+
+it('lets a branch receive a return on a challan it sent itself', async () => {
+  mocks.user = { role: 'FRANCHISE_ADMIN', franchiseId: 'f1' };
+  mocks.getReturns.mockResolvedValue({ data: [{ ...pendingReturnFromHq, challan: { challanNumber: 'DC-002', sourceFranchiseId: 'f1', franchiseId: null } }] });
+
+  render(<PendingReturns showToast={vi.fn()} />);
+
+  expect(await screen.findByRole('button', { name: 'Receive' })).toBeInTheDocument();
 });

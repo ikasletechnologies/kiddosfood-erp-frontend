@@ -44,7 +44,7 @@ export function PendingReturns({
   const canReceive = (ret: any) => {
     if (isSuperAdmin) return true;
     if (isFranchiseUser) {
-      return Boolean(user?.franchiseId && ret.challan?.franchiseId === user.franchiseId);
+      return Boolean(user?.franchiseId && ret.challan?.sourceFranchiseId === user.franchiseId);
     }
     return true;
   };
