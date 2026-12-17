@@ -50,6 +50,7 @@ interface KPICardProps {
   supportingText?: string;
   insight?: string;
   onClick?: () => void;
+  href?: string;
 }
 
 export function KPICard({
@@ -60,6 +61,7 @@ export function KPICard({
   supportingText,
   insight,
   onClick,
+  href,
 }: KPICardProps) {
   const iconStyles = {
     orange: "bg-orange-50 text-[#F58220] border-orange-200/60 dark:bg-orange-950/30 dark:border-orange-500/20",
@@ -73,30 +75,39 @@ export function KPICard({
 
   const footerText = supportingText || insight;
 
-  return (
+  const card = (
     <div
       onClick={onClick}
       className={clsx(
-        "bg-white dark:bg-[#12141c] rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-white/10 shadow-sm transition-colors flex flex-col justify-between min-h-[125px] sm:min-h-[135px] w-full min-w-0",
-        onClick && "hover:border-slate-300 dark:hover:border-white/20 cursor-pointer"
+        "group relative overflow-hidden bg-white dark:bg-[#12141c] rounded-2xl p-4 border border-slate-200 dark:border-white/10 shadow-sm transition-all flex flex-col justify-between min-h-[112px] w-full min-w-0",
+        (onClick || href) && "hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md dark:hover:border-white/20 cursor-pointer"
       )}
     >
+      <div className={clsx("pointer-events-none absolute inset-x-0 bottom-0 h-12 opacity-70 bg-gradient-to-t to-transparent", {
+        "from-orange-50 dark:from-orange-950/20": colorClass === "orange",
+        "from-emerald-50 dark:from-emerald-950/20": colorClass === "emerald",
+        "from-blue-50 dark:from-blue-950/20": colorClass === "blue",
+        "from-amber-50 dark:from-amber-950/20": colorClass === "amber",
+        "from-rose-50 dark:from-rose-950/20": colorClass === "rose",
+        "from-indigo-50 dark:from-indigo-950/20": colorClass === "indigo",
+        "from-purple-50 dark:from-purple-950/20": colorClass === "purple",
+      })} />
       <div className="flex items-center gap-2.5 min-w-0">
         <div className={clsx("w-8 h-8 rounded-lg flex items-center justify-center border shrink-0", iconStyles[colorClass])}>
           <Icon size={16} strokeWidth={2.2} />
         </div>
-        <p className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate flex-1 min-w-0">
+        <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate flex-1 min-w-0">
           {title}
         </p>
       </div>
 
-      <div className="my-2 sm:my-2.5 min-w-0">
-        <h3 className="text-xl xs:text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
+      <div className="relative my-1.5 min-w-0">
+        <h3 className="text-xl sm:text-2xl font-extrabold text-slate-950 dark:text-white tracking-tight truncate">
           {value}
         </h3>
       </div>
 
-      <div className="min-h-[18px] min-w-0">
+      <div className="relative min-h-[17px] min-w-0">
         {footerText && (
           <p className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
             {footerText}
@@ -105,6 +116,12 @@ export function KPICard({
       </div>
     </div>
   );
+
+  return href ? (
+    <Link href={href} className="block rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F58220] focus-visible:ring-offset-2">
+      {card}
+    </Link>
+  ) : card;
 }
 
 // ─── 2. INVOICE-STYLE REPORT TABLE COMPONENT ──────────────────────────────────

@@ -22,11 +22,14 @@ import {
   Landmark,
   Target,
   ShieldAlert,
-  PackageCheck,
   Receipt,
-  Store,
   Clock,
-  X
+  X,
+  Layers3,
+  UserRound,
+  ArrowRight,
+  ShoppingCart,
+  ClipboardList
 } from "lucide-react";
 import { clsx } from "clsx";
 import { dashboardApi, franchiseApi } from "@/lib/api";
@@ -35,7 +38,6 @@ import { formatCurrency } from "@/lib/utils";
 import {
   KPICard,
   BusinessPerformanceChart,
-  InvoiceReportTable,
   PremiumFilter,
 } from "@/components/dashboard/DashboardComponents";
 import { DateRangePickerModal } from "@/components/dashboard/DateRangePickerModal";
@@ -412,6 +414,14 @@ export default function Dashboard() {
       insight: stats?.inventoryItemCount ? `${stats.inventoryItemCount} Active SKUs` : "",
       href: "/inventory/stock-value",
     },
+    {
+      title: "PRODUCTION QUANTITY",
+      value: `${(stats?.productionQuantity || 0).toLocaleString()} Units`,
+      icon: Factory,
+      colorClass: "purple",
+      insight: stats?.yieldPercentage != null ? `Yield Rate: ${stats.yieldPercentage}%` : "No production data for this period",
+      href: "/production/batches",
+    },
   ];
 
   // ── FINANCIAL & PRODUCTION KPIs ──
@@ -445,14 +455,14 @@ export default function Dashboard() {
       href: "/vendors",
     },
     {
-      title: "PRODUCTION QUANTITY",
+      title: "PRODUCTION (TODAY)",
       value: `${(stats?.productionQuantity || 0).toLocaleString()} Units`,
       icon: Factory,
       colorClass: "indigo",
       // yieldPercentage is null (not 0) when there was no completed
       // production in this window — must not be shown as a fake 100%, which
       // would hide a real 0% yield (production failure) as if it were perfect.
-      insight: stats?.yieldPercentage != null ? `Yield Rate: ${stats.yieldPercentage}%` : "No production data for this period",
+      insight: "Open production batches",
       href: "/production/batches",
     },
   ];
@@ -467,14 +477,38 @@ export default function Dashboard() {
     profit: s.profit || 0,
   }));
 
+  const distributionValues = [
+    { label: "Sales", value: chartData.reduce((sum: number, point: any) => sum + Number(point.sales || 0), 0), color: "#10b981" },
+    { label: "Procurement", value: chartData.reduce((sum: number, point: any) => sum + Number(point.purchase || 0), 0), color: "#3b82f6" },
+    { label: "Profit", value: chartData.reduce((sum: number, point: any) => sum + Math.max(0, Number(point.profit || 0)), 0), color: "#f97316" },
+  ];
+  const distributionTotal = distributionValues.reduce((sum, item) => sum + item.value, 0);
+  let distributionCursor = 0;
+  const distributionGradient = distributionTotal > 0
+    ? `conic-gradient(${distributionValues.map((item) => {
+        const start = distributionCursor;
+        distributionCursor += (item.value / distributionTotal) * 100;
+        return `${item.color} ${start}% ${distributionCursor}%`;
+      }).join(", ")})`
+    : "conic-gradient(#e2e8f0 0 100%)";
+
+  const ledgerLinks = [
+    { label: "Recent Production Report", href: "/production/batches", icon: Factory, tone: "text-purple-600 bg-purple-50 dark:bg-purple-950/30" },
+    { label: "Recent Purchase Report", href: "/purchases/orders", icon: ShoppingCart, tone: "text-orange-600 bg-orange-50 dark:bg-orange-950/30" },
+    { label: "Recent Sales Report", href: "/sales/invoices", icon: TrendingUp, tone: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30" },
+    { label: "Recent Stock Ledger", href: "/inventory/raw-material-stock", icon: Layers3, tone: "text-blue-600 bg-blue-50 dark:bg-blue-950/30" },
+    { label: "Recent Receivable Ledger", href: "/accounting/receivables", icon: UserRound, tone: "text-pink-600 bg-pink-50 dark:bg-pink-950/30" },
+    { label: "Recent Payable Ledger", href: "/vendors", icon: ClipboardList, tone: "text-amber-600 bg-amber-50 dark:bg-amber-950/30" },
+  ];
+
   const filteredOutletList = outlets.filter((o) =>
     o.name?.toLowerCase().includes(outletSearch.trim().toLowerCase())
   );
 
   return (
-    <div className="min-h-full space-y-6 animate-in fade-in duration-200">
+    <div className="min-h-full space-y-4 animate-in fade-in duration-200">
       {/* ── 1. TOP ACTION TOOLBAR ── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 border-b border-slate-200 dark:border-white/10 pb-4">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/80 p-3 shadow-sm dark:border-white/10 dark:bg-[#12141c]/80">
         {/* Left / Scope Controls (Refresh, Outlet Selector, Export) */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Refresh button */}
@@ -647,12 +681,12 @@ export default function Dashboard() {
           EXECUTIVE OVERVIEW
         </h2>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           {generalKPIs.map((kpi, i) => (
             <KPICard
               key={i}
               {...kpi}
-              colorClass={i === 0 ? "orange" : i === 1 ? "emerald" : "blue"}
+              colorClass={i === 0 ? "orange" : i === 1 ? "emerald" : i === 2 ? "blue" : "purple"}
             />
           ))}
         </div>
@@ -664,7 +698,7 @@ export default function Dashboard() {
           FINANCIAL & OPERATIONAL HEALTH
         </h2>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           {secondaryKPIs.map((kpi, i) => (
             <KPICard
               key={i}
@@ -676,117 +710,48 @@ export default function Dashboard() {
       </div>
 
       {/* ── 4. BUSINESS PERFORMANCE ANALYTICS ── */}
-      <div className="grid grid-cols-1 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)] gap-4">
         <BusinessPerformanceChart
           data={chartData}
           title="Business Performance Analytics"
           period={period}
           setPeriod={setPeriod}
         />
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#12141c]">
+          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Transaction Distribution</h3>
+          <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row xl:flex-col 2xl:flex-row">
+            <div className="relative h-44 w-44 shrink-0 rounded-full" style={{ background: distributionGradient }}>
+              <div className="absolute inset-7 flex flex-col items-center justify-center rounded-full bg-white text-center dark:bg-[#12141c]">
+                <strong className="text-lg text-slate-950 dark:text-white">{formatCurrency(distributionTotal)}</strong>
+                <span className="text-xs font-semibold text-slate-500">Total Value</span>
+              </div>
+            </div>
+            <div className="w-full space-y-1">
+              {distributionValues.map((item) => (
+                <div key={item.label} className="flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-white/5">
+                  <span className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200"><i className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />{item.label}</span>
+                  <span className="text-xs font-extrabold text-slate-900 dark:text-white">{distributionTotal > 0 ? Math.round((item.value / distributionTotal) * 100) : 0}%</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
       </div>
 
-      {/* ── 5. DETAILED REPORT TABLES (6 REQUESTED TABLES) ── */}
+      {/* ── 5. REPORT & LEDGER LINKS ── */}
       <div className="space-y-3">
         <h2 className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
           Reports & Transaction Ledgers
         </h2>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4">
-          {/* Table 1: Recent Purchase Report View */}
-          <InvoiceReportTable
-            title="Recent Purchase Report View"
-            icon={PackageCheck}
-            colorClass="indigo"
-            headers={["PO Number", "Vendor / Supplier", "Total Amount"]}
-            data={(data?.recentPurchases || []).map((p: any) => ({
-              col1: p.poNumber,
-              col2: p.vendor?.name || p.items?.[0]?.inventoryItem?.name || "Verified Supplier",
-              col3: formatCurrency(p.totalAmount),
-            }))}
-            emptyTitle="No Recent Purchase Orders"
-            actionText="+ Create Purchase Order"
-            actionHref="/purchases/orders"
-          />
-
-          {/* Table 2: Recent B2B Sales Details */}
-          <InvoiceReportTable
-            title="Recent B2B Sales Details"
-            icon={Building2}
-            colorClass="blue"
-            headers={["Invoice Number", "Client / Dealer / Franchise", "Party Type", "Total Amount"]}
-            data={(data?.recentB2BSales || []).map((s: any) => ({
-              col1: s.invoiceNum,
-              col2: s.customerName,
-              col3: s.partyType === "FRANCHISE" ? "Franchise" : "Dealer",
-              col4: formatCurrency(s.totalAmount),
-            }))}
-            emptyTitle="No Recent B2B Invoices"
-            actionText="View B2B Invoices"
-            actionHref="/sales/invoices"
-          />
-
-          {/* Table 3: Recent B2C Sales Details */}
-          <InvoiceReportTable
-            title="Recent B2C Sales Details"
-            icon={Store}
-            colorClass="emerald"
-            headers={["Receipt Number", "Billed Amount"]}
-            data={(data?.recentB2CBills || []).map((s: any) => ({
-              col1: `#${s.invoiceNum}`,
-              col2: formatCurrency(s.totalAmount),
-            }))}
-            emptyTitle="No Recent B2C Counter Bills"
-            actionText="Open POS Terminal"
-            actionHref="/pos"
-          />
-
-          {/* Table 4: Top Selling Products of the Week */}
-          <InvoiceReportTable
-            title="Top Selling Products of the Week"
-            icon={TrendingUp}
-            colorClass="amber"
-            headers={["Product Name", "Volume Sold", "Growth Trend"]}
-            data={(data?.topSellers || []).map((p: any) => ({
-              col1: p.name,
-              col2: `${p.value} ${p.unit || "units"}`,
-              col3: `${p.growth || 0}%`,
-            }))}
-            emptyTitle="No Product Sales Telemetry"
-            actionText="Inventory Stock"
-            actionHref="/inventory/raw-material-stock"
-          />
-
-          {/* Table 5: Stock Urgent Report */}
-          <InvoiceReportTable
-            title="Stock Urgent Report"
-            icon={AlertTriangle}
-            colorClass="rose"
-            headers={["Raw Material / SKU", "Current Level", "Recommended Action"]}
-            data={(data?.lowStock || []).map((p: any) => ({
-              col1: p.name,
-              col2: `${p.currentStock} ${p.unit || "KG"}`,
-              col3: p.action || "Reorder",
-            }))}
-            emptyTitle="All Stock Levels Healthy"
-            actionText="Alerts Center"
-            actionHref="/alerts"
-          />
-
-          {/* Table 6: Supplier Payment Tracking View */}
-          <InvoiceReportTable
-            title="Supplier Payment Tracking View"
-            icon={CreditCard}
-            colorClass="purple"
-            headers={["Supplier Name", "PO Reference", "Amount Due"]}
-            data={(data?.supplierPaymentsDue || []).map((p: any) => ({
-              col1: p.vendor?.name || "Verified Supplier",
-              col2: p.poNumber,
-              col3: formatCurrency(p.totalAmount),
-            }))}
-            emptyTitle="No Outstanding Supplier Dues"
-            actionText="Vendor Ledgers"
-            actionHref="/vendors"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-3">
+          {ledgerLinks.map(({ label, href, icon: LedgerIcon, tone }) => (
+            <Link key={href + label} href={href} className="group flex min-h-[72px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#F58220]/40 hover:shadow-md dark:border-white/10 dark:bg-[#12141c]">
+              <span className={clsx("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", tone)}><LedgerIcon size={18} /></span>
+              <span className="min-w-0 flex-1 text-xs font-bold leading-4 text-slate-800 dark:text-slate-100">{label}</span>
+              <ArrowRight size={14} className="shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-[#F58220]" />
+            </Link>
+          ))}
         </div>
       </div>
 
