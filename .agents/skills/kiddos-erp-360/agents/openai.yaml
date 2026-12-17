@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kiddos Foods ERP 360° AI Architect"
+  short_description: "Audit, test, and verify Kiddos Foods ERP"
+  default_prompt: "Use $kiddos-erp-360 to perform a read-only audit of the Procurement module."
