@@ -206,7 +206,8 @@ export default function PayablesPage() {
 
         const vendor = vendorMap.get(inv.vendorId) || vendorMap.get((inv.vendorName || "").toLowerCase().trim()) || inv.vendor || {};
         const total = Number(inv.grandTotal || inv.totalAmount || inv.amount || inv.total || 0);
-        const paid = Number(inv.paidAmount || (inv.payments?.reduce((s: number, p: any) => s + (p.amount || 0), 0)) || 0);
+        // An advance settled against the bill is paid too.
+        const paid = Number(inv.paidAmount || (inv.payments?.reduce((s: number, p: any) => s + (p.amount || 0), 0)) || 0) + Number(inv.advanceApplied || 0);
         const outstanding = Math.max(0, total - paid);
 
         const billDateStr = inv.invoiceDate || inv.date || inv.createdAt || new Date().toISOString();
@@ -257,7 +258,7 @@ export default function PayablesPage() {
       rawPOs.forEach((po: any) => {
         const id = po.id || po._id || `po-${Math.random()}`;
         const billNum = po.poNumber || po.orderNumber || `PO-${id.slice(-6).toUpperCase()}`;
-        if (seenIds.has(id) || combinedBills.some(b => b.billNumber === billNum)) return;
+        if (seenIds.has(id) || combinedBills.some(b => b.poId === id || b.billNumber === billNum)) return;
         seenIds.add(id);
 
         const vendor = vendorMap.get(po.vendorId) || vendorMap.get((po.vendorName || "").toLowerCase().trim()) || po.vendor || {};

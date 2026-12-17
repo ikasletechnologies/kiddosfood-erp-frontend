@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, isSameMonth, isSameDay, isToday, startOfDay, isBefore } from "date-fns";
 import { vendorsApi, purchaseOrdersApi, rawMaterialsApi, settingsApi, accountsApi } from "../../../lib/api";
+import { usePurchaseBranch } from "@/components/branch/BranchScope";
 import { clsx } from "clsx";
 import { Modal } from "@/components/ui/Modal";
 import GSTInvoice from "../../documents/GSTInvoice";
@@ -81,6 +82,7 @@ const FALLBACK_COMPANY = {
 };
 
 export default function PurchaseOrdersClient() {
+  const branchId = usePurchaseBranch();
   const [orders, setOrders] = useState<any[]>([]);
   const [vendors, setVendors] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
@@ -430,14 +432,17 @@ export default function PurchaseOrdersClient() {
           <button type="button" onClick={() => { setPoView("HISTORY"); setFilterStatus("ALL"); }} className={clsx("px-4 py-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5", poView === "HISTORY" ? "border-[#f58220] text-[#f58220]" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white")}>PO History <span className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-[9px]">{historyCount}</span></button>
         </div>
         <div className="flex items-center gap-2 py-2">
-          <button
-            type="button"
-            onClick={() => setShowSettings(true)}
-            className="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-colors"
-            title="Company Profile"
-          >
-            <Settings size={16} />
-          </button>
+          {/* Edits HQ's profile; a branch's is kept on its franchise record. */}
+          {!branchId && (
+            <button
+              type="button"
+              onClick={() => setShowSettings(true)}
+              className="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-colors"
+              title="Company Profile"
+            >
+              <Settings size={16} />
+            </button>
+          )}
           <button
             type="button"
             onClick={fetchAll}
@@ -685,7 +690,7 @@ export default function PurchaseOrdersClient() {
         <GSTInvoice
           order={viewingPO}
           vendor={viewingPO.vendor}
-          companyDetails={currentCompany}
+          companyDetails={currentCompany} sellerFranchiseId={viewingPO.vendor?.franchiseId}
           documentType="PURCHASE_ORDER"
           terms={viewingPO.vendorNotes ? [viewingPO.vendorNotes] : (viewingPO.deliveryInstructions ? [viewingPO.deliveryInstructions] : undefined)}
           notes={viewingPO.internalNotes || viewingPO.notes || undefined}

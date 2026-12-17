@@ -19,11 +19,11 @@ describe("isHqOnlyPath", () => {
       "/central-warehouse",
       "/banking",
       "/banking/accounts",
-      "/vendors",
-      "/purchases",
-      "/purchases/orders",
+      "/vendors/leads",
+      "/purchases/rfq",
+      "/purchases/qc",
+      "/purchases/hire-vendors",
       "/sales/set-price",
-      "/accounting/payables",
       "/settings/company",
       "/franchise/warehouses",
       "/franchise/warehouses/w1",
@@ -40,6 +40,12 @@ describe("isHqOnlyPath", () => {
 
   it("keeps open routes and non-matching prefixes accessible", () => {
     const openPaths = [
+      "/vendors",
+      "/purchases",
+      "/purchases/orders",
+      "/purchases/grn",
+      "/accounting/payables",
+      "/franchise/materials",
       "/purchases/inward",
       "/purchases/inward/123",
       "/franchise/stock",
@@ -56,6 +62,34 @@ describe("isHqOnlyPath", () => {
     ];
     for (const path of openPaths) {
       expect(isHqOnlyPath(path), path).toBe(false);
+    }
+  });
+});
+
+describe("Franchise PURCHASE navigation and access", () => {
+  it("has a PURCHASE section with all branch-open purchase routes", () => {
+    const section = franchiseMenuSections.find((s) => s.title === "PURCHASE");
+    expect(section).toBeDefined();
+    expect(section!.items.map((item) => item.href)).toEqual([
+      "/vendors",
+      "/franchise/materials",
+      "/purchases/requests",
+      "/purchases/orders",
+      "/purchases/grn",
+      "/purchases/invoices",
+      "/purchases/returns",
+      "/purchases/debit-notes",
+    ]);
+  });
+
+  it("keeps every path in franchiseMenuSections accessible to branches", () => {
+    for (const section of franchiseMenuSections) {
+      for (const item of section.items) {
+        expect(isHqOnlyPath(item.href), item.href).toBe(false);
+        for (const child of item.children ?? []) {
+          expect(isHqOnlyPath(child.href), child.href).toBe(false);
+        }
+      }
     }
   });
 });

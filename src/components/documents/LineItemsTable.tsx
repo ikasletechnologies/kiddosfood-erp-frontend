@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { X, Plus, Trash2, Search, Package, IndianRupee, Zap, Info, AlertTriangle, CheckCircle2, ChevronDown } from "lucide-react";
 import { usePurchaseOrder } from "@/context/PurchaseOrderContext";
+import { usePurchaseBranch } from "@/components/branch/BranchScope";
 import { rawMaterialsApi, productsApi } from "@/lib/api";
 import { clsx } from "clsx";
 import Link from "next/link";
@@ -46,6 +47,7 @@ function roundForDisplay(n: number): number {
 
 export default function LineItemsTable() {
   const { items, addItem, removeItem, updateItem, getVendorPrice, selectedVendor, setSelectedVendor, autoFilledIds, setAutoFilledIds, purchaseType, isBulkPurchase } = usePurchaseOrder();
+  const branchId = usePurchaseBranch();
   const searchParams = useSearchParams();
   const prefillHandledRef = useRef(false);
   const [activeSearchId, setActiveSearchId] = useState<string | null>(null);
@@ -121,7 +123,7 @@ export default function LineItemsTable() {
             setMaterials(response.data || []);
           }
         } else if (purchaseType === "ALL") {
-          const response = await rawMaterialsApi.getAll(false, undefined, undefined);
+          const response = await rawMaterialsApi.getAll(false, undefined, branchId ? 'FINISHED_GOOD' : undefined);
           setMaterials(response.data || []);
         } else {
           const response = await rawMaterialsApi.getAll(false, undefined, 'FINISHED_GOOD');
@@ -134,7 +136,7 @@ export default function LineItemsTable() {
       }
     };
     fetchMaterials();
-  }, [materialRefreshKey, purchaseType, isBulkPurchase, beginMaterialsRequest]);
+  }, [materialRefreshKey, purchaseType, isBulkPurchase, branchId, beginMaterialsRequest]);
 
   // In Add Material Drawer success, trigger refresh and auto-select
   const handleAddMaterialSuccess = (createdMaterial?: any) => {

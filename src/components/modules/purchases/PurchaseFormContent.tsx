@@ -14,6 +14,7 @@ import WarehouseFormSidebar from "@/components/modals/WarehouseFormSidebar";
 import PaymentTermsPanel from "@/components/modules/purchases/PaymentTermsPanel";
 import { PAYMENT_TERMS_OPTIONS, paymentTermsLabel } from "@/lib/po-payment-terms";
 import { inventoryApi, purchaseOrdersApi } from "@/lib/api";
+import { usePurchaseBranch } from "@/components/branch/BranchScope";
 import { useRouter } from "next/navigation";
 import { toast } from "react-hot-toast";
 import { filledPOLines } from "@/lib/po-lines";
@@ -50,6 +51,14 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
   } = usePurchaseOrder();
 
   const router = useRouter();
+  const branchId = usePurchaseBranch();
+
+  useEffect(() => {
+    if (branchId && purchaseType === "FINISHED_GOODS") {
+      setPurchaseType("RAW_MATERIAL");
+      setIsBulkPurchase(false);
+    }
+  }, [branchId, purchaseType, setPurchaseType, setIsBulkPurchase]);
 
   const [activeTab, setActiveTab] = useState<"items" | "notes">("items");
   const [showWarehouseModal, setShowWarehouseModal] = useState(false);
@@ -309,14 +318,19 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
               <select value={purchaseType} onChange={(e) => setPurchaseType(e.target.value)} className="w-full h-10 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-950 outline-none focus:border-[#f58220] focus:ring-2 focus:ring-orange-100">
                 <option value="ALL">All</option>
                 <option value="RAW_MATERIAL">Raw Material</option>
-                <option value="FINISHED_GOODS">Finished Goods</option>
+                {!branchId && <option value="FINISHED_GOODS">Finished Goods</option>}
                 <option value="PACKAGING">Packaging</option>
                 <option value="EQUIPMENT">Equipment</option>
                 <option value="CONSUMABLES">Consumables</option>
                 <option value="SERVICES">Services</option>
                 <option value="OTHERS">Others</option>
               </select>
-              {purchaseType === "FINISHED_GOODS" && (
+              {branchId && (
+                <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Finished products come from HQ. Use Product Requests.
+                </p>
+              )}
+              {!branchId && purchaseType === "FINISHED_GOODS" && (
                 <div className="mt-2 flex items-center gap-2">
                   <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-slate-700 dark:text-slate-300">
                     <input
@@ -367,11 +381,13 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Delivery warehouse</label>
-                <button type="button" onClick={() => setShowWarehouseModal(true)} className="text-[11px] font-semibold text-[#f58220] hover:text-[#e8740e]">+ New</button>
+                {!branchId && (
+                  <button type="button" onClick={() => setShowWarehouseModal(true)} className="text-[11px] font-semibold text-[#f58220] hover:text-[#e8740e]">+ New</button>
+                )}
               </div>
               <div className="min-h-[96px] p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex items-center">
-                <select value={warehouseId} onChange={(e) => { if (e.target.value === "ADD_NEW") setShowWarehouseModal(true); else setWarehouseId(e.target.value); }} className="w-full h-10 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-950 outline-none focus:border-[#f58220] focus:ring-2 focus:ring-orange-100">
-                  <option value="">Select warehouse</option>{warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}<option value="ADD_NEW">+ Add New Warehouse...</option>
+                <select value={warehouseId} onChange={(e) => { if (e.target.value === "ADD_NEW") { if (!branchId) setShowWarehouseModal(true); } else setWarehouseId(e.target.value); }} className="w-full h-10 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-950 outline-none focus:border-[#f58220] focus:ring-2 focus:ring-orange-100">
+                  <option value="">Select warehouse</option>{warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}{!branchId && <option value="ADD_NEW">+ Add New Warehouse...</option>}
                 </select>
               </div>
             </div>

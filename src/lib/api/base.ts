@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { applyBranchScope } from '../branch-scope';
 
 const rawBase =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -40,6 +41,7 @@ api.interceptors.request.use((config) => {
       config.headers['Authorization'] = `Bearer ${token}`;
     }
   }
+  applyBranchScope(config);
   return config;
 }, (error) => Promise.reject(error));
 

@@ -12,6 +12,7 @@ import { toast } from "react-hot-toast";
 import { formatDate, shareText } from "@/lib/utils";
 import GSTInvoice from "@/components/documents/GSTInvoice";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
+import { purchaseReturnTotals } from "@/lib/purchase-return-totals";
 import { dedupeById, matchesSearch } from "@/lib/search";
 
 // ── Types & Constants ─────────────────────────────────────────────────────────
@@ -56,6 +57,21 @@ interface DebitNote {
   type?: string;
   status?: string;
   items?: DebitNoteItem[];
+}
+
+/** The server's purchase return, as this page lists it. */
+function toNote(r: any): DebitNote {
+  const total = purchaseReturnTotals(r).credit;
+  const settled = r.status === "COMPLETED" ? total : 0;
+  return {
+    ...r,
+    returnNo: r.returnNumber,
+    date: r.createdAt,
+    type: r.returnSource === "GRN_REJECTION" || /^purchase return/i.test(r.reason || "") ? "Purchase Return" : "Debit Note",
+    total,
+    receivedPaid: settled,
+    balance: r.status === "CANCELLED" ? 0 : total - settled,
+  };
 }
 
 interface LineItem {
@@ -221,7 +237,7 @@ export default function DebitNotesPage() {
         vendorsApi.getAll(),
       ]);
       const allNotes = notesRes.data?.returns || notesRes.data || [];
-      setNotes(allNotes);
+      setNotes(allNotes.map(toNote));
       setVendors(vendorRes.data?.vendors || vendorRes.data || []);
       setReturnNo(String(allNotes.length + 1));
     } catch { /* silent */ }
@@ -898,7 +914,7 @@ export default function DebitNotesPage() {
             pan: (viewingNote.vendor as Vendor).pan,
             state: (viewingNote.vendor as Vendor).state,
           } : { name: "Vendor" }}
-          companyDetails={companyProfile || FALLBACK_COMPANY}
+          companyDetails={companyProfile || FALLBACK_COMPANY} sellerFranchiseId={(viewingNote.vendor as any)?.franchiseId}
           documentType="DEBIT_NOTE"
           onClose={() => setViewingNote(null)}
         />

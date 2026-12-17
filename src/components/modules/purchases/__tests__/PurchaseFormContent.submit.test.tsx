@@ -15,6 +15,7 @@ const h = vi.hoisted(() => {
   };
 });
 
+vi.mock('@/components/branch/BranchScope', () => ({ usePurchaseBranch: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
 vi.mock("react-hot-toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/api", () => ({

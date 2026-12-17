@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { Plus, Search, FileText, CheckCircle2, XCircle, X } from "lucide-react";
-import api from "@/lib/api";
+import api, { rawMaterialsApi } from "@/lib/api";
+import { usePurchaseBranch } from "@/components/branch/BranchScope";
 import { toast } from "react-hot-toast";
 import { formatDate } from "@/lib/utils";
 import { useLatestRequest, useSearchTerm } from "@/lib/hooks/useSearch";
@@ -15,6 +16,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function PurchaseRequestsPage() {
+  const branchId = usePurchaseBranch();
   const [requests, setRequests] = useState<any[]>([]);
   const [inventory, setInventory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,16 +39,20 @@ export default function PurchaseRequestsPage() {
     try {
       const [rRes, iRes] = await Promise.all([
         api.get("/api/purchase-requests", { params: { search: searchTerm || undefined, status: statusFilter } }),
-        api.get("/api/inventory")
+        branchId ? rawMaterialsApi.getAll(false, undefined, "FINISHED_GOOD") : api.get("/api/inventory")
       ]);
       if (!req.isLatest()) return;
       setRequests(rRes.data);
       setInventory(iRes.data);
-    } catch {}
+    } catch (e: any) {
+      if (req.isLatest()) {
+        toast.error(e?.response?.data?.error || e?.response?.data?.message || e?.message || "Failed to load purchase requests");
+      }
+    }
     if (req.isLatest()) setLoading(false);
   }
 
-  useEffect(() => { loadData(); }, [searchTerm, statusFilter]);
+  useEffect(() => { loadData(); }, [searchTerm, statusFilter, branchId]);
 
   function addItem() { setForm({ ...form, items: [...form.items, { inventoryItemId: "", quantity: "1", unit: "pcs", notes: "" }] }); }
   function removeItem(i: number) { setForm({ ...form, items: form.items.filter((_, idx) => idx !== i) }); }
@@ -66,14 +72,14 @@ export default function PurchaseRequestsPage() {
       setShowForm(false);
       setForm({ department: "KITCHEN", notes: "", items: [{ inventoryItemId: "", quantity: "1", unit: "pcs", notes: "" }] });
       loadData();
-    } catch (e: any) { toast.error(e.response?.data?.error || "Error creating PR") }
+    } catch (e: any) { toast.error(e?.response?.data?.error || e?.response?.data?.message || e?.message || "Error creating PR") }
   }
 
   async function updateStatus(id: string, status: string) {
     try {
       await api.patch(`/api/purchase-requests/${id}/status`, { status });
       loadData();
-    } catch {}
+    } catch (e: any) { toast.error(e?.response?.data?.error || e?.response?.data?.message || e?.message || "Error updating PR status") }
   }
 
   return (

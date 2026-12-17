@@ -29,6 +29,7 @@ import { formatERPNumber, formatDate } from "@/lib/utils";
 import WarehouseFormSidebar from "@/components/modals/WarehouseFormSidebar";
 import GSTInvoice from "@/components/documents/GSTInvoice";
 import { useAuth } from "@/context/AuthContext";
+import { usePurchaseBranch } from "@/components/branch/BranchScope";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { useLatestRequest } from "@/lib/hooks/useSearch";
 import { formatQty, matchesSearch } from "@/lib/search";
@@ -318,6 +319,7 @@ function GRNSummaryCards({ grns, active, onSelect, onOpenBills, loading = false 
 export default function GRNPage() {
   const router = useRouter();
   const { user } = useAuth();
+  const branchId = usePurchaseBranch();
   const [view, setView] = useState<"NEW" | "HISTORY">("NEW");
   const [step, setStep] = useState<1 | 2>(1);
   const [pos, setPOs] = useState<PO[]>([]);
@@ -415,7 +417,7 @@ export default function GRNPage() {
   // Fetch Warehouses on mount (Role-aware: HQ gets HQ warehouses via forGRN scope; Franchise gets their own warehouse)
   useEffect(() => {
     const isFranchiseUser = !!(user?.franchiseId || (user as any)?.franchise?.id || (user?.role || (user as any)?.role?.name || "").toUpperCase() === "FRANCHISE_ADMIN");
-    const params = isFranchiseUser ? {} : { forGRN: true, scope: "HQ" };
+    const params = (isFranchiseUser || branchId) ? {} : { forGRN: true, scope: "HQ" };
 
     inventoryApi.getWarehouses(params)
       .then(res => {
@@ -432,7 +434,7 @@ export default function GRNPage() {
             w.type === "FRANCHISE"
           );
           filtered = franchiseOnly.length > 0 ? franchiseOnly : list;
-        } else {
+        } else if (!branchId) {
           // HQ / Headquarter User: Show Headquarter / Company warehouses (exclude franchise warehouses)
           const hqOnly = list.filter((w: any) => !w.isFranchise && !w.franchiseId);
           filtered = hqOnly.length > 0 ? hqOnly : list;
@@ -445,11 +447,11 @@ export default function GRNPage() {
       .catch(err => {
         console.error("Failed to fetch warehouses:", err);
       });
-  }, [user]);
+  }, [user, branchId]);
 
   const handleDefaultWarehouseChange = (whId: string) => {
     if (whId === "ADD_NEW") {
-      setShowWarehouseModal(true);
+      if (!branchId) setShowWarehouseModal(true);
       return;
     }
     setDefaultWarehouseId(whId);
@@ -767,7 +769,7 @@ export default function GRNPage() {
 
   const updateItemStr = (idx: number, field: keyof GRNItem, val: string) => {
     if (field === "warehouseId" && val === "ADD_NEW") {
-      setShowWarehouseModal(true);
+      if (!branchId) setShowWarehouseModal(true);
       return;
     }
     setGrnItems(prev => {
@@ -858,7 +860,7 @@ export default function GRNPage() {
     if (missingWarehouse) {
       if (warehouses.length === 0) {
         toast.error("No warehouse available. Please add a warehouse first.");
-        setShowWarehouseModal(true);
+        if (!branchId) setShowWarehouseModal(true);
         return;
       }
       toast.error("Please select a destination warehouse for all items.");
@@ -1470,16 +1472,20 @@ export default function GRNPage() {
                     {warehouses.map(w => (
                       <option key={w.id} value={w.id} className="dark:bg-card">{w.name}</option>
                     ))}
-                    <option value="ADD_NEW" className="font-bold text-[#f58220] dark:bg-card">+ Add New Warehouse...</option>
+                    {!branchId && (
+                      <option value="ADD_NEW" className="font-bold text-[#f58220] dark:bg-card">+ Add New Warehouse...</option>
+                    )}
                   </select>
-                  <button
-                    type="button"
-                    onClick={() => setShowWarehouseModal(true)}
-                    className="p-1.5 border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/5 hover:bg-orange-50 dark:hover:bg-orange-500/10 hover:text-[#f58220] text-gray-500 dark:text-slate-400 rounded-lg transition-colors cursor-pointer"
-                    title="Add New Warehouse"
-                  >
-                    <PlusIcon size={14} />
-                  </button>
+                  {!branchId && (
+                    <button
+                      type="button"
+                      onClick={() => setShowWarehouseModal(true)}
+                      className="p-1.5 border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/5 hover:bg-orange-50 dark:hover:bg-orange-500/10 hover:text-[#f58220] text-gray-500 dark:text-slate-400 rounded-lg transition-colors cursor-pointer"
+                      title="Add New Warehouse"
+                    >
+                      <PlusIcon size={14} />
+                    </button>
+                  )}
                 </div>
                 <button
                   onClick={() => setStep(1)}
@@ -1816,16 +1822,20 @@ export default function GRNPage() {
                                 {warehouses.map(w => (
                                   <option key={w.id} value={w.id} className="dark:bg-card">{w.name}</option>
                                 ))}
-                                <option value="ADD_NEW" className="font-bold text-[#f58220] dark:bg-card">+ Add New Warehouse...</option>
+                                {!branchId && (
+                                  <option value="ADD_NEW" className="font-bold text-[#f58220] dark:bg-card">+ Add New Warehouse...</option>
+                                )}
                               </select>
-                              <button
-                                type="button"
-                                onClick={() => setShowWarehouseModal(true)}
-                                className="p-1.5 border border-gray-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-500/40 hover:bg-orange-50 dark:hover:bg-orange-500/10 hover:text-[#f58220] rounded-lg text-gray-400 dark:text-slate-400 transition-colors cursor-pointer"
-                                title="Add Warehouse"
-                              >
-                                <PlusIcon size={14} />
-                              </button>
+                              {!branchId && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowWarehouseModal(true)}
+                                  className="p-1.5 border border-gray-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-500/40 hover:bg-orange-50 dark:hover:bg-orange-500/10 hover:text-[#f58220] rounded-lg text-gray-400 dark:text-slate-400 transition-colors cursor-pointer"
+                                  title="Add Warehouse"
+                                >
+                                  <PlusIcon size={14} />
+                                </button>
+                              )}
                             </div>
                           </td>
                           <td className="px-4 py-3">
@@ -2785,7 +2795,7 @@ export default function GRNPage() {
             }),
           }}
           vendor={selectedPO.vendor || { name: "Vendor" }}
-          companyDetails={companyProfile || FALLBACK_COMPANY}
+          companyDetails={companyProfile || FALLBACK_COMPANY} sellerFranchiseId={(selectedPO.vendor as any)?.franchiseId}
           documentType="GRN"
           onClose={() => setPreviewGRN(false)}
         />

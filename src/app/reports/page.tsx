@@ -65,6 +65,7 @@ import CentralStockSummaryByCategoryReport from "./components/StockSummaryByCate
 import CentralItemWiseDiscountReport from "./components/ItemWiseDiscountReport";
 import PartyStatementReport from "@/components/reports/PartyStatementReport";
 import { searchParam } from "@/lib/search";
+import BranchScope from "@/components/branch/BranchScope";
 import { useAuth } from "@/context/AuthContext";
 // GSTR-1/2/3B/9, HSN Summary and SAC now live as dedicated pages under
 // /reports/gst/* — see src/app/reports/gst/*/page.tsx.
@@ -3938,7 +3939,21 @@ export default function ReportsPage() {
         </div>
       }
     >
-      <ReportsContent />
+      <ScopedReports />
     </Suspense>
   );
+}
+
+const GST_REPORTS = ["GST Report", "GST Rate Report"];
+const REGISTERS = ["Sale", "Purchase"];
+/** Management reports the server can draw for one branch. */
+const BRANCH_REPORTS = [
+  "Day book", "All Transactions", "Bill Wise Profit", "Party Statement", "Party wise Profit & Loss", "All parties",
+  "Party Report By Item", "Sale Purchase By Party", "Sale Purchase By Party Group",
+];
+
+function ScopedReports() {
+  const report = useSearchParams().get("report") || "";
+  const kind = GST_REPORTS.includes(report) ? "gst" : REGISTERS.includes(report) ? "registers" : BRANCH_REPORTS.includes(report) ? "reports" : null;
+  return kind ? <BranchScope key={kind} kind={kind}><ReportsContent /></BranchScope> : <ReportsContent />;
 }

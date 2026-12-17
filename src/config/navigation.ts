@@ -734,6 +734,20 @@ export const franchiseMenuSections: MenuSection[] = [
     ],
   },
   {
+    title: "PURCHASE",
+    items: [
+      // The branch's own vendors and bills. Finished goods come from HQ (Stock Procurement).
+      { icon: Users, label: "Vendors", href: "/vendors", roles: FRANCHISE_ONLY },
+      { icon: Package, label: "Materials", href: "/franchise/materials", roles: FRANCHISE_ONLY },
+      { icon: ClipboardList, label: "Purchase Requests", href: "/purchases/requests", roles: FRANCHISE_ONLY },
+      { icon: FileText, label: "Purchase Orders", href: "/purchases/orders", roles: FRANCHISE_ONLY },
+      { icon: PackageCheck, label: "Goods Receipt", href: "/purchases/grn", roles: FRANCHISE_ONLY },
+      { icon: Receipt, label: "Purchase Bills", href: "/purchases/invoices", roles: FRANCHISE_ONLY },
+      { icon: Undo2, label: "Purchase Returns", href: "/purchases/returns", roles: FRANCHISE_ONLY },
+      { icon: FileCheck2, label: "Debit Notes", href: "/purchases/debit-notes", roles: FRANCHISE_ONLY },
+    ],
+  },
+  {
     title: "FINANCIAL",
     items: [
       {
@@ -748,7 +762,13 @@ export const franchiseMenuSections: MenuSection[] = [
         href: "/accounting/receivables",
         roles: FRANCHISE_ONLY,
       },
-      // No Payables: vendor bills are HQ's. What a branch owes HQ is paid on Product Orders.
+      // The branch's own vendor bills. What it owes HQ is paid on Product Orders.
+      {
+        icon: Wallet,
+        label: "Payables",
+        href: "/accounting/payables",
+        roles: FRANCHISE_ONLY,
+      },
       {
         icon: TrendingUp,
         label: "Expenses",

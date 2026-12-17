@@ -1331,7 +1331,7 @@ export default function PurchaseBillsPage() {
               undefined
             }
             vendor={previewBill.vendor || selectedVendor || { name: previewBill.vendorSearch || "Vendor" }}
-            companyDetails={companyProfile || FALLBACK_COMPANY}
+            companyDetails={companyProfile || FALLBACK_COMPANY} sellerFranchiseId={previewBill.vendor?.franchiseId}
             documentType="PURCHASE_INVOICE"
             autoAction={previewAutoAction}
             onClose={() => { setPreviewBill(null); setPreviewAutoAction(undefined); }}
@@ -1600,7 +1600,7 @@ export default function PurchaseBillsPage() {
             undefined
           }
           vendor={previewBill.vendor || selectedVendor || { name: previewBill.vendorSearch || "Vendor" }}
-          companyDetails={companyProfile || FALLBACK_COMPANY}
+          companyDetails={companyProfile || FALLBACK_COMPANY} sellerFranchiseId={previewBill.vendor?.franchiseId}
           documentType="PURCHASE_INVOICE"
           autoAction={previewAutoAction}
           onClose={() => { setPreviewBill(null); setPreviewAutoAction(undefined); }}

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { NewPurchaseContent } from '../PurchaseFormContent';
 import LineItemsTable from '@/components/documents/LineItemsTable';
 const mocks=vi.hoisted(()=>({form:{} as any,create:vi.fn(),error:vi.fn(),push:vi.fn()}));
+vi.mock('@/components/branch/BranchScope', () => ({ usePurchaseBranch: () => null }));
 vi.mock('@/context/PurchaseOrderContext',()=>({usePurchaseOrder:()=>mocks.form,PurchaseOrderProvider:({children}:any)=>children}));
 vi.mock('@/lib/api',()=>({inventoryApi:{getWarehouses:async()=>({data:[]})},purchaseOrdersApi:{create:mocks.create},rawMaterialsApi:{getAll:async()=>({data:[{id:'m',name:'TEST',unit:'PC',gstRate:5}]})},productsApi:{}}));
 vi.mock('next/navigation',()=>({useRouter:()=>({push:mocks.push}),useSearchParams:()=>({get:()=>null})}));

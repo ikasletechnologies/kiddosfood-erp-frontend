@@ -55,6 +55,7 @@ export const reportsApi = {
   getFranchiseReport: (params?: any) => api.get('/api/reports/franchise', { params }),
 
   // GST Reports
+  getGstRegistrations: () => api.get('/api/reports/gst-registrations'),
   getGstr: (type: string, params?: any) => api.get(`/api/reports/gstr/${type}`, { params }),
   getHsnSummary: (params?: any) => api.get('/api/reports/hsn-summary', { params }),
   getSacReport: (params?: any) => api.get('/api/reports/sac', { params }),

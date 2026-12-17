@@ -138,10 +138,12 @@ export default function PaymentOutPage() {
 
       const txns = allPayments
         .filter((p: any) => p.flow === "OUT" && (p.sourceModule === "PROCUREMENT" || p.entityType === "VENDOR" || p.type === "INVOICE_LINKED" || p.type === "ADVANCE"))
+        // Payments to another branch's vendors are in that branch's books.
+        .filter((p: any) => p.entityType !== "VENDOR" || vendorMap.has(p.entityId))
         .map((p: any) => ({
           id: p.id,
-          vendorId: p.entity,
-          vendorName: vendorMap.get(p.entity) || "Vendor",
+          vendorId: p.entityId || p.entity,
+          vendorName: vendorMap.get(p.entityId) || p.entity || "Vendor",
           amount: p.amount || 0,
           paymentMode: p.method || "Cash",
           note: p.reference || "",
@@ -547,7 +549,7 @@ export default function PaymentOutPage() {
               }],
             }}
             vendor={paymentVendor || { name: viewingPayment.vendorName || "Vendor" }}
-            companyDetails={companyProfile || FALLBACK_COMPANY}
+            companyDetails={companyProfile || FALLBACK_COMPANY} sellerFranchiseId={(paymentVendor as any)?.franchiseId}
             documentType="PAYOUT_RECEIPT"
             onClose={() => setViewingPayment(null)}
           />

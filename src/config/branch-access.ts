@@ -8,10 +8,11 @@ const HQ_ONLY_PREFIXES = [
   "/audit",
   "/central-warehouse",
   "/banking",
-  "/vendors",
-  "/purchases",
+  "/vendors/leads",
+  "/purchases/rfq",
+  "/purchases/qc",
+  "/purchases/hire-vendors",
   "/sales/set-price",
-  "/accounting/payables",
   "/settings/company",
   "/franchise/warehouses",
   "/franchise/payments",
@@ -20,8 +21,6 @@ const HQ_ONLY_PREFIXES = [
   "/setup",
   "/inventory/stock",
 ];
-
-const OPEN_EXCEPTIONS = ["/purchases/inward"];
 
 function matchesPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -34,9 +33,6 @@ export function branchHomeFor(pathname: string): string {
 
 export function isHqOnlyPath(pathname: string): boolean {
   const clean = pathname.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
-  if (OPEN_EXCEPTIONS.some((open) => matchesPrefix(clean, open))) {
-    return false;
-  }
   if (clean === "/franchise") {
     return true;
   }
