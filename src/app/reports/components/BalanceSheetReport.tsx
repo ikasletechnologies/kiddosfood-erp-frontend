@@ -120,6 +120,8 @@ export default function CentralBalanceSheetReport({
   const fixedAssetsAmt = findAmt(assets, "Fixed Assets");
   const nonCurrentAssetsAmt = findAmt(assets, "Non Current");
   const otherAssetsAmt = findAmt(assets, "Other Assets");
+  const vendorAdvances = findAmt(assets, "Advances to Vendors");
+  const stockInHand = findAmt(assets, "Inventory Stock");
 
   const longTermAmt = findAmt(liabilities, "Long-term");
   const currentLiabAmt = findAmt(liabilities, "Current Liabilities");
@@ -191,7 +193,8 @@ export default function CentralBalanceSheetReport({
       row("Bank Accounts", bankBalance, 1),
       row("Cash Accounts", cashBalance, 1),
       row("UPI Accounts", upiBalance, 1),
-      row("Stock in hand (at cost)", findAmt(assets, "Inventory Stock"), 1),
+      row("Advances to Vendors", vendorAdvances, 1),
+      row("Stock in hand (at cost)", stockInHand, 1),
       row("Other Assets", otherAssetsAmt),
       row("Total Assets", totalAssets),
     ];
@@ -426,6 +429,8 @@ export default function CentralBalanceSheetReport({
             <Row label="Bank Accounts" amount={bankBalance} indent={2} bullet clickable />
             <Row label="Cash Accounts" amount={cashBalance} indent={2} bullet clickable />
             <Row label="Other Current Assets" amount={upiBalance} indent={2} bullet />
+            <Row label="Advances to Vendors" amount={vendorAdvances} indent={2} bullet />
+            <Row label="Stock in hand (at cost)" amount={stockInHand} indent={2} bullet />
           </>
         )}
         <Row label="Other Assets" amount={otherAssetsAmt} indent={0} bullet />

@@ -9,7 +9,7 @@ import BalanceSheetReport from '../components/BalanceSheetReport';
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const sheet = {
-  assets: [{ name: 'Current Assets', amount: 900 }, { name: '  • Inventory Stock Valuation', amount: 400 }],
+  assets: [{ name: 'Current Assets', amount: 975 }, { name: '  • Advances to Vendors', amount: 75 }, { name: '  • Inventory Stock Valuation', amount: 400 }],
   liabilities: [{ name: 'Current Liabilities', amount: 300 }],
   details: { sundryDebtors: [{ name: 'Ravi Stores', amount: 200 }], sundryCreditors: [{ name: 'Spice Co', amount: 300 }], cashBalance: 100, bankBalance: 200, upiBalance: 0, netProfit: 50 },
 };
@@ -21,7 +21,12 @@ it('exports the figures on screen', async () => {
   fireEvent.click(screen.getByRole('button', { name: /xls/ }));
   const { data } = mocks.exported.mock.calls[0][0];
   const amount = (name: string) => data.find((r: any) => r.account.trim() === name)?.amount;
-  expect(amount('Total Assets')).toBe(900);
+  expect(amount('Total Assets')).toBe(975);
+  // The rows under Current Assets add up to it, in the file and on screen.
+  const parts = ['Sundry Debtors', 'Bank Accounts', 'Cash Accounts', 'UPI Accounts', 'Advances to Vendors', 'Stock in hand (at cost)'];
+  expect(parts.reduce((sum, name) => sum + amount(name), 0)).toBe(amount('Current Assets'));
+  expect(screen.getByText('Advances to Vendors')).toBeVisible();
+  expect(screen.getByText('Stock in hand (at cost)')).toBeVisible();
   expect(amount('Total Equities & Liabilities')).toBe(350);
   expect(amount('Ravi Stores')).toBe(200);
   expect(amount('Spice Co')).toBe(300);

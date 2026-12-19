@@ -135,6 +135,9 @@ export default function BalanceSheetPage() {
     );
   }, [data]);
 
+  // Money already paid to vendors but not yet billed; part of Current Assets.
+  const vendorAdvances = data?.assets?.find((a) => a.name.includes("Advances to Vendors"))?.amount || 0;
+
   const totalLiabilitiesOnly = useMemo(() => {
     if (!data?.liabilities) return 0;
     return (
@@ -439,6 +442,7 @@ export default function BalanceSheetPage() {
                           (data?.details?.bankBalance || 0) +
                           (data?.details?.upiBalance || 0) +
                           (data?.details?.totalDebtorsDebit || 0) +
+                          vendorAdvances +
                           (data?.details?.inventoryValuation || 0)
                         )}
                       </span>
@@ -512,7 +516,18 @@ export default function BalanceSheetPage() {
                         )}
                       </div>
 
-                      {/* C. Inventory Stock Valuation */}
+                      {/* C. Advances to Vendors */}
+                      {vendorAdvances > 0 && (
+                        <div className="bg-gray-50/70 dark:bg-white/[0.02] border border-gray-200 dark:border-white/5 rounded-lg p-3 flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 font-semibold text-gray-800 dark:text-slate-200">
+                            <Wallet className="h-3.5 w-3.5 text-blue-600" />
+                            <span>Advances to Vendors</span>
+                          </div>
+                          <span className="font-mono font-semibold text-gray-900 dark:text-white">{fmtCurrency(vendorAdvances)}</span>
+                        </div>
+                      )}
+
+                      {/* D. Inventory Stock Valuation */}
                       <div className="bg-gray-50/70 dark:bg-white/[0.02] border border-gray-200 dark:border-white/5 rounded-lg p-3 flex items-center justify-between">
                         <div className="flex items-center gap-1.5 font-semibold text-gray-800 dark:text-slate-200">
                           <Package className="h-3.5 w-3.5 text-orange-500" />

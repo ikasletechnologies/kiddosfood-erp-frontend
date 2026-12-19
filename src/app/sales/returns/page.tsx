@@ -143,6 +143,9 @@ export default function SalesReturnsPage() {
   const submitKeyRef = useRef<string>(safeRandomUUID());
   const submittingRef = useRef(false);
   const autoInvoiceLoadedRef = useRef<string | null>(null);
+  const fetchReturnsRequestRef = useRef(0);
+  const formSelectionsRequestRef = useRef(0);
+  const [returnsLoaded, setReturnsLoaded] = useState(false);
 
   // ─── Data Syncing ──────────────────────────────────────────────────────────
 
@@ -226,16 +229,22 @@ export default function SalesReturnsPage() {
   };
 
   const fetchReturns = useCallback(async () => {
+    const requestId = ++fetchReturnsRequestRef.current;
     setLoading(true);
     try {
       const res = await salesApi.getReturns();
+      if (requestId !== fetchReturnsRequestRef.current) return;
       const rawList = Array.isArray(res.data) ? res.data : (res.data?.data || []);
       const fetched = rawList.map(normalizeReturn);
       setReturns(fetched);
     } catch (err) {
+      if (requestId !== fetchReturnsRequestRef.current) return;
       showToast("Failed to load returns", "error");
     } finally {
-      setLoading(false);
+      if (requestId === fetchReturnsRequestRef.current) {
+        setReturnsLoaded(true);
+        setLoading(false);
+      }
     }
   }, [showToast]);
 
@@ -258,15 +267,18 @@ export default function SalesReturnsPage() {
 
   // Load selection options when form loads
   const loadFormSelections = async (source: 'FRANCHISE' | 'PARTNER') => {
+    const requestId = ++formSelectionsRequestRef.current;
     try {
       if (source === 'FRANCHISE' && !isFranchiseUser) {
         const res = await franchiseApi.getAll();
+        if (requestId !== formSelectionsRequestRef.current) return;
         setEntities(res.data || []);
       } else {
         const [custRes, dealerRes] = await Promise.all([
           customersApi.getAll(),
           api.get("/api/dealers").catch(() => ({ data: [] }))
         ]);
+        if (requestId !== formSelectionsRequestRef.current) return;
         const customers = (custRes.data?.data || custRes.data || []).map((c: any) => ({ ...c, _kind: 'CUSTOMER' }));
         const dealers = (dealerRes.data?.data || dealerRes.data || []).map((d: any) => ({ ...d, _kind: 'DEALER' }));
         const merged = [...customers, ...dealers];
@@ -274,6 +286,7 @@ export default function SalesReturnsPage() {
         setEntities(unique);
       }
     } catch (err) {
+      if (requestId !== formSelectionsRequestRef.current) return;
       showToast("Error loading customer/dealer list", "error");
     }
   };
@@ -350,7 +363,7 @@ export default function SalesReturnsPage() {
 
     // Resolve Entity
     let entity: any = null;
-    if (order.partyType === 'DEALER' || order.partyId) {
+    if (order.partyType === 'DEALER') {
       entity = {
         id: order.partyId || order.customerId || 'dealer',
         name: order.customerName || 'Dealer',
@@ -388,6 +401,7 @@ export default function SalesReturnsPage() {
     const cleanOrderId = orderIdParam.trim();
 
     if (!cleanInvoiceNum && !cleanOrderId) return;
+    if (!returnsLoaded) return;
     const lookupKey = `${cleanInvoiceNum}-${cleanOrderId}`;
     if (autoInvoiceLoadedRef.current === lookupKey) return;
     autoInvoiceLoadedRef.current = lookupKey;
@@ -408,7 +422,7 @@ export default function SalesReturnsPage() {
       })
       .catch(() => showToast("Could not pre-load selected invoice details", "error"))
       .finally(() => setLoadingOrders(false));
-  }, [searchParams, showToast]);
+  }, [searchParams, showToast, returnsLoaded]);
 
   // ─── Form Handlers ─────────────────────────────────────────────────────────
 

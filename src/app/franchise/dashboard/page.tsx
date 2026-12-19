@@ -24,6 +24,7 @@ export default function FranchiseDashboardPage() {
 
   const [summary, setSummary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [profile,setProfile] = useState<any>(null);
   const profileId=user?.role === "SUPER_ADMIN" ? monitorId : user?.franchiseId;
   useEffect(()=>{
@@ -38,8 +39,10 @@ export default function FranchiseDashboardPage() {
       const fId = monitorId || undefined;
       const res = await dashboardApi.getSummary({ franchiseId: fId });
       setSummary(res.data);
+      setError(false);
     } catch (e) {
       console.error("Dashboard synchronization error", e);
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -107,7 +110,7 @@ export default function FranchiseDashboardPage() {
             <Plus size={13} className="shrink-0" />
             <span>Receive Stock</span>
           </Link>
-          <Link href="/accounting/ledgers" className="justify-center flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm whitespace-nowrap text-center">
+          <Link href="/sales/payment-in" className="justify-center flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm whitespace-nowrap text-center">
             <Plus size={13} className="shrink-0" />
             <span>Record Payment</span>
           </Link>
@@ -117,6 +120,13 @@ export default function FranchiseDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {error && (
+        <div role="alert" className="bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-800/40 rounded-xl p-3 flex items-center justify-between gap-3 text-xs font-semibold text-rose-700 dark:text-rose-300">
+          <span>{summary ? "Could not refresh. These are the last loaded numbers." : "Could not load the dashboard."}</span>
+          <button type="button" onClick={fetchAll} className="px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-700 hover:bg-rose-100 dark:hover:bg-rose-900/30">Try again</button>
+        </div>
+      )}
 
       {/* ── Expiry Alert Banner ── */}
       {summary?.stats?.lowStockCount > 0 && (

@@ -642,12 +642,14 @@ export default function POSPage() {
 
   // ── Totals ─────────────────────────────────────────────────────────────────
 
-  const subtotal   = cart.reduce((s, i) => s + i.price * i.quantity, 0);
-  const gst        = parseFloat(cart.reduce((s, i) => s + i.price * i.quantity * ((i.taxPercent || 0) / 100), 0).toFixed(2));
-  const productDiscounts = cart.reduce((s, i) => s + (i.itemDiscount * i.quantity), 0);
+  const round2 = (value: number) => Number(value.toFixed(2)); // same rounding as the server
+  const subtotal   = round2(cart.reduce((s, i) => s + i.price * i.quantity, 0));
+  const gst        = round2(cart.reduce((s, i) => s + i.price * i.quantity * ((i.taxPercent || 0) / 100), 0));
+  const productDiscounts = round2(cart.reduce((s, i) => s + (i.itemDiscount * i.quantity), 0));
   const manualDisc = Math.max(0, parseFloat(discount) || 0);
-  const discAmt    = Math.max(0, manualDisc + productDiscounts);
-  const rawTotal   = Math.max(0, subtotal + gst - discAmt);
+  const cappedManualDisc = Math.min(manualDisc, Math.max(0, subtotal + gst - productDiscounts));
+  const discAmt    = round2(Math.max(0, cappedManualDisc + productDiscounts));
+  const rawTotal   = round2(Math.max(0, subtotal + gst - discAmt));
   // Round-off always goes UP to the next rupee (never down). Rounded to paise
   // first so float noise like 220.0000001 doesn't bump an exact total.
   // Must match POSService.checkout on the backend.
@@ -695,6 +697,7 @@ export default function POSPage() {
       // locally-computed Counter Billing totals (see BUG 2).
       let receiptSubtotal = subtotal;
       let receiptGst = gst;
+      let receiptDiscount = discAmt;
       let receiptDelivery = 0;
       let receiptTotal = total;
       let serverPaid: number | undefined;
@@ -716,6 +719,7 @@ export default function POSPage() {
         isCredit = true;
         receiptSubtotal = res.data?.subtotal ?? subtotal;
         receiptGst = res.data?.taxAmount ?? gst;
+        receiptDiscount = 0;
         receiptDelivery = res.data?.deliveryCharges ?? 0;
         receiptTotal = res.data?.totalAmount ?? (receiptSubtotal + receiptGst + receiptDelivery);
       } else {
@@ -765,6 +769,9 @@ export default function POSPage() {
         });
         orderId = res.data?.id || res.data?.orderId || "";
         invoiceNum = res.data?.invoiceNum || orderId;
+        receiptSubtotal = res.data?.subTotal ?? subtotal;
+        receiptGst = res.data?.taxAmount ?? gst;
+        receiptDiscount = res.data?.discountAmount ?? discAmt;
         receiptTotal = res.data?.totalAmount ?? total;
         // Trust what the server actually saved, not what was requested.
         const payments: any[] = Array.isArray(res.data?.payments) ? res.data.payments : [];
@@ -786,7 +793,7 @@ export default function POSPage() {
         items: [...cart],
         subtotal: receiptSubtotal,
         gst: receiptGst,
-        discount: isCredit ? 0 : discAmt,
+        discount: receiptDiscount,
         deliveryCharge: receiptDelivery,
         total: receiptTotal,
         paymentMode: payMode,
@@ -1045,10 +1052,10 @@ export default function POSPage() {
   const activeTab = PARTY_TABS.find(t => t.type === partyType)!;
 
   return (
-    <div className="flex flex-col xl:flex-row h-[calc(100vh-3.5rem)] bg-[#F5F6FA] dark:bg-background -m-3 sm:-m-4 md:-m-6 w-[calc(100%+1.5rem)] sm:w-[calc(100%+2rem)] md:w-[calc(100%+3rem)] min-w-0 overflow-hidden">
+    <div className="flex flex-col xl:flex-row h-auto min-h-[calc(100vh-3.5rem)] xl:h-[calc(100vh-3.5rem)] xl:min-h-0 bg-[#F5F6FA] dark:bg-background -m-3 sm:-m-4 md:-m-6 w-[calc(100%+1.5rem)] sm:w-[calc(100%+2rem)] md:w-[calc(100%+3rem)] min-w-0 overflow-visible xl:overflow-hidden">
 
       {/* ── LEFT: Products ─────────────────────────────────────────────────── */}
-      <div className="flex-[3] flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-[3] flex flex-col min-w-0 overflow-visible xl:overflow-hidden">
 
         {/* Search bar */}
         <div className="bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-4 py-3 shrink-0 w-full min-w-0">
@@ -1219,7 +1226,7 @@ export default function POSPage() {
       </div>
 
       {/* ── RIGHT: Order Panel ─────────────────────────────────────────────── */}
-      <div className="flex-1 w-full xl:w-auto bg-white dark:bg-card border-t lg:border-t-0 lg:border-l border-gray-200 dark:border-white/5 flex flex-col overflow-hidden shrink-0 min-w-0">
+      <div className="flex-1 w-full xl:w-auto bg-white dark:bg-card border-t lg:border-t-0 lg:border-l border-gray-200 dark:border-white/5 flex flex-col overflow-visible xl:overflow-hidden shrink-0 min-w-0">
 
         {/* Party type tabs */}
         <div className="border-b border-gray-100 dark:border-white/5 px-3 pt-3 pb-0 shrink-0">

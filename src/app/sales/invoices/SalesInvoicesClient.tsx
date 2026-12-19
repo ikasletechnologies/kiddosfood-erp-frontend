@@ -27,6 +27,7 @@ import { exportReportToExcel } from "@/lib/excelExport";
 import LotSelector, { LotLineControl } from "@/components/sales/LotSelector";
 import { applyLotSelection, catalogPrice, currentLotQuantities, LotAllocation } from "@/lib/lot-pricing";
 import { canViewCost } from "@/lib/profit-estimate";
+import { calculateSalesInvoiceLine, displayPrice, rateWithoutTax } from "@/lib/sales-invoice-calculations";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeById, matchesSearch, NO_MATCH_TEXT } from "@/lib/search";
 import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
@@ -215,17 +216,8 @@ function makeItem(): LineItem {
   };
 }
 
-function computeRow(item: LineItem, withTax: boolean) {
-  const gross = item.qty * item.rate;
-  const discAmt = parseFloat((gross * item.discountPct / 100).toFixed(2));
-  if (withTax) {
-    const netAmt = gross - discAmt;
-    const taxAmt = parseFloat((netAmt * item.taxPct / (100 + item.taxPct)).toFixed(2));
-    return { discAmt, taxAmt, amount: parseFloat(netAmt.toFixed(2)) };
-  }
-  const taxable = gross - discAmt;
-  const taxAmt = parseFloat((taxable * item.taxPct / 100).toFixed(2));
-  return { discAmt, taxAmt, amount: parseFloat((taxable + taxAmt).toFixed(2)) };
+function computeRow(item: LineItem) {
+  return calculateSalesInvoiceLine(item);
 }
 
 // ── MiniCalendar ──────────────────────────────────────────────────────────────
@@ -997,7 +989,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
 
   // ── Computed totals ────────────────────────────────────────────────────────
   const withTax = priceMode === "with_tax";
-  const rowData = items.map(item => ({ item, ...computeRow(item, withTax) }));
+  const rowData = items.map(item => ({ item, ...computeRow(item) }));
   const totalQty = items
     .filter(i => i.productId || i.itemSearch.trim())
     .reduce((s, i) => s + i.qty, 0);
@@ -1245,16 +1237,26 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
 
     const validItems = items.filter(i => (i.productId || i.itemSearch.trim()) && i.qty > 0 && i.rate > 0);
     if (!isDraft && validItems.length === 0) { showToast("Add at least one item with price", "error"); return null; }
+    if (!isDraft && items.some(i => i.itemSearch.trim() && !i.productId)) { showToast("Please select a product for every filled invoice line", "error"); return null; }
 
     // Confirm proposed quantities that the user intentionally leaves unallocated.
     let pendingAllocationConfirmed = false;
     const pendingCandidates = validItems.filter(i => i.productId && (i.lotAllocations?.reduce((sum, a) => sum + a.quantity, 0) ?? (i.lotId ? i.qty : 0)) < i.qty);
-    const pendingChecks = !isDraft ? await Promise.all(pendingCandidates.map(async i => {
+    let pendingChecks: boolean[] = [];
+    if (!isDraft) {
       try {
-        const result = await api.get('/api/sales/invoices/lot-suggestions', { params: { productId: i.productId, quantity: i.qty, unit: i.unit, franchiseId: partyType === 'FRANCHISE' ? undefined : batchFranchiseId } });
-        return result.data.lots.length > 1 || (result.data.lots.length > 0 && i.lotAllocations?.length === 0);
-      } catch { return true; }
-    })) : [];
+        pendingChecks = await Promise.all(pendingCandidates.map(async i => {
+          const result = await api.get('/api/sales/invoices/lot-suggestions', { params: { productId: i.productId, quantity: i.qty, unit: i.unit, franchiseId: partyType === 'FRANCHISE' ? undefined : batchFranchiseId } });
+          const lots = result.data.lots || [];
+          if (!lots.length) return false; // stock that is not kept in lots
+          // The server takes a single lot by itself unless the user chose quantities.
+          return lots.length > 1 || i.lotAllocations !== undefined || Number(lots[0].availableQty) < i.qty;
+        }));
+      } catch {
+        showToast("Could not check stock lots. Please try again.", "error");
+        return null;
+      }
+    }
     if (pendingChecks.some(Boolean)) {
       pendingAllocationConfirmed = window.confirm('Some invoice quantities have no selected stock lot. They will remain pending fulfilment and no stock will be deducted. Save this invoice?');
       if (!pendingAllocationConfirmed) return null;
@@ -1290,12 +1292,11 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
           unit: i.unit,
           price: i.rate || 0,
           taxPercent: i.taxPct,
-          discountAmount: (i.qty * i.rate * (i.discountPct || 0)) / 100,
+          discountPct: i.discountPct || 0,
           batchNumber: i.batchNumber || undefined,
           inventoryBatchId: i.lotId || undefined,
           lotAllocations: i.lotAllocations?.map(a => ({ lotId: a.lotId, quantity: a.quantity })),
         })),
-        discountAmount: totalDisc,
         termsConditions: showTerms ? (termsText || undefined) : undefined,
         notes: showDesc ? (description || undefined) : undefined,
       };
@@ -1305,7 +1306,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
           id: draftId || undefined,
           type: "SALES_INVOICE",
           name: selectedCustomer?.name || customerSearch || "Draft Invoice",
-          data: { ...payload, partyType: effectivePartyType, selectedCustomer, customerSearch, customerPhone, items, priceMode, showTerms, termsText, showDesc, description, roundOffEnabled, deliveryCharge: deliveryChargeNum }
+          data: { ...payload, partyType: effectivePartyType, selectedCustomer, customerSearch, customerPhone, items, priceMode, ratesWithoutTax: true, showTerms, termsText, showDesc, description, roundOffEnabled, deliveryCharge: deliveryChargeNum }
         });
         if (dRes?.data?.id) setDraftId(dRes.data.id);
         showToast("Draft saved successfully", "success");
@@ -1427,7 +1428,18 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     setDeliveryCharge(Number(rawState.deliveryCharge ?? raw.deliveryCharges ?? 0) || 0);
     if (rawState.items && rawState.items.length > 0) {
       // Re-fetch lots for a restored draft — stock may have moved since it was saved.
-      setItems(rawState.items.map((it: LineItem) => ({ ...it, batchScope: undefined, batchesLoading: false })));
+      const legacyTaxInclusive = rawState.priceMode === "with_tax" && rawState.ratesWithoutTax !== true;
+      setItems(rawState.items.map((it: LineItem) => {
+        const rate = rateWithoutTax(Number(it.rate) || 0, Number(it.taxPct) || 0, legacyTaxInclusive);
+        return {
+          ...it,
+          rate,
+          basePrice: rateWithoutTax(Number(it.basePrice) || 0, Number(it.taxPct) || 0, legacyTaxInclusive),
+          lotAllocations: it.lotAllocations?.map(allocation => ({ ...allocation, price: rateWithoutTax(Number(allocation.price) || 0, Number(it.taxPct) || 0, legacyTaxInclusive) })),
+          batchScope: undefined,
+          batchesLoading: false,
+        };
+      }));
     } else if (raw.orderItems && raw.orderItems.length > 0) {
       setItems(raw.orderItems.map((oi: any) => ({
         id: Math.random().toString(36).slice(2),
@@ -1437,7 +1449,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
         unit: oi.unit || "NONE",
         rate: oi.price || 0,
         basePrice: oi.price || 0,
-        discountPct: oi.discountAmount ? (oi.discountAmount / (oi.quantity * oi.price)) * 100 : 0,
+        discountPct: oi.discountPct ? Number(oi.discountPct) : oi.discountAmount ? (oi.discountAmount / (oi.quantity * oi.price)) * 100 : 0,
         taxPct: oi.taxPercent || oi.gstRate || 0,
         taxLabel: TAX_OPTIONS.find(o => o.value === (oi.taxPercent || oi.gstRate || 0))?.label || "NONE",
         batchNumber: oi.batchNumber || "",
@@ -2263,7 +2275,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                       const peerFactor = lineBaseQty({ ...peer, qty: 1 }) || 1;
                       for (const allocation of peer.lotAllocations ?? (peer.lotId ? [{ lotId: peer.lotId, quantity: peer.qty }] : [])) manualClaims[allocation.lotId] = (manualClaims[allocation.lotId] || 0) + allocation.quantity * peerFactor / factor;
                     }
-                    const { discAmt, taxAmt, amount } = computeRow(item, withTax);
+                    const { discAmt, taxAmt, amount } = computeRow(item);
                     // Trimmed, case-insensitive; one row per product id.
                     const filtProd = dedupeById(products).filter(p =>
                       matchesSearch(item.productId ? "" : item.itemSearch, p.name, p.sku, p.inventorySku, p.barcode)
@@ -2443,9 +2455,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                         <td className="px-3 py-2.5">
                           <input
                             type="number" min={0}
-                            value={item.rate || ""}
+                            value={item.rate ? displayPrice(item.rate, item.taxPct, withTax) : ""}
                             placeholder="0"
-                            onChange={e => updateItem(idx, "rate", Number(e.target.value))}
+                            onChange={e => updateItem(idx, "rate", rateWithoutTax(Number(e.target.value), item.taxPct, withTax))}
                             className="w-full text-sm text-gray-700 dark:text-white text-right outline-none bg-transparent"
                           />
                         </td>
