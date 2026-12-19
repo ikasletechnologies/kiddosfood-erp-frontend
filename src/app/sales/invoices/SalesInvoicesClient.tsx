@@ -1864,7 +1864,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                 <tbody className="divide-y divide-gray-100 dark:divide-white/5">
                   {items.map((it: any, idx: number) => {
                     const skuCode = it.product?.sku || it.sku || (it.productId ? String(it.productId).slice(0, 8).toUpperCase() : "—");
-                    const discountVal = it.discountPct ? `${it.discountPct}%` : (it.discountAmount ? `₹${Number(it.discountAmount).toFixed(2)}` : "—");
+                    const discountVal = it.discountPct ? `${Math.round(it.discountPct * 100) / 100}%` : (it.discountAmount ? `₹${Number(it.discountAmount).toFixed(2)}` : "—");
                     return (
                       <tr key={it.id || idx} className="hover:bg-orange-50/20 dark:hover:bg-white/[0.02] transition-colors">
                         <td className="px-4 py-2.5 text-xs text-gray-400 dark:text-slate-500">{idx + 1}</td>

@@ -31,6 +31,7 @@ import {
   Tags,
   BarChart3,
   MessagesSquare,
+  Globe,
 } from "lucide-react";
 import { PRODUCTION_FEATURES } from "./production-features";
 
@@ -401,6 +402,12 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
         icon: ClipboardList,
         label: "Sales Orders",
         href: "/sales/orders",
+        roles: SUPER_ONLY,
+      },
+      {
+        icon: Globe,
+        label: "Online Orders",
+        href: "/sales/online-orders",
         roles: SUPER_ONLY,
       },
       {

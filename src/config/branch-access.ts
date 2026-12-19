@@ -13,6 +13,7 @@ const HQ_ONLY_PREFIXES = [
   "/purchases/qc",
   "/purchases/hire-vendors",
   "/sales/set-price",
+  "/sales/online-orders",
   "/settings/company",
   "/franchise/warehouses",
   "/franchise/payments",
