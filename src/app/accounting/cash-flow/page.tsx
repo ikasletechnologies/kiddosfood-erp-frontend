@@ -151,6 +151,7 @@ export default function CashFlowPage() {
   const [totalCashIn, setTotalCashIn] = useState<number>(0);
   const [totalCashOut, setTotalCashOut] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   // Filters
   const [dateFilter, setDateFilter] = useState("This Month");
@@ -173,11 +174,12 @@ export default function CashFlowPage() {
 
   const fetchCashFlow = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const { from, to } = getDateRange(dateFilter, customStartDate, customEndDate);
       const [cashRes, daybookRes] = await Promise.all([
-        accountingApi.getCashFlow().catch(() => ({ data: null })),
-        reportsApi.getDayBook({ startDate: from, endDate: to, limit: 1000 }).catch(() => ({ data: { data: [] } })),
+        accountingApi.getCashFlow(),
+        reportsApi.getDayBook({ startDate: from, endDate: to, limit: 1000 }),
       ]);
 
       if (cashRes.data) {
@@ -270,6 +272,7 @@ export default function CashFlowPage() {
       setClosingBalance(Number(daybookData?.closingBalance ?? (baseOpening + totalCashIn - totalCashOut)));
     } catch (err: any) {
       console.error("Failed to load cash flow:", err);
+      setLoadError(true);
       toast.error(err?.response?.data?.error || "Failed to load cash flow data");
     } finally {
       setLoading(false);
@@ -771,6 +774,8 @@ export default function CashFlowPage() {
                 <RefreshCw className="h-6 w-6 animate-spin text-[#f58220]" />
                 <span className="text-xs font-medium text-gray-400 dark:text-slate-500">Auditing cash flow ledger...</span>
               </div>
+            ) : loadError ? (
+              <div className="py-20 text-center text-sm text-rose-600 dark:text-rose-400">Failed to load cash flow data. Please try again.</div>
             ) : (
               <table className="w-full text-left border-collapse min-w-[950px]">
                 <thead>

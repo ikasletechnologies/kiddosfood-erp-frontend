@@ -79,7 +79,6 @@ export default function PayrollPage() {
       <div className="flex flex-wrap items-center justify-end gap-2 w-full min-w-0">
         <div className="flex flex-wrap gap-2">
           <Link href="/hr/payroll/components" className="border border-gray-200 dark:border-white/10 text-gray-700 dark:text-slate-200 bg-white dark:bg-card px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 dark:hover:bg-white/5 flex items-center gap-1 transition-colors"><Settings className="w-4 h-4" />Components</Link>
-          <Link href="/hr/payroll/structures" className="border border-gray-200 dark:border-white/10 text-gray-700 dark:text-slate-200 bg-white dark:bg-card px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">Structures</Link>
           <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-[#f58220] hover:bg-[#e8740e] text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm">
             <Plus className="w-4 h-4" /> New Payroll
           </button>

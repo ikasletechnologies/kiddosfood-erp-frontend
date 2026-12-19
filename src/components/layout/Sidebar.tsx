@@ -46,7 +46,12 @@ export default function Sidebar() {
   const navRef = useRef<HTMLElement>(null);
 
   const toggleMenu = (label: string) => {
-    if (isCollapsed) return;
+    if (isCollapsed) {
+      // The collapsed bar has no room for the submenu: open the sidebar on it.
+      toggleCollapsed();
+      setExpandedMenus((prev) => (prev.includes(label) ? prev : [...prev, label]));
+      return;
+    }
     setExpandedMenus((prev) =>
       prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label]
     );
@@ -294,6 +299,11 @@ export default function Sidebar() {
                               : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/[0.03] hover:text-slate-900 dark:hover:text-slate-200"
                           )}
                         >
+                          {/* Collapsed: the whole icon is the link */}
+                          {isCollapsed && !hasChildren && !isComingSoon && (
+                            <Link href={item.href} aria-label={item.label} onClick={closeMobile} className="absolute inset-0 z-10 rounded-2xl" />
+                          )}
+
                           {/* Active Left Indicator Pill (Expanded) */}
                           {!isCollapsed && isActive && (
                             <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#F58220]" />

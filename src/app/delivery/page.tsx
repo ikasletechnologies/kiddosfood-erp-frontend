@@ -91,6 +91,7 @@ export default function DispatchTrackingPage() {
       setRows(data.map(r => ({ ...r, status: normalizeStatus(r.status) })));
     } catch (err) {
       console.error("Failed to fetch dispatch tracking:", err);
+      showToast("Failed to load delivery tracking", "error");
     } finally {
       if (!quiet) setLoading(false);
     }
@@ -161,7 +162,7 @@ export default function DispatchTrackingPage() {
       {/* Header Toolbar */}
       <div className="flex flex-col sm:flex-row gap-4 justify-end items-start sm:items-center border-b border-slate-200 dark:border-white/10 pb-4 w-full min-w-0">
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-          <div className="flex items-center bg-white dark:bg-card border border-slate-200 dark:border-white/10 rounded-lg p-1 shadow-sm">
+          <div className="relative flex items-center bg-white dark:bg-card border border-slate-200 dark:border-white/10 rounded-lg p-1 shadow-sm">
             <div className="flex items-center px-2 text-slate-400 dark:text-slate-500"><Search size={14} /></div>
             <input aria-label="Search DC, invoice, party, vehicle, driver"
               type="text"

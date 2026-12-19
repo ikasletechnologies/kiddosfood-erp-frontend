@@ -22,6 +22,7 @@ import LotSelector, { LotLineControl } from "@/components/sales/LotSelector";
 import { applyLotSelection, catalogPrice, currentLotQuantities, LotAllocation, partyPrice, PartyType } from "@/lib/lot-pricing";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeBy, dedupeById, matchesSearch, NO_MATCH_TEXT } from "@/lib/search";
+import { safeRandomUUID } from "@/lib/uuid";
 
 // No hardcoded state here — the seller's GST registration state must come
 // from the real HQ franchise (see SettingsService.getCompanyProfile),
@@ -280,7 +281,7 @@ export default function SalesOrdersPage() {
   // idempotency check server-side and returns the already-created order
   // instead of posting a second one (this form has no source Estimate to
   // dedup against, unlike Estimate -> Convert).
-  const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(safeRandomUUID);
   const [showRowMenu, setShowRowMenu] = useState<string | null>(null);
   const [previewingOrder, setPreviewingOrder] = useState<any>(null);
   const [companyProfile, setCompanyProfile] = useState<any>(null);
@@ -301,6 +302,7 @@ export default function SalesOrdersPage() {
   const [viewOrderRef, setViewOrderRef] = useState<any>(null);
   const autoOpenedIdRef = useRef<string | null>(null);
   const fetchSeqRef = useRef(0);
+  const [loadError, setLoadError] = useState(false);
   const [loadedStatus, setLoadedStatus] = useState<string | null>(null);
 
   // Status Filter Popover State
@@ -334,6 +336,7 @@ export default function SalesOrdersPage() {
     // previously selected date filter must not overwrite newer results.
     const seq = ++fetchSeqRef.current;
     setLoading(true);
+    setLoadError(false);
     try {
       const [custRes, prodRes, ordRes, invRes, companyRes, dealerRes, franRes] = await Promise.allSettled([
         customersApi.getAll(),
@@ -342,12 +345,17 @@ export default function SalesOrdersPage() {
         // the list and the summary cards both come from this one result.
         api.get("/api/sales/orders", {
           params: { datePreset: dateFilter, ...(dateFilter === "CUSTOM" ? { dateFrom, dateTo } : {}) }
-        }).catch(() => ({ data: [] })),
+        }),
         api.get("/api/sales/invoices").catch(() => ({ data: [] })),
         settingsApi.getCompanyProfile().catch(() => ({ data: null })),
         dealersApi.getAll().catch(() => ({ data: [] })),
         franchiseApi.getAll().catch(() => ({ data: [] })),
       ]);
+
+      if (ordRes.status === "rejected") {
+        if (seq === fetchSeqRef.current) setLoadError(true);
+        return;
+      }
 
       const invoices = invRes.status === "fulfilled" ? ((invRes.value as any).data || []) : [];
 
@@ -705,7 +713,7 @@ export default function SalesOrdersPage() {
   const resetForm = () => {
     setDraftId(null);
     attachments.clearPending();
-    setIdempotencyKey(crypto.randomUUID());
+    setIdempotencyKey(safeRandomUUID());
     setReadOnly(false);
     setViewOrderRef(null);
     setSourceQuotationId(null);
@@ -1985,7 +1993,11 @@ export default function SalesOrdersPage() {
           </div>
 
           {/* ── Empty State ── */}
-          {filteredOrders.length === 0 ? (
+          {loadError ? (
+            <div className="bg-white dark:bg-card border border-rose-200 dark:border-rose-500/20 rounded-2xl py-16 text-center text-sm text-rose-600 dark:text-rose-400">
+              Failed to load sales orders. Please try again.
+            </div>
+          ) : filteredOrders.length === 0 ? (
             <div className="bg-white dark:bg-card border border-gray-200 dark:border-white/5 rounded-2xl py-16 sm:py-20 flex flex-col items-center justify-center text-center space-y-4 px-4">
               <div className="w-16 h-16 bg-orange-50 dark:bg-orange-500/10 rounded-full flex items-center justify-center">
                 <ShoppingBag className="h-8 w-8 text-[#f58220]" />

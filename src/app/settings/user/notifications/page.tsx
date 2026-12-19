@@ -39,9 +39,9 @@ export default function UserNotificationSettingsPage() {
            </div>
            
            <div className="flex items-center gap-4 mr-4">
-              <span className="text-[11px] font-black text-[#666] uppercase">Enable All</span>
-              <div className={clsx(
-                "w-10 h-5 rounded-full relative cursor-pointer flex items-center transition-all",
+              <span className="text-[11px] font-black text-[#666] uppercase">Coming soon</span>
+              <div aria-hidden className={clsx(
+                "w-10 h-5 rounded-full relative cursor-not-allowed opacity-40 flex items-center transition-all",
                 enabledAll ? "bg-[#7C3AED]" : "bg-slate-200"
               )}>
                  <div className={clsx(

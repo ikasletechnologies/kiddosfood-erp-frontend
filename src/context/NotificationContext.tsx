@@ -51,7 +51,10 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     return `erp_notifications_user_${u?.id || "default"}`;
   }, []);
 
-  const activeStorageKeyRef = useRef<string>("erp_notifications_anon");
+  // "" while another user's list is still on screen: nothing is saved until
+  // the new user's own list has been loaded.
+  const activeStorageKeyRef = useRef<string>("");
+  const nextStorageKeyRef = useRef<string>("erp_notifications_anon");
 
   // Load from tenant-scoped localStorage on mount & when user/franchise changes
   useEffect(() => {
@@ -61,7 +64,8 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     const userFranchiseId = user?.franchiseId;
 
     const key = getStorageKey(user);
-    activeStorageKeyRef.current = key;
+    activeStorageKeyRef.current = "";
+    nextStorageKeyRef.current = key;
 
     const saved = typeof window !== "undefined" ? localStorage.getItem(key) : null;
     if (saved) {
@@ -92,7 +96,11 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
   // Save to tenant-scoped localStorage whenever notifications change
   useEffect(() => {
-    if (activeStorageKeyRef.current && typeof window !== "undefined") {
+    if (!activeStorageKeyRef.current) {
+      activeStorageKeyRef.current = nextStorageKeyRef.current;
+      return;
+    }
+    if (typeof window !== "undefined") {
       localStorage.setItem(activeStorageKeyRef.current, JSON.stringify(notifications));
     }
   }, [notifications]);

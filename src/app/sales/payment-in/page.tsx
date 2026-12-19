@@ -16,6 +16,7 @@ import { formatERPNumber, formatDate } from "@/lib/utils";
 import api from "@/lib/api/base";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeById, matchesSearch } from "@/lib/search";
+import { safeRandomUUID } from "@/lib/uuid";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -218,7 +219,7 @@ export default function PaymentInPage() {
   const [franchises, setFranchises] = useState<any[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [customerSearch, setCustomerSearch] = useState("");
-  const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(safeRandomUUID);
   // One receipt can be allocated across several invoices for the same
   // party — replaces the old single `selectedInvoiceId`. A single selected
   // invoice is just a one-entry array; FinanceService.createPayment treats
@@ -699,7 +700,7 @@ export default function PaymentInPage() {
     setChequeNo("");
     setReceiptDate(new Date().toISOString().split("T")[0]);
     setSelectedAccountId("");
-    setIdempotencyKey(crypto.randomUUID());
+    setIdempotencyKey(safeRandomUUID());
   };
 
   // ── Leaving the form (Back / Payment History / Cancel) ─────────────────
@@ -808,7 +809,7 @@ export default function PaymentInPage() {
     setDescription(raw.description || p.remarks || p.notes || "");
     setChequeNo(raw.chequeNo || p.referenceNo || p.chequeNo || "");
     setSelectedAccountId(raw.selectedAccountId || p.accountId || "");
-    setIdempotencyKey(crypto.randomUUID());
+    setIdempotencyKey(safeRandomUUID());
     setView("create");
   };
 

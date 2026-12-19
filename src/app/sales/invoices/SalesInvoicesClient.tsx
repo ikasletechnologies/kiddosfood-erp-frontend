@@ -32,6 +32,7 @@ import { dedupeById, matchesSearch, NO_MATCH_TEXT } from "@/lib/search";
 import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
 import { loadFailed, trackLoad } from "@/lib/load-sources";
 import { useSubmissionKey } from "@/lib/hooks/useSubmissionKey";
+import { invoiceOutstanding, invoicePaymentParty } from "@/lib/invoice-payment";
 
 const PARTY_TYPES: { value: "CUSTOMER" | "DEALER" | "FRANCHISE"; label: string }[] = [
   { value: "CUSTOMER", label: "Customer" },
@@ -894,7 +895,13 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   }, [paymentModalInv, paymentAccountId]);
 
   const handleConfirmReceivePayment = async () => {
-    if (!paymentModalInv || paymentAmount <= 0) return;
+    if (!paymentModalInv) return;
+    const outstanding = invoiceOutstanding(paymentModalInv);
+    if (paymentAmount <= 0 || paymentAmount > outstanding) {
+      showToast(`Payment must be greater than zero and not exceed the outstanding balance of ₹${outstanding.toFixed(2)}`, "error");
+      return;
+    }
+    const paymentParty = invoicePaymentParty(paymentModalInv);
     setSubmittingPayment(true);
     try {
       await api.post("/api/accounting/payments", {
@@ -905,8 +912,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
         sourceModule: "POS",
         linkedDocType: "INVOICE",
         invoiceId: paymentModalInv.id,
-        entityId: paymentModalInv.order?.customerId || paymentModalInv.customerId,
-        entityType: "CUSTOMER",
+        entityId: paymentParty.entityId,
+        entityType: paymentParty.entityType,
         reference: paymentNote || undefined,
         createdAt: paymentDate ? new Date(paymentDate).toISOString() : undefined,
       });
@@ -3466,7 +3473,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                 <div className="flex justify-between">
                   <span className="text-slate-500 dark:text-slate-400">Outstanding Balance:</span>
                   <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                    ₹{paymentAmount.toFixed(2)}
+                    ₹{invoiceOutstanding(paymentModalInv).toFixed(2)}
                   </span>
                 </div>
               </div>
@@ -3477,8 +3484,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                   <label className="block font-semibold text-gray-700 dark:text-slate-300 mb-1">Payment Amount (₹)</label>
                   <input
                     type="number"
-                    min={1}
-                    max={paymentModalInv.finalAmount || 0}
+                    min={0.01}
+                    max={invoiceOutstanding(paymentModalInv)}
                     step="0.01"
                     value={paymentAmount}
                     onChange={(e) => setPaymentAmount(Number(e.target.value))}
@@ -3551,7 +3558,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                   Cancel
                 </button>
                 <button
-                  disabled={submittingPayment || paymentAmount <= 0}
+                  disabled={submittingPayment || paymentAmount <= 0 || paymentAmount > invoiceOutstanding(paymentModalInv)}
                   onClick={handleConfirmReceivePayment}
                   className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
                 >

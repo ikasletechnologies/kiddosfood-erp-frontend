@@ -147,8 +147,8 @@ export default function PaymentsPage() {
   const totalPages = Math.ceil(filtered.length / itemsPerPage);
   const paginated = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
-  const totalIn  = payments.filter(p => p.flow === "IN"  && p.status === "PAID").reduce((s, p) => s + p.amount, 0);
-  const totalOut = payments.filter(p => p.flow === "OUT" && p.status === "PAID").reduce((s, p) => s + p.amount, 0);
+  const totalIn  = payments.filter(p => p.flow === "IN"  && p.status === "PAID" && !p.isCancelled).reduce((s, p) => s + p.amount, 0);
+  const totalOut = payments.filter(p => p.flow === "OUT" && p.status === "PAID" && !p.isCancelled).reduce((s, p) => s + p.amount, 0);
 
   const openModal = () => {
     setForm(EMPTY_FORM);

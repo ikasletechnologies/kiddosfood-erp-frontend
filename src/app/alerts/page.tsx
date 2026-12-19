@@ -19,6 +19,7 @@ import {
   ArrowRight
 } from "lucide-react";
 import { clsx } from "clsx";
+import { toast } from "react-hot-toast";
 import { useLatestRequest, useSearchTerm } from "@/lib/hooks/useSearch";
 import { matchesSearch } from "@/lib/search";
 import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
@@ -205,15 +206,26 @@ export default function AlertsPage() {
     fetchAlerts();
   }, [fetchAlerts]);
 
-  const markRead = useCallback((id: string) => {
-    alertsApi.markAsRead?.(id)?.catch(() => {});
+  const markRead = useCallback(async (id: string) => {
     setAlerts((p) => p.map((a) => a.id === id ? { ...a, read: true } : a));
+    try {
+      await alertsApi.markAsRead(id);
+    } catch {
+      setAlerts((p) => p.map((a) => a.id === id ? { ...a, read: false } : a));
+      toast.error("Failed to mark alert as read");
+    }
   }, []);
 
-  const markAllRead = useCallback(() => {
-    alertsApi.markAllAsRead?.()?.catch(() => {});
+  const markAllRead = useCallback(async () => {
+    const unreadIds = new Set(alerts.filter((a) => !a.read).map((a) => a.id));
     setAlerts((p) => p.map((a) => ({ ...a, read: true })));
-  }, []);
+    try {
+      await alertsApi.markAllAsRead(user?.franchiseId ? { franchiseId: user.franchiseId } : undefined);
+    } catch {
+      setAlerts((p) => p.map((a) => unreadIds.has(a.id) ? { ...a, read: false } : a));
+      toast.error("Failed to mark all alerts as read");
+    }
+  }, [alerts, user?.franchiseId]);
 
   const filteredAlerts = useMemo(() => {
     return alerts.filter((a) => {
@@ -371,7 +383,7 @@ export default function AlertsPage() {
           ) : filteredAlerts.length === 0 ? (
             <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-12 text-center text-sm text-gray-500 dark:text-slate-400 shadow-sm">
               <CheckCircle2 size={32} className="mx-auto mb-2 text-emerald-500 opacity-60" />
-              All Clear — No active alerts match your view
+              {alerts.length === 0 ? "All Clear — No active alerts" : "No alerts match your view"}
             </div>
           ) : (
             filteredAlerts.map((alert) => (

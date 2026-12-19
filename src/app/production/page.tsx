@@ -24,6 +24,13 @@ import { buildBulkProductGroups, BulkProductGroup, ProductionProduct } from "@/l
 const WAREHOUSE_STORAGE_KEY = "kf.productionPlanning.warehouseId";
 const EPSILON = 0.000001;
 
+const escapeHtml = (value: unknown) => String(value ?? "")
+  .replace(/&/g, "&amp;")
+  .replace(/</g, "&lt;")
+  .replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;")
+  .replace(/'/g, "&#39;");
+
 // Human-friendly quantity: "10" instead of "10.000", "2.5" instead of "2.500".
 function fmtQty(n: number): string {
   if (!Number.isFinite(n)) return "0";
@@ -837,16 +844,16 @@ function ProductionPlanningContent() {
         <tr style="${isShort ? 'background-color: #fff1f2;' : (idx % 2 === 0 ? 'background-color: #ffffff;' : 'background-color: #f8fafc;')}">
           <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: center; color: #64748b; font-weight: 600;">${idx + 1}</td>
           <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a;">
-            ${item.inventoryItem?.name || (item as any).name || "Raw Material"}
-            ${item.inventoryItem?.sku ? `<div style="font-size: 10px; color: #64748b; font-weight: 500; font-family: monospace;">SKU: ${item.inventoryItem.sku}</div>` : ""}
+            ${escapeHtml(item.inventoryItem?.name || (item as any).name || "Raw Material")}
+            ${item.inventoryItem?.sku ? `<div style="font-size: 10px; color: #64748b; font-weight: 500; font-family: monospace;">SKU: ${escapeHtml(item.inventoryItem.sku)}</div>` : ""}
           </td>
           <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: right; color: #64748b; font-family: monospace;">${formatNum(item.quantityRequired)}</td>
-          <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: right; font-weight: 800; color: #ea580c; font-size: 12px; font-family: monospace;">${formatQty(scaledQty, item.unit)}</td>
-          <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: center; color: #475569; font-weight: 600;">${item.unit || "KG"}</td>
-          <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 600; color: #334155;">${formatQty(stock, item.unit, "down")}</td>
+          <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: right; font-weight: 800; color: #ea580c; font-size: 12px; font-family: monospace;">${escapeHtml(formatQty(scaledQty, item.unit))}</td>
+          <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: center; color: #475569; font-weight: 600;">${escapeHtml(item.unit || "KG")}</td>
+          <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 600; color: #334155;">${escapeHtml(formatQty(stock, item.unit, "down"))}</td>
           <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: center;">
             ${isShort 
-              ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; background-color: #fee2e2; color: #dc2626; border: 1px solid #fecaca;">Short: -${formatQty(shortageQty, item.unit)}</span>` 
+              ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; background-color: #fee2e2; color: #dc2626; border: 1px solid #fecaca;">Short: -${escapeHtml(formatQty(shortageQty, item.unit))}</span>`
               : `<span style="display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; background-color: #dcfce7; color: #166534; border: 1px solid #bbf7d0;">✓ In Stock</span>`
             }
           </td>
@@ -865,7 +872,7 @@ function ProductionPlanningContent() {
       <html>
         <head>
           <meta charset="utf-8" />
-          <title>Production Planning - ${recipe.name} (${targetYield} ${effectiveTargetUnit})</title>
+          <title>Production Planning - ${escapeHtml(recipe.name)} (${targetYield} ${escapeHtml(effectiveTargetUnit)})</title>
           <style>
             @page { size: A4; margin: 12mm; }
             * { box-sizing: border-box; }
@@ -908,31 +915,31 @@ function ProductionPlanningContent() {
               <div class="brand-subtitle">Production Planning & Formulation Work Order</div>
             </div>
             <div class="header-meta">
-              <div><strong>Formulation:</strong> ${recipe.name}</div>
+              <div><strong>Formulation:</strong> ${escapeHtml(recipe.name)}</div>
               <div><strong>Generated:</strong> ${new Date().toLocaleString('en-IN')}</div>
-              <div><strong>Warehouse:</strong> ${whName}</div>
+              <div><strong>Warehouse:</strong> ${escapeHtml(whName)}</div>
             </div>
           </div>
 
           ${linkedOrder ? `
             <div class="order-banner">
-              📋 Producing for Franchise Order: <strong>${linkedOrder.orderNumber}</strong> (${linkedOrder.franchiseName})
+              📋 Producing for Franchise Order: <strong>${escapeHtml(linkedOrder.orderNumber)}</strong> (${escapeHtml(linkedOrder.franchiseName)})
             </div>
           ` : ''}
 
           <div class="stats-grid">
             <div class="stat-card">
               <div class="stat-label">Formulation Recipe</div>
-              <div class="stat-value">${recipe.name}</div>
-              ${recipe.product?.name ? `<div style="font-size: 9px; color: #64748b; margin-top: 2px;">Product: ${recipe.product.name}</div>` : ''}
+              <div class="stat-value">${escapeHtml(recipe.name)}</div>
+              ${recipe.product?.name ? `<div style="font-size: 9px; color: #64748b; margin-top: 2px;">Product: ${escapeHtml(recipe.product.name)}</div>` : ''}
             </div>
             <div class="stat-card">
               <div class="stat-label">Base Recipe Yield</div>
-              <div class="stat-value">${recipe.yieldQty} ${recipe.yieldUnit || "Units"}</div>
+              <div class="stat-value">${recipe.yieldQty} ${escapeHtml(recipe.yieldUnit || "Units")}</div>
             </div>
             <div class="stat-card">
               <div class="stat-label">Target Batch Yield</div>
-              <div class="stat-value highlight">${targetYield} ${effectiveTargetUnit}</div>
+              <div class="stat-value highlight">${targetYield} ${escapeHtml(effectiveTargetUnit)}</div>
             </div>
             <div class="stat-card">
               <div class="stat-label">Batch Multiplier</div>
@@ -960,7 +967,7 @@ function ProductionPlanningContent() {
 
           <div class="section-header">Production Methodology &amp; Instructions</div>
           <div class="instructions-box">
-            <div class="instructions-text">${cleanInstructions || "Standard formulation procedures apply. Ensure QC parameters are recorded during all production stages."}</div>
+            <div class="instructions-text">${escapeHtml(cleanInstructions || "Standard formulation procedures apply. Ensure QC parameters are recorded during all production stages.")}</div>
           </div>
 
 

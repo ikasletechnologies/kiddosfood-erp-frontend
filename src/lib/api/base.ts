@@ -31,6 +31,11 @@ const processQueue = (error: any, token: string | null = null) => {
   failedQueue = [];
 };
 
+export const isAuthLifecycleRequest = (url?: string) =>
+  ["/api/auth/login", "/api/auth/refresh", "/api/auth/logout"].some(path =>
+    url === path || url?.startsWith(`${path}?`)
+  );
+
 // Request Interceptor: Attach Access Token
 api.interceptors.request.use((config) => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
@@ -97,7 +102,7 @@ api.interceptors.response.use(
     const originalRequest = error.config;
 
     // If error is 401 and we haven't retried yet
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthLifecycleRequest(originalRequest.url)) {
 
       if (isRefreshing) {
         return new Promise(function (resolve, reject) {
@@ -140,6 +145,8 @@ api.interceptors.response.use(
           isRefreshing = false;
         }
       } else {
+        processQueue(error, null);
+        isRefreshing = false;
         if (typeof window !== 'undefined') window.location.href = '/login';
         return Promise.reject(error);
       }

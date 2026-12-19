@@ -1970,7 +1970,7 @@ export default function FranchiseOrdersPage() {
                             </div>
                           </div>
                           <Link
-                            href="/accounting/accounts"
+                            href="/banking/accounts"
                             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm"
                           >
                             <Plus size={14} /> Configure Bank Accounts

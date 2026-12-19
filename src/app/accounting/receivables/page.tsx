@@ -200,7 +200,7 @@ export default function ReceivablesPage() {
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
       // Process Invoices
-      rawInvoices.forEach((inv: any) => {
+      rawInvoices.filter((inv: any) => inv.status !== "CANCELLED" && inv.order?.status !== "CANCELLED").forEach((inv: any) => {
         const id = inv.id || inv._id || `inv-${Math.random()}`;
         if (seenIds.has(id)) return;
         seenIds.add(id);
@@ -267,7 +267,7 @@ export default function ReceivablesPage() {
       });
 
       // Process Orders not already captured by invoice
-      rawOrders.forEach((ord: any) => {
+      rawOrders.filter((ord: any) => ord.status !== "CANCELLED").forEach((ord: any) => {
         const id = ord.id || ord._id || `ord-${Math.random()}`;
         const invNum = ord.orderNumber || ord.invoiceNumber || `SO-${id.slice(-6).toUpperCase()}`;
         if (seenIds.has(id) || combinedItems.some(i => i.invoiceNumber === invNum)) return;

@@ -29,7 +29,7 @@ import { clsx } from "clsx";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useSidebar } from "@/context/SidebarContext";
-import { SUPER_ADMIN_SIDEBAR, menuItems } from "@/config/navigation";
+import { SUPER_ADMIN_SIDEBAR, franchiseMenuSections, menuItems } from "@/config/navigation";
 import { useTheme } from "@/context/ThemeContext";
 import { useNotification, Notification } from "@/context/NotificationContext";
 import Link from "next/link";
@@ -101,8 +101,9 @@ export default function RefrensHeader() {
   const getPageTitle = () => {
     const parentParam = searchParams?.get("parent");
     const fullPath = parentParam ? `${pathname}?parent=${parentParam}` : pathname;
+    const sections = isSuperAdmin ? SUPER_ADMIN_SIDEBAR : [...franchiseMenuSections, ...SUPER_ADMIN_SIDEBAR];
 
-    for (const section of SUPER_ADMIN_SIDEBAR) {
+    for (const section of sections) {
       for (const item of section.items) {
         if (item.href === fullPath) return item.label;
         if (item.children) {
@@ -112,7 +113,7 @@ export default function RefrensHeader() {
       }
     }
 
-    for (const section of SUPER_ADMIN_SIDEBAR) {
+    for (const section of sections) {
       for (const item of section.items) {
         if (item.href === pathname) return item.label;
       }
@@ -282,7 +283,7 @@ export default function RefrensHeader() {
                       onClick={() => setShowNotifications(false)}
                       className="text-[11px] text-[#F58220] font-black uppercase text-center block tracking-wider hover:underline"
                     >
-                      View Full System Audit Logs →
+                      View All Alerts →
                     </Link>
                   ) : (
                     <Link

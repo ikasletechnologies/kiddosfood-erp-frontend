@@ -7,6 +7,7 @@ import { toast } from "react-hot-toast";
 import { Eye, EyeOff } from "lucide-react";
 
 export default function UserSecuritySettingsPage() {
+  const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -14,14 +15,16 @@ export default function UserSecuritySettingsPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const handleUpdatePassword = async () => {
+    if (!currentPassword) return toast.error("Please enter your current password");
     if (!password) return toast.error("Please enter a new password");
     if (password !== confirmPassword) return toast.error("Passwords do not match");
-    if (password.length < 6) return toast.error("Password must be at least 6 characters");
+    if (password.length < 8) return toast.error("Password must be at least 8 characters");
 
     setLoading(true);
     try {
-      await api.patch("/api/me/password", { password });
-      toast.success("Password updated successfully");
+      await api.patch("/api/me/password", { currentPassword, password, refreshToken: localStorage.getItem("refresh_token") });
+      toast.success("Password updated. Other devices are signed out.");
+      setCurrentPassword("");
       setPassword("");
       setConfirmPassword("");
     } catch (error: any) {
@@ -47,6 +50,17 @@ export default function UserSecuritySettingsPage() {
               </div>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl">
+                <div className="space-y-1.5 md:col-span-2">
+                  <label htmlFor="current-password" className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest ml-1">Current Password</label>
+                  <input
+                    id="current-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="w-full px-4 py-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest ml-1">New Password</label>
                   <div className="relative">

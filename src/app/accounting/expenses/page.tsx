@@ -93,6 +93,7 @@ export default function ExpensesPage() {
   const [view, setView] = useState<"list" | "create">("list");
   const [expenses, setExpenses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [accounts, setAccounts] = useState<any[]>([]);
   const [search, setSearch] = useState("");
@@ -131,6 +132,7 @@ export default function ExpensesPage() {
 
   const fetchData = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const [expRes, accRes] = await Promise.all([
         accountingApi.getExpenses(),
@@ -138,7 +140,10 @@ export default function ExpensesPage() {
       ]);
       setExpenses(expRes.data?.expenses ?? expRes.data ?? []);
       setAccounts(accRes.data ?? []);
-    } catch { /* silent */ }
+    } catch {
+      setLoadError(true);
+      toast.error("Failed to load expenses");
+    }
     finally { setLoading(false); }
   }, []);
 
@@ -282,7 +287,7 @@ export default function ExpensesPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8 w-full min-w-0">
               {/* Left: Category */}
               <div className="space-y-3 min-w-0">
-                <div>
+                <div className="relative" ref={catDropRef}>
                   <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1.5">Expense Category *</label>
                   <button
                     onClick={() => setShowCatDrop(v => !v)}
@@ -662,6 +667,8 @@ export default function ExpensesPage() {
                 <p className="text-sm text-gray-400 dark:text-slate-500">Loading expenses...</p>
               </div>
             </div>
+          ) : loadError ? (
+            <div className="flex items-center justify-center py-24 text-sm text-rose-600">Failed to load expenses. Please try again.</div>
           ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-24 gap-4">
               <div className="w-16 h-16 rounded-2xl flex items-center justify-center bg-orange-50 dark:bg-orange-500/10 border border-orange-100 dark:border-orange-500/20">

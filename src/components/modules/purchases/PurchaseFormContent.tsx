@@ -192,6 +192,7 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
   };
 
   const handleSaveDraft = async () => {
+    if (submittingRef.current) return;
     if (!selectedVendor) {
       toast.error("Please select a vendor to save as draft.");
       return;
@@ -212,6 +213,7 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const payload = {
@@ -254,6 +256,7 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
       const msg = error?.response?.data?.error || error?.message || "Failed to save draft. Please check your inputs.";
       toast.error(msg);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };

@@ -399,7 +399,7 @@ export default function Dashboard() {
       icon: TrendingUp,
       colorClass: "emerald",
       insight: stats?.pnlRevenue > 0 ? `Net Margin: ${(((stats.netProfit || 0) / stats.pnlRevenue) * 100).toFixed(1)}%` : "",
-      href: "/reports?report=Profit And Loss",
+      href: "/reports?parent=financial&report=Profit And Loss",
       breakdown: [
         { label: "Revenue", value: formatCurrency(stats?.pnlRevenue || 0) },
         { label: "Expenses", value: formatCurrency(stats?.pnlExpenses || 0) },

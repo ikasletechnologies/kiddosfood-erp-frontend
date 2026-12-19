@@ -12,6 +12,15 @@ interface ExportCsvParams {
   statusLabelOf?: (est: any) => string;
 }
 
+export function sanitizeCsvCell(cell: unknown): string {
+  const str = String(cell ?? '');
+  const isNegativeNumber = typeof cell === 'number' && cell < 0 || /^-(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(str);
+  const safe = !isNegativeNumber && /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return safe.includes(',') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')
+    ? '"' + safe.replace(/"/g, '""') + '"'
+    : safe;
+}
+
 /**
  * Generates and triggers download of a CSV file for the given estimations.
  * The CSV respects the current filters (date range, status, search) already applied
@@ -49,14 +58,7 @@ export function exportToCsv({ documentType, filtered, L, statusLabelOf }: Export
   const csvContent = [headers, ...rows]
     .map((row) =>
       row
-        .map((cell) => {
-          const str = String(cell);
-          // Escape double quotes by doubling them and wrap in quotes if needed
-          if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
-            return '"' + str.replace(/"/g, '""') + '"';
-          }
-          return str;
-        })
+        .map(sanitizeCsvCell)
         .join(',')
     )
     // CRLF per RFC 4180 / Excel's native CSV line ending.

@@ -20,6 +20,7 @@ import GSTInvoice from "@/components/documents/GSTInvoice";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { useAsyncSearch } from "@/lib/hooks/useSearch";
 import { dedupeById } from "@/lib/search";
+import { safeRandomUUID } from "@/lib/uuid";
 
 const FALLBACK_COMPANY = {
   name: "My Restaurant",
@@ -139,7 +140,7 @@ export default function SalesReturnsPage() {
   const [companyProfile, setCompanyProfile] = useState<any>(null);
   const currentCompany = companyProfile || FALLBACK_COMPANY;
 
-  const submitKeyRef = useRef<string>(crypto.randomUUID());
+  const submitKeyRef = useRef<string>(safeRandomUUID());
   const submittingRef = useRef(false);
   const autoInvoiceLoadedRef = useRef<string | null>(null);
 
@@ -430,7 +431,7 @@ export default function SalesReturnsPage() {
   };
 
   const resetForm = () => {
-    submitKeyRef.current = crypto.randomUUID();
+    submitKeyRef.current = safeRandomUUID();
     autoInvoiceLoadedRef.current = null;
     setReturnSource("PARTNER");
     setSelectedEntity(null);

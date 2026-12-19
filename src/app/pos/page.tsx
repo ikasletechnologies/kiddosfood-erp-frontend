@@ -185,6 +185,7 @@ export default function POSPage() {
   const [showScanner, setShowScanner]     = useState(false);
   const [isScanProcessing, setIsScanProcessing] = useState(false);
   const [scannedProduct, setScannedProduct] = useState<any>(null);
+  const [lotPicker, setLotPicker] = useState<{ product: any } | null>(null);
 
   // Return Search
   const searchReturnInvoices = useCallback(async (query: string) => {
@@ -382,6 +383,9 @@ export default function POSPage() {
         const cats = Array.from(new Set(mapped.map(p => p.category).filter(Boolean))) as string[];
         setCategories(["All", ...cats]);
       })
+      .catch((err: any) => {
+        toast.error(err?.response?.data?.error || "Failed to load products");
+      })
       .finally(() => setProdsLoad(false));
   }, []);
 
@@ -495,21 +499,24 @@ export default function POSPage() {
     return () => document.removeEventListener("mousedown", fn);
   }, []);
 
+  const popupOpen = showCreditModal || showAddParty || showScanner || showReturnModal || showAddAccountModal || Boolean(lotPicker);
+
   // ESC clears cart
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
-      // Esc inside the credit popup only closes the popup (Modal handles it).
-      if (e.key === "Escape" && !receipt && !showCreditModal && !showAddParty) {
+      const target = e.target instanceof Element ? e.target : null;
+      const interactive = Boolean(target?.closest('input, select, textarea, button, [contenteditable="true"], [role="dialog"], [aria-modal="true"]'));
+      if (e.key === "Escape" && !receipt && !popupOpen) {
         setCart([]); setSelectedParty(null); setPartySearch(""); setDiscount(""); setPaidAmount(""); setSearch("");
         searchRef.current?.focus();
       }
-      if (e.key === " " && document.activeElement?.tagName !== "INPUT") {
+      if (e.key === " " && !popupOpen && !interactive) {
         e.preventDefault(); searchRef.current?.focus();
       }
     };
     window.addEventListener("keydown", fn);
     return () => window.removeEventListener("keydown", fn);
-  }, [receipt, showCreditModal, showAddParty]);
+  }, [receipt, popupOpen]);
 
   // ── Cart helpers ──────────────────────────────────────────────────────────
 
@@ -556,7 +563,6 @@ export default function POSPage() {
   // with "Select lots"; every lot sells at the mode's price — a lot only
   // decides which stock is issued. Re-scanning a product already on a lot
   // line adds one to that lot while it has stock.
-  const [lotPicker, setLotPicker] = useState<{ product: any } | null>(null);
   const lotOptionsRef = useRef<Record<string, SaleLot[]>>({});
   const lotLine = (p: any, lot: SaleLot, quantity: number): CartItem => {
     const price = getPrice(p, partyType);
@@ -883,10 +889,19 @@ export default function POSPage() {
     if (cart.length === 0 || selectedRowIndex < 0 || selectedRowIndex >= cart.length) return;
     const item = cart[selectedRowIndex];
     const qty = window.prompt(`Enter new quantity for ${item.name}:`, item.quantity.toString());
-    if (qty && !isNaN(Number(qty))) {
-      setCart(c => c.map((x, i) => i === selectedRowIndex ? { ...x, quantity: Number(qty) } : x));
+    if (qty === null) return;
+    const nextQty = Number(qty);
+    if (!Number.isFinite(nextQty) || nextQty <= 0) {
+      toast.error("Enter a quantity greater than zero");
+      return;
     }
-  }, [cart, selectedRowIndex]);
+    const limit = item.lotId ? item.stock : products.find(x => x.id === item.id)?.stock;
+    if (limit != null && nextQty > limit) {
+      toast.error(`Only ${limit} available${item.lotNumber ? ` in lot ${item.lotNumber}` : ""}`);
+      return;
+    }
+    setCart(c => c.map((x, i) => i === selectedRowIndex ? { ...x, quantity: nextQty } : x));
+  }, [cart, selectedRowIndex, products]);
 
   const handleF3 = useCallback(() => {
     if (cart.length === 0 || selectedRowIndex < 0 || selectedRowIndex >= cart.length) return;
@@ -907,6 +922,11 @@ export default function POSPage() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (popupOpen) return;
+      // F-keys and Ctrl shortcuts work while typing (the cashier's cursor is
+      // normally in the search box); only the arrows belong to other controls.
+      const target = e.target instanceof Element ? e.target : null;
+      const ownsArrows = target !== searchRef.current && Boolean(target?.closest('input, select, textarea, [contenteditable="true"], [role="dialog"]'));
       if (e.key === "F2") { e.preventDefault(); handleF2(); }
       if (e.key === "F3") { e.preventDefault(); handleF3(); }
       if (e.key === "F4") { e.preventDefault(); handleF4(); }
@@ -915,11 +935,11 @@ export default function POSPage() {
         const d = window.prompt("Enter overall bill discount (₹):", discount);
         if (d !== null && !isNaN(Number(d))) setDiscount(d);
       }
-      if (e.key === "ArrowDown") {
+      if (e.key === "ArrowDown" && !ownsArrows) {
         e.preventDefault();
         setSelectedRowIndex(prev => Math.min(cart.length - 1, prev + 1));
       }
-      if (e.key === "ArrowUp") {
+      if (e.key === "ArrowUp" && !ownsArrows) {
         e.preventDefault();
         setSelectedRowIndex(prev => Math.max(0, prev - 1));
       }
@@ -934,7 +954,7 @@ export default function POSPage() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleF2, handleF3, handleF4, discount, cart.length, accountId, loading, handleCheckout, openCreditModal]);
+  }, [handleF2, handleF3, handleF4, discount, cart.length, accountId, loading, handleCheckout, openCreditModal, popupOpen]);
 
 
   // ══════════════════════════════════════════════════════════════════════════

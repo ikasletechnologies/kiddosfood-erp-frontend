@@ -23,6 +23,7 @@ import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeById, matchesSearch } from "@/lib/search";
 import { ReturnGoodsModal } from "./ReturnGoodsModal";
 import { PendingReturns } from "./PendingReturns";
+import { safeRandomUUID } from "@/lib/uuid";
 
 const FALLBACK_COMPANY = {
   name: "My Restaurant",
@@ -366,7 +367,7 @@ export default function DeliveryChallanPage() {
   const [showShareDrop, setShowShareDrop] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
-  const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(safeRandomUUID);
   const [showRowMenu, setShowRowMenu] = useState<string | null>(null);
   const [rowMenuPos, setRowMenuPos] = useState<{ top: number; bottom: number; right: number; openUp: boolean } | null>(null);
   const rowMenuRef = useRef<HTMLDivElement>(null);
@@ -942,7 +943,7 @@ export default function DeliveryChallanPage() {
 
   const resetForm = () => {
     setDraftId(null);
-    setIdempotencyKey(crypto.randomUUID());
+    setIdempotencyKey(safeRandomUUID());
     setSourceInvoiceIdState(null);
     setSelectedCustomer(null);
     setSelectedDealer(null);
@@ -2908,7 +2909,7 @@ function ConvertChallanToSaleModal({
           challanId: challan.id,
           reason: "Excess Quantity",
           items: returnLines,
-          idempotencyKey: crypto.randomUUID()
+          idempotencyKey: safeRandomUUID()
         });
 
         const createdReturn = retRes?.data;

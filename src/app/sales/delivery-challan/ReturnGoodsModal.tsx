@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { salesApi } from "@/lib/api";
+import { safeRandomUUID } from "@/lib/uuid";
 
 const RETURN_REASONS = ["Unused Goods", "Demo Completed", "Sample Returned", "Excess Quantity", "Customer Rejected", "Damaged", "Wrong Product", "Replacement Return", "Job Work Returned", "Other"];
 const RETURN_CONDITIONS = ["GOOD", "DAMAGED", "EXPIRED", "REJECTED", "QUARANTINE"];
@@ -12,7 +13,7 @@ export function ReturnGoodsModal({ challan, onClose, onReturned, showToast }: { 
   const [condition, setCondition] = useState("GOOD");
   const [qtyByItem, setQtyByItem] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const [idempotencyKey] = useState(safeRandomUUID);
 
   const items = (challan.items || []) as any[];
 

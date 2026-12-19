@@ -52,6 +52,7 @@ export default function AgencyProfilePage() {
   });
 
   const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
     password: "",
     confirmPassword: ""
   });
@@ -137,6 +138,10 @@ export default function AgencyProfilePage() {
   };
 
   const handleSavePassword = async () => {
+    if (!passwordForm.currentPassword) {
+      toast.error("Enter your current password");
+      return;
+    }
     if (!passwordForm.password) {
       toast.error("Password cannot be empty");
       return;
@@ -149,10 +154,12 @@ export default function AgencyProfilePage() {
     setSaving(true);
     try {
       await api.patch("/api/me/password", {
-        password: passwordForm.password
+        currentPassword: passwordForm.currentPassword,
+        password: passwordForm.password,
+        refreshToken: localStorage.getItem("refresh_token")
       });
-      toast.success("Password updated successfully");
-      setPasswordForm({ password: "", confirmPassword: "" });
+      toast.success("Password updated. Other devices are signed out.");
+      setPasswordForm({ currentPassword: "", password: "", confirmPassword: "" });
     } catch (error: any) {
       toast.error(error.response?.data?.error || "Failed to update password");
     } finally {
@@ -519,6 +526,17 @@ export default function AgencyProfilePage() {
             <div className="space-y-8">
               {/* Form Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
+                <div className="space-y-2 md:col-span-2">
+                  <label htmlFor="current-password" className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest ml-1">Current Password</label>
+                  <input
+                    id="current-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={passwordForm.currentPassword}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                    className="w-full px-4 py-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm font-semibold focus:ring-1 focus:ring-[#7C3AED] focus:border-[#7C3AED] dark:text-white"
+                  />
+                </div>
                 <div className="space-y-6">
                   <div className="space-y-2">
                     <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest ml-1">New Password</label>

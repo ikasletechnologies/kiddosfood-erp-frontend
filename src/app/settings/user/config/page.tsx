@@ -9,11 +9,11 @@ export default function UserConfigSettingsPage() {
       <div className="space-y-12">
         <div className="space-y-1">
            <h2 className="text-[17px] font-black text-[#1A1A1A] dark:text-white">Choose Display Language</h2>
-           <p className="text-[12px] font-medium text-[#999]">Select pages will be displayed in the chosen language</p>
+           <p className="text-[12px] font-medium text-[#999]">Coming soon. The ERP is available in English only for now.</p>
         </div>
 
         <div className="max-w-2xl relative">
-           <select className="w-full px-5 py-4 bg-white dark:bg-slate-900 border border-[#F0EAF0] dark:border-slate-800 rounded-2xl text-[14px] font-bold text-[#1A1A1A] dark:text-slate-200 appearance-none focus:ring-1 focus:ring-purple-400">
+           <select disabled defaultValue="en" aria-label="Display language" className="disabled:opacity-60 disabled:cursor-not-allowed w-full px-5 py-4 bg-white dark:bg-slate-900 border border-[#F0EAF0] dark:border-slate-800 rounded-2xl text-[14px] font-bold text-[#1A1A1A] dark:text-slate-200 appearance-none focus:ring-1 focus:ring-purple-400">
               <option value="">Select Language</option>
               <option value="en">English</option>
               <option value="hi">Hindi</option>

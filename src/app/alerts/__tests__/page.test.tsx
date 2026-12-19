@@ -3,329 +3,261 @@ import { render, screen, waitFor, cleanup, fireEvent } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 
-// next/link needs an App Router context we don't set up in these isolated
-// component tests — swap it for a plain anchor so rendering doesn't depend
-// on Next's router internals.
-vi.mock("next/link", () => ({
-  default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
-    <a href={href} {...rest}>{children}</a>
-  ),
-}));
+vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 
 const getAlertsMock = vi.fn();
-const getFranchiseOrdersMock = vi.fn();
+const getSummaryMock = vi.fn();
+const markAsReadMock = vi.fn();
+const markAllAsReadMock = vi.fn();
+const toastErrorMock = vi.fn();
 
 vi.mock("@/lib/api", () => ({
-  inventoryApi: { getAlerts: (...args: any[]) => getAlertsMock(...args) },
-  franchiseOrdersApi: { getAll: (...args: any[]) => getFranchiseOrdersMock(...args) },
   alertsApi: {
-    getAlerts: () => Promise.resolve({ data: [] }),
-    getSummary: () => Promise.resolve({ data: null }),
-    markAsRead: () => Promise.resolve({ success: true }),
-    markAllAsRead: () => Promise.resolve({ success: true }),
-    reconcile: () => Promise.resolve({ success: true }),
+    getAlerts: (...args: any[]) => getAlertsMock(...args),
+    getSummary: (...args: any[]) => getSummaryMock(...args),
+    markAsRead: (...args: any[]) => markAsReadMock(...args),
+    markAllAsRead: (...args: any[]) => markAllAsReadMock(...args),
   },
 }));
+vi.mock("react-hot-toast", () => ({ toast: { error: (...args: any[]) => toastErrorMock(...args) } }));
 
 let mockUser: any = { id: "super-1", role: "SUPER_ADMIN" };
-vi.mock("@/context/AuthContext", () => ({
-  useAuth: () => ({ user: mockUser }),
-}));
+vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: mockUser }) }));
 
 import AlertsPage from "../page";
 
-function makeInventoryItems(count: number, overrides: (i: number) => any = () => ({})) {
+function makeAlerts(count: number, overrides: (i: number) => any = () => ({})) {
   return Array.from({ length: count }, (_, i) => ({
-    id: `item-${i}`,
-    name: `Product ${i}`,
-    currentStock: 0,
-    minimumStock: 10,
-    unit: "KG",
-    ...overrides(i),
+    id: `alert-${i}`, type: "INVENTORY", severity: "CRITICAL",
+    title: `Product ${i} is out of stock`, message: `Product ${i} needs attention`,
+    createdAt: "2026-01-01T10:00:00.000Z", isRead: false,
+    metadata: { category: "RAW_MATERIAL" }, ...overrides(i),
   }));
 }
 
-function setAuthUser(user: any) {
-  mockUser = user;
-  if (typeof window !== "undefined") {
-    localStorage.setItem("user", JSON.stringify(user));
-  }
-}
-
-// Reads a KPI summary card's big number by its label, sidestepping
-// ambiguous getByText("0")/getByText("310") matches when several cards (or
-// the alert list itself) legitimately render the same digits.
-function getSummaryCardValue(label: string): string {
-  const heading = screen.getByText("ALERT SUMMARY");
-  const grid = heading.parentElement!.querySelector(".grid") as HTMLElement;
-  const cards = Array.from(grid.querySelectorAll(":scope > div"));
-  const card = cards.find((c) => c.textContent?.includes(label));
-  if (!card) throw new Error(`No summary card found for label "${label}"`);
-  const h3 = card.querySelector("h3");
-  return h3?.textContent ?? "";
-}
+const respondWith = (alerts: any[]) => getAlertsMock.mockResolvedValue({ data: { data: alerts } });
+// The same words also appear as badges on the alert cards; only the summary card is a <p> beside its <h3> number.
+const summaryValue = (label: string) => {
+  const cards = screen.getAllByText(label, { selector: "p" }).filter((p) => p.nextElementSibling?.tagName === "H3");
+  expect(cards).toHaveLength(1);
+  return cards[0].nextElementSibling!.textContent;
+};
 
 beforeEach(() => {
-  localStorage.clear();
   getAlertsMock.mockReset();
-  getFranchiseOrdersMock.mockReset();
-  getFranchiseOrdersMock.mockResolvedValue({ data: [] });
-  setAuthUser({ id: "super-1", role: "SUPER_ADMIN" });
+  getSummaryMock.mockReset().mockResolvedValue({ data: null });
+  markAsReadMock.mockReset().mockResolvedValue({ success: true });
+  markAllAsReadMock.mockReset().mockResolvedValue({ success: true });
+  toastErrorMock.mockReset();
+  mockUser = { id: "super-1", role: "SUPER_ADMIN" };
 });
 
-afterEach(() => {
-  cleanup();
-  document.body.innerHTML = "";
-  vi.useRealTimers();
-});
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 async function renderAndLoad() {
-  const utils = render(<AlertsPage />);
-  await waitFor(() => expect(screen.getByText("ALERT SUMMARY")).toBeInTheDocument());
+  const result = render(<AlertsPage />);
   await waitFor(() => expect(getAlertsMock).toHaveBeenCalled());
-  return utils;
+  await screen.findByText("Alerts & Notifications");
+  return result;
 }
 
-describe("Inventory Alerts page", () => {
-  it("1. 310 active inventory alerts produce correct global summary counts", async () => {
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(310) });
+describe("Alerts page", () => {
+  it("1. 310 active inventory alerts produce correct current summary counts", async () => {
+    respondWith(makeAlerts(310));
     await renderAndLoad();
-
     await waitFor(() => {
-      expect(getSummaryCardValue("UNREAD ALERTS")).toBe("310");
-      expect(getSummaryCardValue("CRITICAL ISSUES")).toBe("310");
-      expect(getSummaryCardValue("INVENTORY ALERTS")).toBe("310");
-      expect(getSummaryCardValue("ORDER ALERTS")).toBe("0");
+      expect(summaryValue("NEEDS ATTENTION")).toBe("310");
+      expect(summaryValue("OUT OF STOCK")).toBe("310");
+      expect(summaryValue("RUNNING LOW")).toBe("0");
+      expect(summaryValue("PENDING ACTIONS")).toBe("0");
     });
   });
 
-  it("2. Category filter returns only matching category", async () => {
-    getAlertsMock.mockResolvedValue({
-      data: [
-        { id: "rm-1", name: "Raw Material Item", currentStock: 0, minimumStock: 10, category: "RAW_MATERIAL" },
-        { id: "fg-1", name: "Finished Good Item", currentStock: 0, minimumStock: 10, category: "FINISHED_GOOD" },
-      ],
-    });
-
+  it("2. Stock filter returns only inventory alerts", async () => {
+    respondWith([
+      ...makeAlerts(1, () => ({ id: "stock-1", title: "Raw Material Item" })),
+      ...makeAlerts(1, () => ({ id: "order-1", type: "ORDER", severity: "WARNING", title: "Order Item" })),
+    ]);
     await renderAndLoad();
-    await waitFor(() => expect(screen.getAllByText("Mark Read").length).toBe(2));
-
-    fireEvent.click(screen.getByRole("button", { name: "Raw Material" }));
-
-    await waitFor(() => {
-      expect(screen.getAllByText("Mark Read").length).toBe(1);
-      expect(screen.getAllByText(/Raw Material Item/).length).toBeGreaterThan(0);
-    });
+    await waitFor(() => expect(screen.getAllByText("Mark Read")).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: /Stock \(1\)/ }));
+    expect(screen.getByText("Raw Material Item")).toBeInTheDocument();
+    expect(screen.queryByText("Order Item")).not.toBeInTheDocument();
   });
 
-  it("3. Read status filter returns only matching read status", async () => {
-    getAlertsMock.mockResolvedValue({
-      data: [
-        { id: "item-1", name: "ZeroStockItem", currentStock: 0, minimumStock: 10 },
-        { id: "item-2", name: "LowStockItem", currentStock: 5, minimumStock: 10 },
-      ],
-    });
+  it("3. Unread filter excludes an alert after it is marked read", async () => {
+    respondWith(makeAlerts(2));
     await renderAndLoad();
-    await waitFor(() => expect(screen.getAllByText("Mark Read").length).toBe(2));
-
-    fireEvent.click(screen.getAllByText("Mark Read")[0]); // mark item-1 read
-
-    fireEvent.click(screen.getByRole("button", { name: "Unread" }));
-
-    await waitFor(() => {
-      expect(screen.getAllByText("Mark Read").length).toBe(1);
-    });
+    fireEvent.click((await screen.findAllByText("Mark Read"))[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Unread \(1\)/ }));
+    await waitFor(() => expect(screen.getAllByText("Mark Read")).toHaveLength(1));
   });
 
-  it("4. Status=Read with zero read alerts shows 'No Alerts Match Your Filters', not the all-clear state", async () => {
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(310) });
+  it("4. A zero-match filter is distinct from all-clear and leaves global summary unchanged", async () => {
+    respondWith(makeAlerts(3));
     await renderAndLoad();
-    await waitFor(() => expect(getSummaryCardValue("UNREAD ALERTS")).toBe("310"));
-
-    fireEvent.click(screen.getByRole("button", { name: "Read" }));
-
-    await waitFor(() => {
-      expect(screen.getByText("No Alerts Match Your Filters")).toBeInTheDocument();
-      expect(screen.queryByText("All Clear — No Active Alerts")).not.toBeInTheDocument();
-      // Global summary must remain unaffected by the filters.
-      expect(getSummaryCardValue("UNREAD ALERTS")).toBe("310");
-      expect(getSummaryCardValue("CRITICAL ISSUES")).toBe("310");
-      expect(getSummaryCardValue("INVENTORY ALERTS")).toBe("310");
-    });
+    await waitFor(() => expect(summaryValue("NEEDS ATTENTION")).toBe("3"));
+    fireEvent.click(screen.getByRole("button", { name: /Orders \(0\)/ }));
+    expect(screen.getByText("No alerts match your view")).toBeInTheDocument();
+    expect(screen.queryByText("All Clear — No active alerts")).not.toBeInTheDocument();
+    expect(summaryValue("NEEDS ATTENTION")).toBe("3");
+    expect(summaryValue("OUT OF STOCK")).toBe("3");
   });
 
-  it("5. Genuinely zero active alerts shows 'All Clear — No Active Alerts'", async () => {
-    getAlertsMock.mockResolvedValue({ data: [] });
+  it("5. Genuinely zero active alerts shows the all-clear state", async () => {
+    respondWith([]);
     await renderAndLoad();
-
-    await waitFor(() => {
-      expect(screen.getByText("All Clear — No Active Alerts")).toBeInTheDocument();
-      expect(screen.queryByText("No Alerts Match Your Filters")).not.toBeInTheDocument();
-    });
+    expect(screen.getByText("All Clear — No active alerts")).toBeInTheDocument();
+    expect(screen.queryByText("No alerts match your view")).not.toBeInTheDocument();
   });
 
-  it("6. Marking one alert read persists after a simulated refresh (remount)", async () => {
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(3) });
+  it("6. Marking one alert read persists after a simulated server refresh", async () => {
+    let alerts = makeAlerts(3);
+    getAlertsMock.mockImplementation(() => Promise.resolve({ data: { data: alerts } }));
+    markAsReadMock.mockImplementation((id: string) => {
+      alerts = alerts.map((a) => a.id === id ? { ...a, isRead: true } : a);
+      return Promise.resolve({ success: true });
+    });
     const user = userEvent.setup();
     const { unmount } = await renderAndLoad();
-    await waitFor(() => expect(screen.getAllByText("Mark Read").length).toBe(3));
-
-    await user.click(screen.getAllByText("Mark Read")[0]);
-    await waitFor(() => expect(screen.getAllByText("Mark Read").length).toBe(2));
-
+    await user.click((await screen.findAllByText("Mark Read"))[0]);
+    await waitFor(() => expect(screen.getAllByText("Mark Read")).toHaveLength(2));
     unmount();
-    getAlertsMock.mockClear();
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(3) });
-
     await renderAndLoad();
-    await waitFor(() => expect(screen.getAllByText("Mark Read").length).toBe(2));
+    await waitFor(() => expect(screen.getAllByText("Mark Read")).toHaveLength(2));
+    expect(markAsReadMock).toHaveBeenCalledWith("alert-0");
   });
 
-  it("7. Mark All Read persists after a simulated refresh (remount)", async () => {
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(5) });
+  it("7. Mark All Read persists after a simulated server refresh", async () => {
+    let alerts = makeAlerts(5);
+    getAlertsMock.mockImplementation(() => Promise.resolve({ data: { data: alerts } }));
+    markAllAsReadMock.mockImplementation(() => {
+      alerts = alerts.map((a) => ({ ...a, isRead: true }));
+      return Promise.resolve({ success: true });
+    });
     const user = userEvent.setup();
     const { unmount } = await renderAndLoad();
-    await waitFor(() => expect(screen.getAllByText("Mark Read").length).toBe(5));
-
     await user.click(screen.getByRole("button", { name: /Mark All Read/i }));
     await waitFor(() => expect(screen.queryByText("Mark Read")).not.toBeInTheDocument());
-
     unmount();
-    getAlertsMock.mockClear();
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(5) });
-
     await renderAndLoad();
-    await waitFor(() => {
-      expect(screen.queryByText("Mark Read")).not.toBeInTheDocument();
-      expect(getSummaryCardValue("UNREAD ALERTS")).toBe("0");
-    });
+    await waitFor(() => expect(screen.queryByText("Mark Read")).not.toBeInTheDocument());
   });
 
   it("8. Unread count decreases correctly when marking alerts read", async () => {
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(5) });
+    respondWith(makeAlerts(5));
     const user = userEvent.setup();
     await renderAndLoad();
-    await waitFor(() => expect(getSummaryCardValue("UNREAD ALERTS")).toBe("5"));
-
-    await user.click(screen.getAllByText("Mark Read")[0]);
-
-    await waitFor(() => {
-      expect(getSummaryCardValue("UNREAD ALERTS")).toBe("4");
-    });
+    await user.click((await screen.findAllByText("Mark Read"))[0]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Unread (4)" })).toBeInTheDocument());
   });
 
-  it("9. Reading an alert does not change the active inventory condition (Critical/Inventory counts unaffected)", async () => {
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(5) });
+  it("9. Reading alerts does not change active operational summary counts", async () => {
+    respondWith(makeAlerts(5));
     const user = userEvent.setup();
     await renderAndLoad();
-    await waitFor(() => expect(screen.getAllByText("Mark Read").length).toBe(5));
-
     await user.click(screen.getByRole("button", { name: /Mark All Read/i }));
-
-    await waitFor(() => {
-      expect(getSummaryCardValue("UNREAD ALERTS")).toBe("0");
-      // Critical Issues and Inventory Alerts must both still read 5 — the
-      // underlying stock condition hasn't changed just because it was read.
-      expect(getSummaryCardValue("CRITICAL ISSUES")).toBe("5");
-      expect(getSummaryCardValue("INVENTORY ALERTS")).toBe("5");
-    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Unread (0)" })).toBeInTheDocument());
+    expect(summaryValue("NEEDS ATTENTION")).toBe("5");
+    expect(summaryValue("OUT OF STOCK")).toBe("5");
   });
 
   it("10. Refresh does not create duplicate alert rows", async () => {
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(4) });
+    respondWith(makeAlerts(4));
     const user = userEvent.setup();
     await renderAndLoad();
-    await waitFor(() => expect(screen.getAllByText("Mark Read").length).toBe(4));
-
+    await waitFor(() => expect(screen.getAllByText("Mark Read")).toHaveLength(4));
     await user.click(screen.getByTitle("Refresh alerts"));
     await waitFor(() => expect(getAlertsMock).toHaveBeenCalledTimes(2));
-
-    expect(screen.getAllByText("Mark Read").length).toBe(4);
+    expect(screen.getAllByText("Mark Read")).toHaveLength(4);
   });
 
-  it("11. Live monitoring polls fetchAlerts once per 60 seconds", async () => {
+  it("11. Search sends one trimmed API request after the debounce", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(2) });
-    const user = userEvent.setup({ delay: null });
+    respondWith(makeAlerts(2));
     render(<AlertsPage />);
     await vi.waitFor(() => expect(getAlertsMock).toHaveBeenCalledTimes(1));
-
-    await user.click(screen.getByRole("button", { name: /Live Monitoring/i }));
-
-    await vi.advanceTimersByTimeAsync(60000);
-    await vi.waitFor(() => expect(getAlertsMock).toHaveBeenCalledTimes(2));
-
-    await vi.advanceTimersByTimeAsync(60000);
-    await vi.waitFor(() => expect(getAlertsMock).toHaveBeenCalledTimes(3));
+    fireEvent.change(screen.getByLabelText("Search alerts"), { target: { value: "  Product 1  " } });
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.waitFor(() => expect(getAlertsMock).toHaveBeenLastCalledWith({ search: "Product 1" }));
+    expect(getAlertsMock).toHaveBeenCalledTimes(2);
   });
 
-  it("12. Live monitoring does not create duplicate intervals on re-render", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(2) });
-    const user = userEvent.setup({ delay: null });
+  it("12. Re-rendering does not create duplicate alert requests", async () => {
+    respondWith(makeAlerts(2));
     const { rerender } = render(<AlertsPage />);
-    await vi.waitFor(() => expect(getAlertsMock).toHaveBeenCalledTimes(1));
-
-    await user.click(screen.getByRole("button", { name: /Live Monitoring/i }));
+    await waitFor(() => expect(getAlertsMock).toHaveBeenCalledTimes(1));
     rerender(<AlertsPage />);
     rerender(<AlertsPage />);
-
-    await vi.advanceTimersByTimeAsync(60000);
-    // Exactly one extra fetch from the single interval, not one per re-render.
-    await vi.waitFor(() => expect(getAlertsMock).toHaveBeenCalledTimes(2));
-  });
-
-  it("13. Turning Live Monitoring off stops polling", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    getAlertsMock.mockResolvedValue({ data: makeInventoryItems(2) });
-    const user = userEvent.setup({ delay: null });
-    render(<AlertsPage />);
-    await vi.waitFor(() => expect(getAlertsMock).toHaveBeenCalledTimes(1));
-
-    const liveBtn = screen.getByRole("button", { name: /Live Monitoring/i });
-    await user.click(liveBtn); // on
-    await user.click(liveBtn); // off
-
-    await vi.advanceTimersByTimeAsync(120000);
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(getAlertsMock).toHaveBeenCalledTimes(1);
   });
 
-  it("14. Franchise scope is passed to the API; HQ/global scope omits it", async () => {
-    getAlertsMock.mockResolvedValue({ data: [] });
-
-    setAuthUser({ id: "f-admin", role: "FRANCHISE_ADMIN", franchiseId: "fr-42" });
-    const { unmount } = await renderAndLoad();
-    expect(getAlertsMock).toHaveBeenCalledWith({ franchiseId: "fr-42" });
-    unmount();
-
-    getAlertsMock.mockClear();
-    setAuthUser({ id: "super-1", role: "SUPER_ADMIN" });
-    await renderAndLoad();
-    expect(getAlertsMock).toHaveBeenCalledWith(undefined);
+  it("13. Clearing search returns to the unfiltered API request", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    respondWith(makeAlerts(2));
+    render(<AlertsPage />);
+    await vi.waitFor(() => expect(getAlertsMock).toHaveBeenCalledTimes(1));
+    const search = screen.getByLabelText("Search alerts");
+    fireEvent.change(search, { target: { value: "Product" } });
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.waitFor(() => expect(getAlertsMock).toHaveBeenCalledTimes(2));
+    fireEvent.change(search, { target: { value: "" } });
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.waitFor(() => expect(getAlertsMock).toHaveBeenCalledTimes(3));
+    expect(getAlertsMock).toHaveBeenLastCalledWith({});
   });
 
-  it("15. Stable IDs preserve read state even when the fetch order/shape changes", async () => {
-    const first = makeInventoryItems(3);
-    getAlertsMock.mockResolvedValue({ data: first });
+  it("14. Franchise scope is passed to alert APIs; HQ/global scope omits it", async () => {
+    respondWith([]);
+    mockUser = { id: "f-admin", role: "FRANCHISE_ADMIN", franchiseId: "fr-42" };
+    const { unmount } = await renderAndLoad();
+    expect(getAlertsMock).toHaveBeenCalledWith({ franchiseId: "fr-42" });
+    expect(getSummaryMock).toHaveBeenCalledWith({ franchiseId: "fr-42" });
+    unmount();
+    getAlertsMock.mockClear(); getSummaryMock.mockClear();
+    mockUser = { id: "super-1", role: "SUPER_ADMIN" };
+    await renderAndLoad();
+    expect(getAlertsMock).toHaveBeenCalledWith({});
+    expect(getSummaryMock).toHaveBeenCalledWith(undefined);
+  });
+
+  it("15. Stable IDs preserve server read state when fetch order changes", async () => {
+    let alerts = makeAlerts(3);
+    getAlertsMock.mockImplementation(() => Promise.resolve({ data: { data: alerts } }));
+    markAsReadMock.mockImplementation((id: string) => {
+      alerts = alerts.map((a) => a.id === id ? { ...a, isRead: true } : a);
+      return Promise.resolve({ success: true });
+    });
     const user = userEvent.setup();
     const { unmount } = await renderAndLoad();
-    await waitFor(() => expect(screen.getAllByText("Mark Read").length).toBe(3));
-
-    await user.click(screen.getAllByText("Mark Read")[0]); // marks item-0 read
-    await waitFor(() => expect(screen.getAllByText("Mark Read").length).toBe(2));
-
+    await user.click((await screen.findAllByText("Mark Read"))[0]);
+    await waitFor(() => expect(screen.getAllByText("Mark Read")).toHaveLength(2));
     unmount();
-
-    // Re-fetch returns the same stable IDs but in reversed order plus one
-    // brand-new alert — read state must follow item-0 by ID, not by index.
-    const reordered = [...first].reverse().concat(makeInventoryItems(1, () => ({ id: "item-new" })));
-    getAlertsMock.mockClear();
-    getAlertsMock.mockResolvedValue({ data: reordered });
-
+    alerts = [...alerts].reverse().concat(makeAlerts(1, () => ({ id: "alert-new" })));
     await renderAndLoad();
-    await waitFor(() => {
-      // 4 total alerts, item-0 still read -> 3 "Mark Read" buttons remain.
-      expect(screen.getAllByText("Mark Read").length).toBe(3);
-    });
+    await waitFor(() => expect(screen.getAllByText("Mark Read")).toHaveLength(3));
+  });
+
+  it("16. Mark-read API failure rolls back and reports an error", async () => {
+    respondWith(makeAlerts(1));
+    markAsReadMock.mockRejectedValue(new Error("offline"));
+    const user = userEvent.setup();
+    await renderAndLoad();
+    await user.click(await screen.findByText("Mark Read"));
+    await waitFor(() => expect(screen.getByText("Mark Read")).toBeInTheDocument());
+    expect(toastErrorMock).toHaveBeenCalledWith("Failed to mark alert as read");
+  });
+
+  it("17. Mark-all failure rolls back, reports an error, and uses franchise scope", async () => {
+    mockUser = { id: "f-admin", role: "FRANCHISE_ADMIN", franchiseId: "fr-42" };
+    respondWith(makeAlerts(2));
+    markAllAsReadMock.mockRejectedValue(new Error("offline"));
+    const user = userEvent.setup();
+    await renderAndLoad();
+    await user.click(screen.getByRole("button", { name: /Mark All Read/i }));
+    await waitFor(() => expect(screen.getAllByText("Mark Read")).toHaveLength(2));
+    expect(markAllAsReadMock).toHaveBeenCalledWith({ franchiseId: "fr-42" });
+    expect(toastErrorMock).toHaveBeenCalledWith("Failed to mark all alerts as read");
   });
 });

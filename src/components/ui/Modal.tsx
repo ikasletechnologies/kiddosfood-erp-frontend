@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Minus } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -25,30 +25,54 @@ const sizes = {
   '2xl': 'max-w-2xl'
 };
 
+const openDialogs: symbol[] = [];
+let previousBodyOverflow = '';
+
+export function registerDialog(id: symbol) {
+  if (openDialogs.length === 0) previousBodyOverflow = document.body.style.overflow;
+  openDialogs.push(id);
+  document.body.style.overflow = 'hidden';
+}
+
+export function unregisterDialog(id: symbol) {
+  const index = openDialogs.lastIndexOf(id);
+  if (index !== -1) openDialogs.splice(index, 1);
+  if (openDialogs.length === 0) document.body.style.overflow = previousBodyOverflow;
+}
+
+export function isTopDialog(id: symbol) {
+  return openDialogs[openDialogs.length - 1] === id;
+}
+
 export function Modal({ isOpen, onClose, title, children, footer, size = 'md', hideHeader, zIndex, onMinimize }: ModalProps) {
   const [mounted, setMounted] = useState(false);
+  const dialogId = useRef(Symbol('modal'));
+  const onCloseRef = useRef(onClose);
+
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     setMounted(true);
-    
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const id = dialogId.current;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
+      if (e.key === 'Escape' && isTopDialog(id)) {
+        onCloseRef.current();
       }
     };
 
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
-    } else {
-      document.body.style.overflow = 'unset';
-    }
+    registerDialog(id);
+    window.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      document.body.style.overflow = 'unset';
+      unregisterDialog(id);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen || !mounted) return null;
 

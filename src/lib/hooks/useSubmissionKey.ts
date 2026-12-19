@@ -1,13 +1,7 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-
-function newKey(): string {
-  // randomUUID only exists on https / localhost; the ERP is also opened over plain LAN http.
-  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
-}
+import { safeRandomUUID } from "@/lib/uuid";
 
 /**
  * One idempotency key per document the user means to create. Retrying the same
@@ -21,7 +15,7 @@ export function useSubmissionKey() {
     () => ({
       keyFor(payload: unknown): string {
         const details = JSON.stringify(payload);
-        if (current.current?.details !== details) current.current = { key: newKey(), details };
+        if (current.current?.details !== details) current.current = { key: safeRandomUUID(), details };
         return current.current!.key;
       },
       done() {

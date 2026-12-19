@@ -106,6 +106,8 @@ export default function WastagePage() {
           const hqWarehouse = hqFranchise ? warehouseList.find((w: any) => w.franchiseId === hqFranchise.id) : undefined;
           const fallback = [...warehouseList].sort((a: any, b: any) => a.name.localeCompare(b.name))[0];
           setSelectedWarehouseId((hqWarehouse || fallback).id);
+        } else {
+          setLoading(false);
         }
       } catch (err) {
         toast.error("Failed to load initial data");
@@ -130,7 +132,10 @@ export default function WastagePage() {
   };
 
   const loadData = async () => {
-    if (!selectedWarehouseId) return;
+    if (!selectedWarehouseId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const wRes = await wasteApi.getAll({ warehouseId: selectedWarehouseId });
