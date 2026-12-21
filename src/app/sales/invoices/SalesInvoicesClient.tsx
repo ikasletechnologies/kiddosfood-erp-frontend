@@ -27,7 +27,7 @@ import { exportReportToExcel } from "@/lib/excelExport";
 import LotSelector, { LotLineControl } from "@/components/sales/LotSelector";
 import { applyLotSelection, catalogPrice, currentLotQuantities, LotAllocation } from "@/lib/lot-pricing";
 import { canViewCost } from "@/lib/profit-estimate";
-import { calculateSalesInvoiceLine, displayPrice, rateWithoutTax } from "@/lib/sales-invoice-calculations";
+import { calculateSalesInvoiceLine, displayPrice, MASTER_PRICE_HINT, rateWithoutTax, savedLineTaxRate } from "@/lib/sales-invoice-calculations";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeById, matchesSearch, NO_MATCH_TEXT } from "@/lib/search";
 import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
@@ -1611,9 +1611,10 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
           stateOfSupply: pOrder.stateOfSupply,
           poNumber: pOrder.invoiceNum ? (pOrder.invoiceNum.startsWith('INV') ? pOrder.invoiceNum : `INV-${pOrder.invoiceNum}`) : undefined,
           createdAt: printingInvoice.createdAt,
+          // The delivery charge is on the order; without it here the print
+          // showed it as "Other Charges" or folded it into the round-off.
+          freightCost: Number(pOrder.deliveryCharge || pOrder.shippingAmount || pOrder.freightCost || 0),
           items: (pOrder.orderItems || []).map((it: any) => {
-            const gross = (Number(it.quantity) || 0) * (Number(it.price) || 0);
-            const taxable = gross * (1 - (Number(it.discountPct) || 0) / 100);
             return {
               itemName: it.product?.name || "Unknown Item",
               sku: it.product?.sku || undefined,
@@ -1622,7 +1623,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
               price: it.price,
               discountPct: Number(it.discountPct) || 0,
               // Rate the saved line tax was actually charged at.
-              gstRate: it.product?.taxPercent ?? (taxable > 0 ? Math.round((Number(it.taxAmount) || 0) / taxable * 10000) / 100 : 0),
+              gstRate: savedLineTaxRate(it, it.product?.taxPercent) ?? 0,
               hsnCode: it.product?.hsnCode || '—'
             };
           })
@@ -1879,11 +1880,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                         <td className="px-4 py-2.5 text-right font-mono text-gray-500 dark:text-slate-400">{discountVal}</td>
                         <td className="px-4 py-2.5 text-center text-gray-500 dark:text-slate-400">
                           {(() => {
-                            // Order lines often store only the tax amount — derive the rate from it.
-                            const stored = it.taxPercent ?? it.gstRate ?? it.product?.taxPercent;
-                            if (stored !== undefined && stored !== null) return `${Number(stored)}%`;
-                            const base = Number(it.price || 0) * Number(it.quantity || 0);
-                            return base > 0 && it.taxAmount != null ? `${Math.round((Number(it.taxAmount) / base) * 1000) / 10}%` : "—";
+                            // Saved lines keep the tax amount, not the rate — the rate is the one that tax was charged at.
+                            const rate = savedLineTaxRate(it, it.taxPercent ?? it.gstRate ?? it.product?.taxPercent);
+                            return rate != null ? `${rate}%` : "—";
                           })()}
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono text-gray-600 dark:text-slate-300">₹{Number(it.taxAmount || 0).toFixed(2)}</td>
@@ -2458,7 +2457,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                             value={item.rate ? displayPrice(item.rate, item.taxPct, withTax) : ""}
                             placeholder="0"
                             onChange={e => updateItem(idx, "rate", rateWithoutTax(Number(e.target.value), item.taxPct, withTax))}
-                            className="w-full text-sm text-gray-700 dark:text-white text-right outline-none bg-transparent"
+                            readOnly={!!item.productId}
+                            title={item.productId ? MASTER_PRICE_HINT : undefined}
+                            className="w-full text-sm text-gray-700 dark:text-white text-right outline-none bg-transparent read-only:cursor-not-allowed read-only:text-gray-500 dark:read-only:text-slate-400"
                           />
                         </td>
 
@@ -2484,7 +2485,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                               updateItem(idx, "taxLabel", label);
                               updateItem(idx, "taxPct", val);
                             }}
-                            className="w-full text-xs text-gray-700 dark:text-slate-200 outline-none bg-transparent cursor-pointer"
+                            disabled={!!item.productId}
+                            title={item.productId ? MASTER_PRICE_HINT : undefined}
+                            className="w-full text-xs text-gray-700 dark:text-slate-200 outline-none bg-transparent cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                           >
                             {TAX_OPTIONS.map((t, index) => <option key={index} value={t.label} className="dark:bg-card">{t.label}</option>)}
                           </select>

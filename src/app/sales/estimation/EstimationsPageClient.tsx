@@ -18,6 +18,7 @@ import AddPartyModal from "@/components/modals/AddPartyModal";
 import AddInventoryProductForm from "@/components/modules/inventory/AddInventoryProductForm";
 import GSTInvoice from "@/components/documents/GSTInvoice";
 import { formatDate, roundMoney, calculateSalesDocumentTotals, formatERPNumber } from "@/lib/utils";
+import { MASTER_PRICE_HINT } from "@/lib/sales-invoice-calculations";
 import { loadUnicodeFont } from "@/lib/pdfFonts";
 import LotSelector, { LotLineControl } from "@/components/sales/LotSelector";
 import { applyLotSelection, catalogPrice, currentLotQuantities, LotAllocation } from "@/lib/lot-pricing";
@@ -2013,7 +2014,9 @@ export default function EstimationsPageClient({
                               min={0}
                               value={item.rate === 0 ? "" : item.rate}
                               onChange={e => updateItem(idx, "rate", Number(e.target.value))}
-                              className="w-full pl-6 pr-2 py-1.5 border border-gray-200 dark:border-white/10 rounded-lg text-sm text-right outline-none focus:border-orange-400 bg-white dark:bg-[#13151f] text-gray-800 dark:text-white"
+                              readOnly={!!item.productId}
+                              title={item.productId ? MASTER_PRICE_HINT : undefined}
+                              className="w-full pl-6 pr-2 py-1.5 border border-gray-200 dark:border-white/10 rounded-lg text-sm text-right outline-none focus:border-orange-400 bg-white dark:bg-[#13151f] text-gray-800 dark:text-white read-only:cursor-not-allowed read-only:bg-gray-50 dark:read-only:bg-white/5"
                             />
                           </div>
                         </td>
@@ -2045,7 +2048,9 @@ export default function EstimationsPageClient({
                               updateItem(idx, "taxLabel", label);
                               updateItem(idx, "taxPct", val);
                             }}
-                            className="w-full px-2 py-1.5 border border-gray-200 dark:border-white/10 rounded-lg text-sm bg-white dark:bg-[#13151f] text-gray-800 dark:text-white outline-none focus:border-orange-400 cursor-pointer"
+                            disabled={!!item.productId}
+                            title={item.productId ? MASTER_PRICE_HINT : undefined}
+                            className="w-full px-2 py-1.5 border border-gray-200 dark:border-white/10 rounded-lg text-sm bg-white dark:bg-[#13151f] text-gray-800 dark:text-white outline-none focus:border-orange-400 cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-50 dark:disabled:bg-white/5"
                           >
                             {TAX_OPTIONS.map((o, index) => (
                               <option key={index} value={o.label} className="dark:bg-card">{o.label}</option>
@@ -2518,7 +2523,9 @@ export default function EstimationsPageClient({
                             type="number"
                             value={it.rate || ""}
                             onChange={e => updateItem(idx, "rate", parseFloat(e.target.value) || 0)}
-                            className="w-20 px-2 py-1 text-right bg-transparent border border-gray-200 dark:border-white/10 rounded outline-none focus:border-[#f58220] font-mono"
+                            readOnly={!!it.productId}
+                            title={it.productId ? MASTER_PRICE_HINT : undefined}
+                            className="w-20 px-2 py-1 text-right bg-transparent border border-gray-200 dark:border-white/10 rounded outline-none focus:border-[#f58220] font-mono read-only:cursor-not-allowed read-only:text-gray-500"
                           />
                         </td>
                         <td className="px-3 py-2 text-right">
@@ -2532,7 +2539,9 @@ export default function EstimationsPageClient({
                           <select
                             value={it.taxPct}
                             onChange={e => updateItem(idx, "taxPct", parseFloat(e.target.value) || 0)}
-                            className="w-full px-2 py-1 bg-transparent border border-gray-200 dark:border-white/10 rounded outline-none focus:border-[#f58220] text-xs font-medium"
+                            disabled={!!it.productId}
+                            title={it.productId ? MASTER_PRICE_HINT : undefined}
+                            className="w-full px-2 py-1 bg-transparent border border-gray-200 dark:border-white/10 rounded outline-none focus:border-[#f58220] text-xs font-medium disabled:cursor-not-allowed disabled:opacity-70"
                           >
                             {TAX_OPTIONS.map(t => (
                               <option key={t.label} value={t.value}>{t.label}</option>

@@ -14,6 +14,7 @@ import { useAttachments, AttachmentList } from "@/components/common/Attachments"
 import { useToast } from "@/context/ToastContext";
 import api from "@/lib/api/base";
 import { formatDate, calculateSalesDocumentTotals, roundMoney } from "@/lib/utils";
+import { MASTER_PRICE_HINT } from "@/lib/sales-invoice-calculations";
 import GSTInvoice from "@/components/documents/GSTInvoice";
 import { useAuth } from "@/context/AuthContext";
 import { canViewCost, useProfitEstimate } from "@/lib/profit-estimate";
@@ -1420,7 +1421,9 @@ export default function SalesOrdersPage() {
                             min={0}
                             value={it.rate || ""}
                             onChange={e => updateItem(idx, "rate", Number(e.target.value) || 0)}
-                            className="w-full pl-6 pr-2 py-1.5 border border-gray-200 dark:border-white/10 rounded-md text-sm text-right outline-none focus:border-orange-400 bg-white dark:bg-[#13151f] text-gray-800 dark:text-white"
+                            readOnly={!!it.productId}
+                            title={it.productId ? MASTER_PRICE_HINT : undefined}
+                            className="w-full pl-6 pr-2 py-1.5 border border-gray-200 dark:border-white/10 rounded-md text-sm text-right outline-none focus:border-orange-400 bg-white dark:bg-[#13151f] text-gray-800 dark:text-white read-only:cursor-not-allowed read-only:bg-gray-50 dark:read-only:bg-white/5"
                             placeholder="0.00"
                           />
                         </div>
@@ -1452,7 +1455,9 @@ export default function SalesOrdersPage() {
                             updateItem(idx, "taxPct", val);
                             updateItem(idx, "taxLabel", opt?.label || "NONE");
                           }}
-                          className="w-full px-2 py-1.5 border border-gray-200 dark:border-white/10 rounded-md text-sm bg-white dark:bg-[#13151f] text-gray-800 dark:text-white outline-none focus:border-orange-400 cursor-pointer"
+                          disabled={!!it.productId}
+                          title={it.productId ? MASTER_PRICE_HINT : undefined}
+                          className="w-full px-2 py-1.5 border border-gray-200 dark:border-white/10 rounded-md text-sm bg-white dark:bg-[#13151f] text-gray-800 dark:text-white outline-none focus:border-orange-400 cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-50 dark:disabled:bg-white/5"
                         >
                           {taxOptionsFor(isSameState).map(t => <option key={t.label} value={t.value}>{t.label}</option>)}
                         </select>
@@ -1598,7 +1603,9 @@ export default function SalesOrdersPage() {
                             value={it.rate || ""}
                             onChange={e => updateItem(idx, "rate", Number(e.target.value) || 0)}
                             placeholder="0.00"
-                            className="w-full py-2 pl-1 pr-2 bg-transparent outline-none text-xs font-bold font-mono text-gray-800 dark:text-white"
+                            readOnly={!!it.productId}
+                            title={it.productId ? MASTER_PRICE_HINT : undefined}
+                            className="w-full py-2 pl-1 pr-2 bg-transparent outline-none text-xs font-bold font-mono text-gray-800 dark:text-white read-only:cursor-not-allowed read-only:text-gray-500"
                           />
                         </div>
                       </div>
@@ -1612,7 +1619,9 @@ export default function SalesOrdersPage() {
                             updateItem(idx, "taxPct", val);
                             updateItem(idx, "taxLabel", opt?.label || "NONE");
                           }}
-                          className="w-full py-2 px-2 bg-white dark:bg-[#13151f] rounded-xl outline-none text-xs font-bold text-gray-700 dark:text-slate-300 text-center border border-gray-200 dark:border-white/10 focus:border-orange-400 cursor-pointer"
+                          disabled={!!it.productId}
+                          title={it.productId ? MASTER_PRICE_HINT : undefined}
+                          className="w-full py-2 px-2 bg-white dark:bg-[#13151f] rounded-xl outline-none text-xs font-bold text-gray-700 dark:text-slate-300 text-center border border-gray-200 dark:border-white/10 focus:border-orange-400 cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                         >
                           {taxOptionsFor(isSameState).map(t => <option key={t.label} value={t.value}>{t.label}</option>)}
                         </select>

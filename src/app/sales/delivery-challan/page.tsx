@@ -16,6 +16,7 @@ import { customersApi, dealersApi, productsFullApi, franchiseApi, inventoryApi, 
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { formatERPNumber, formatDate, calculateSalesDocumentTotals } from "@/lib/utils";
+import { MASTER_PRICE_HINT } from "@/lib/sales-invoice-calculations";
 import GSTInvoice from "@/components/documents/GSTInvoice";
 import { LotChip } from "@/components/sales/LotSelector";
 import InvoiceLotAllocation from "@/components/sales/InvoiceLotAllocation";
@@ -1772,7 +1773,9 @@ export default function DeliveryChallanPage() {
                             step="0.01"
                             value={it.rate || ""}
                             onChange={e => updateItem(idx, "rate", Number(e.target.value) || 0)}
-                            className="w-full text-xs sm:text-sm text-right outline-none bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg px-2 py-1.5 focus:border-orange-500 text-gray-800 dark:text-white font-mono shadow-2xs"
+                            readOnly={!!it.productId}
+                            title={it.productId ? MASTER_PRICE_HINT : undefined}
+                            className="w-full text-xs sm:text-sm text-right outline-none bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg px-2 py-1.5 focus:border-orange-500 text-gray-800 dark:text-white font-mono shadow-2xs read-only:cursor-not-allowed read-only:bg-gray-50 dark:read-only:bg-white/5"
                             placeholder="0.00"
                           />
                         </td>
@@ -1811,7 +1814,9 @@ export default function DeliveryChallanPage() {
                               updateItem(idx, "taxPct", val);
                               updateItem(idx, "taxLabel", opt?.label || "NONE");
                             }}
-                            className="w-full text-xs text-gray-700 dark:text-white bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg px-1.5 py-1.5 outline-none focus:border-orange-500 cursor-pointer text-center shadow-2xs"
+                            disabled={!!it.productId}
+                            title={it.productId ? MASTER_PRICE_HINT : undefined}
+                            className="w-full text-xs text-gray-700 dark:text-white bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg px-1.5 py-1.5 outline-none focus:border-orange-500 cursor-pointer text-center shadow-2xs disabled:cursor-not-allowed disabled:bg-gray-50 dark:disabled:bg-white/5"
                           >
                             {TAX_OPTIONS.map(t => (
                               <option key={t.label} value={t.value} className="dark:bg-card">{t.label}</option>
