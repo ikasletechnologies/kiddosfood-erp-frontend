@@ -4,7 +4,7 @@ import { purchaseBusinessDate, purchaseFormDateError } from "@/lib/purchase-date
 import React, { createContext, useContext, useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { roundMoney } from "@/lib/utils";
 import { poLineErrors } from "@/lib/po-lines";
-import { advancePlanErrors, computePaymentPlan, DEFAULT_ADVANCE_PLAN, type AdvancePlan } from "@/lib/po-payment-terms";
+import { advancePlanErrors, computePaymentPlan, DEFAULT_ADVANCE_PLAN, PAYMENT_TERMS_REQUIRED, type AdvancePlan } from "@/lib/po-payment-terms";
 
 export interface LineItem {
   id: string;
@@ -129,6 +129,8 @@ export function PurchaseOrderProvider({ children, editId }: { children: React.Re
   const [advancePlan, setAdvancePlan] = useState<AdvancePlan>(DEFAULT_ADVANCE_PLAN);
   const updateAdvancePlan = useCallback((patch: Partial<AdvancePlan>) => setAdvancePlan(prev => ({ ...prev, ...patch })), []);
   const [poStatus, setPoStatus] = useState("DRAFT");
+  // Money already paid on the PO being edited (0 for a new PO).
+  const [alreadyPaid, setAlreadyPaid] = useState(0);
   const [discountAmount, setDiscountAmount] = useState(0);
   const [freightCost, setFreightCost] = useState(0);
   const [internalNotes, setInternalNotes] = useState("");
@@ -171,6 +173,7 @@ export function PurchaseOrderProvider({ children, editId }: { children: React.Re
           }
           if (po.expectedDeliveryDate) { const day = purchaseBusinessDate(new Date(po.expectedDeliveryDate)); setExpectedDeliveryDate(day); setOriginalExpectedDeliveryDate(day); }
           if (po.paymentTerms) setPaymentTerms(po.paymentTerms);
+          setAlreadyPaid(Number(po.paid) || 0);
           if (po.internalNotes) setInternalNotes(po.internalNotes);
           else if (po.notes) setInternalNotes(po.notes);
           if (po.vendorNotes) setVendorNotes(po.vendorNotes);
@@ -440,7 +443,13 @@ export function PurchaseOrderProvider({ children, editId }: { children: React.Re
     
     // Payment plan: vendor credit applied, advance paid now (Advance
     // Payment terms), and the balance paid later against delivery / bill.
-    const payment = computePaymentPlan({ total: finalTotal, creditApplied: appliedAdvance, terms: paymentTerms, plan: advancePlan });
+    // Saving an edit never pays anything: only what was already paid counts.
+    const payment = computePaymentPlan({
+      total: finalTotal,
+      creditApplied: appliedAdvance + alreadyPaid,
+      terms: editId ? undefined : paymentTerms,
+      plan: advancePlan,
+    });
     const balanceDue = payment.payLater;
 
     return {
@@ -455,12 +464,13 @@ export function PurchaseOrderProvider({ children, editId }: { children: React.Re
       roundoff,
       total: finalTotal,
       appliedAdvance,
+      alreadyPaid,
       advanceNow: payment.payNow,
       advanceNowRequested: payment.payNowRequested,
       amountPayable: payment.payable,
       balanceDue
     };
-  }, [items, useAdvance, selectedVendor, discountAmount, freightCost, paymentTerms, advancePlan]);
+  }, [items, useAdvance, selectedVendor, discountAmount, freightCost, paymentTerms, advancePlan, alreadyPaid, editId]);
 
   const errors = useMemo(() => {
     const errs: string[] = [];
@@ -471,6 +481,7 @@ export function PurchaseOrderProvider({ children, editId }: { children: React.Re
     }
     const dateError = purchaseFormDateError(purchaseDate, expectedDeliveryDate, {editId,originalExpectedDeliveryDate,poStatus});
     if (dateError) errs.push(dateError);
+    if (!paymentTerms) errs.push(PAYMENT_TERMS_REQUIRED);
     // Completely blank rows (e.g. an extra empty line) are ignored; partly
     // filled rows must be completed or removed.
     errs.push(...poLineErrors(items));

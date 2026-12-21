@@ -24,6 +24,8 @@ export interface OnlineOrder {
   invoiceNum: string | null;
   /** Set while the website has not heard the latest status. */
   syncError: string | null;
+  /** Null until HQ has had the order on screen. */
+  seenAt: string | null;
   placedAt: string;
   packedAt: string | null;
   shippedAt: string | null;
@@ -43,10 +45,24 @@ export interface OnlineOrderList {
   accounts: { id: string; name: string }[];
 }
 
+/** The website's own numbers, with its own order statuses (PROCESSING = packed). */
+export interface WebsiteDashboard {
+  stats: {
+    totalOrders: number; monthOrders: number; totalCustomers: number; newCustomers: number;
+    totalProducts: number; lowStockProducts: number; totalRevenue: string; monthRevenue: string;
+  };
+  recentOrders: { id: string; orderNumber: string; status: string; paymentStatus: string; total: number; createdAt: string; customerName: string }[];
+  topProducts: { id: string; name: string; totalSold: number }[];
+  ordersByStatus: { status: string; count: number }[];
+}
+
 const action = (id: string, name: string, body?: object) => api.post(`/api/online-orders/${id}/${name}`, body);
 
 export const onlineOrdersApi = {
   list: (params: { status?: string; search?: string; page?: number }) => api.get<OnlineOrderList>('/api/online-orders', { params }),
+  dashboard: () => api.get<WebsiteDashboard>('/api/online-orders/dashboard'),
+  unseen: () => api.get<{ count: number }>('/api/online-orders/unseen'),
+  markSeen: (ids: string[]) => api.post<{ count: number }>('/api/online-orders/seen', { ids }),
   recheck: (id: string) => action(id, 'recheck'),
   pack: (id: string) => action(id, 'pack'),
   ship: (id: string, body: { courierName?: string; trackingNumber?: string; accountId?: string }) => action(id, 'ship', body),

@@ -1,5 +1,6 @@
 "use client";
 
+import { packSizeLabel } from "@/lib/product-variant-label";
 import { useState, useEffect, useCallback } from "react";
 import { X,
   Package, Plus, Search, IndianRupee,
@@ -148,6 +149,7 @@ export default function ProductsPage() {
               <h3 className="font-black text-slate-900 text-base leading-tight mb-1 group-hover:text-orange-600 transition-colors line-clamp-1">
                 {product.name}
               </h3>
+              {packSizeLabel(product.sku) && <p className="text-xs font-bold text-orange-600 mb-1">{packSizeLabel(product.sku)}</p>}
 
               <p className="text-[11px] font-medium text-slate-400 line-clamp-2 mb-4 min-h-[1.5rem]">
                 {product.description || "No description provided."}

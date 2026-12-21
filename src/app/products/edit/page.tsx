@@ -430,7 +430,7 @@ function EditProductForm() {
       </div>
       
       {/* Mobile Actions */}
-      <div className="fixed bottom-6 left-6 right-6 md:hidden flex gap-3">
+      <div className="mt-6 pr-16 md:hidden flex gap-3">
         <button 
           onClick={handleDelete}
           className="p-5 bg-red-500 text-white rounded-[2rem] shadow-2xl shadow-red-500/40"

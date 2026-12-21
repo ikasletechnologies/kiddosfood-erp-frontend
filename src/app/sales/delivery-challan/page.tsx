@@ -1962,8 +1962,8 @@ export default function DeliveryChallanPage() {
           </div>
         </div>
 
-        {/* 5. ACTION BAR */}
-        <div className="bg-white dark:bg-card border-t border-gray-200 dark:border-white/5 px-4 sm:px-6 py-3.5 flex items-center justify-between shrink-0 shadow-2xs w-full min-w-0 sticky bottom-0 z-30">
+        {/* At the end of the page, so it never covers the form; the right space is for the chat button */}
+        <div className="bg-white dark:bg-card border-t border-gray-200 dark:border-white/5 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0 shadow-2xs w-full min-w-0">
           <button
             type="button"
             onClick={() => { setView("list"); resetForm(); }}
@@ -1971,7 +1971,7 @@ export default function DeliveryChallanPage() {
           >
             Cancel
           </button>
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 pr-16">
             <button
               type="button"
               onClick={() => handleSave("DRAFT")}

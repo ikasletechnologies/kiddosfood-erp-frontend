@@ -224,6 +224,7 @@ export const franchiseProductRequestsApi = {
 export interface InventoryDemandItem {
   productId: string;
   productName: string;
+  category?: string | null;
   sku: string;
   unit: string;
   // The underlying InventoryItem.id at HQ for this SKU, if one exists —

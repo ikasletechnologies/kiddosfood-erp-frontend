@@ -76,8 +76,8 @@ export default function PaymentTermsPanel() {
 
   if (!paymentTerms) {
     return (
-      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <Info size={14} className="shrink-0" /> Select payment terms to plan the vendor payment (pay now / pay later).
+      <div className="flex items-center gap-2 text-xs font-semibold text-rose-600 dark:text-rose-400">
+        <Info size={14} className="shrink-0" /> Payment terms are required. Select them above to plan the vendor payment (pay now / pay later).
       </div>
     );
   }
@@ -87,13 +87,14 @@ export default function PaymentTermsPanel() {
   const dueDate = netDueDate(dueBase, paymentTerms);
   const advanceErrors = showInputs ? errors.filter(e => /advance|account|payment mode|Insufficient|payable/i.test(e)) : [];
   const payNow = totals.advanceNow || 0;
+  const alreadyPaid = totals.alreadyPaid || 0;
   const payLater = totals.balanceDue || 0;
   const payable = totals.amountPayable ?? totals.total;
   const payNowPct = payable > 0 ? Math.round((payNow / payable) * 1000) / 10 : 0;
 
   const laterLabel = dueDays !== null
     ? (dueDate ? `Due by ${fmtDMY(dueDate)} (${dueDays} days after ${expectedDeliveryDate ? "delivery" : "PO date"})` : `Due ${dueDays} days after delivery`)
-    : paymentTerms === "ADVANCE_100" ? "Nothing left to pay" : "Payable on delivery / against the vendor bill";
+    : payLater <= 0 && totals.total > 0 ? "Nothing left to pay" : "Payable on delivery / against the vendor bill";
 
   return (
     <div className="space-y-4">
@@ -106,11 +107,18 @@ export default function PaymentTermsPanel() {
             <p className="text-[10px] text-emerald-600 font-semibold mt-0.5">-{formatCurrency(totals.appliedAdvance)} vendor credit applied</p>
           )}
         </div>
+        {editId ? (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 px-4 py-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1"><Wallet size={11} /> Already paid</p>
+            <p className="text-base font-black font-mono text-slate-900 dark:text-white mt-0.5">{formatCurrency(alreadyPaid)}</p>
+          </div>
+        ) : (
         <div className={clsx("rounded-xl border px-4 py-3", payNow > 0 ? "border-orange-200 dark:border-orange-900/50 bg-orange-50/60 dark:bg-orange-950/20" : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40")}>
           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1"><Wallet size={11} /> Pay now (advance)</p>
           <p className={clsx("text-base font-black font-mono mt-0.5", payNow > 0 ? "text-[#f58220]" : "text-slate-400")}>{formatCurrency(payNow)}</p>
           {payNow > 0 && <p className="text-[10px] text-slate-500 mt-0.5">{payNowPct}% of payable</p>}
         </div>
+        )}
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 px-4 py-3">
           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1"><CalendarClock size={11} /> Pay later (balance)</p>
           <p className="text-base font-black font-mono text-slate-900 dark:text-white mt-0.5">{formatCurrency(payLater)}</p>

@@ -1806,8 +1806,8 @@ export default function SalesOrdersPage() {
         </div>
         </fieldset>
 
-        {/* Action Bar */}
-        <div className="bg-white dark:bg-card border-t border-gray-200 dark:border-white/5 px-3 sm:px-6 py-3 flex flex-wrap items-center justify-end gap-2.5 sm:gap-3 shrink-0 sticky bottom-0 z-30 shadow-lg">
+        {/* At the end of the page, so it never covers the form; the right space is for the chat button */}
+        <div className="bg-white dark:bg-card border-t border-gray-200 dark:border-white/5 pl-3 sm:pl-6 pr-20 py-3 flex flex-wrap items-center justify-end gap-2.5 sm:gap-3 shrink-0">
           {readOnly ? (
             <>
               <button

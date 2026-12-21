@@ -24,6 +24,7 @@ import BranchStockDrawer from "./BranchStockDrawer";
 import MinimizedImportWidget from "./MinimizedImportWidget";
 import FinishedGoodsLotsPanel from "./FinishedGoodsLotsPanel";
 import { Modal } from "@/components/ui/Modal";
+import { variantLabel } from "@/lib/product-variant-label";
 import {
   FinishedGoodImportRow, IMPORT_PRICE_COLUMNS, IMPORT_TEMPLATE_HEADERS,
   parseFinishedGoodsRow, previewSkus, toImportPayload
@@ -307,7 +308,7 @@ export default function FinishedGoodsStockClient() {
   const bulkImportButton = (
     <button
               onClick={() => setShowImportModal(true)}
-              className="flex items-center gap-2 px-3 sm:px-4 py-2 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-orange-500 transition-colors cursor-pointer whitespace-nowrap"
+              className="flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-orange-600 text-white text-xs font-bold shadow-sm hover:bg-orange-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Upload size={14} className="shrink-0" />
               <span className="hidden sm:inline">Bulk Import (Excel)</span>
@@ -547,6 +548,7 @@ export default function FinishedGoodsStockClient() {
         return {
           productId: prod.id,
           productName: prod.name,
+          category: prod.category,
           sku: prod.sku || "",
           unit: matchedItems[0]?.unit || "KG",
           hqInventoryItemId: hqItemId,
@@ -938,6 +940,7 @@ export default function FinishedGoodsStockClient() {
                           <h3 className="text-base font-bold text-slate-905 dark:text-white leading-tight">
                             {item.productName}
                           </h3>
+                          {variantLabel(item) && <p className="text-xs font-bold text-orange-600 dark:text-orange-400 uppercase mt-0.5">{variantLabel(item)}</p>}
                           <FinishedGoodsStockBadge available={item.hqAvailableStock} />
                           <p className="text-xs font-mono text-slate-400 mt-1 uppercase tracking-wider">
                             SKU: {item.sku || "N/A"} · UNIT: <strong>{item.unit}</strong>
@@ -1112,6 +1115,7 @@ export default function FinishedGoodsStockClient() {
                                 </span>
                               )}
                             </div>
+                            {variantLabel(item) && <p className="text-[11px] font-bold text-orange-600 dark:text-orange-400 uppercase">{variantLabel(item)}</p>}
                             <p className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">
                               SKU: {item.sku || "N/A"} · Unit: {item.unit}
                             </p>

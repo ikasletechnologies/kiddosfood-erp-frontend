@@ -2667,8 +2667,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             .invoice-items-table td::before { display: block; margin-bottom: 5px; font-size: 10px; color: #64748b; }
           }
         `}</style>
-        {/* Action Bar */}
-        <div className="sticky bottom-0 z-20 bg-white dark:bg-card border-t border-gray-200 dark:border-white/5 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3 shrink-0 shadow-2xs w-full min-w-0">
+        {/* At the end of the page, so it never covers the form; the right space is for the chat button */}
+        <div className="bg-white dark:bg-card border-t border-gray-200 dark:border-white/5 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3 shrink-0 shadow-2xs w-full min-w-0">
           <button
             type="button"
             onClick={handleBack}
@@ -2677,7 +2677,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             Cancel
           </button>
 
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap pr-16">
             <button
               type="button"
               onClick={() => handleSave(true)}

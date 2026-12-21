@@ -9,6 +9,7 @@
 // are never reset or raised automatically. Sales Orders, Estimates, Invoices
 // and POS pick the price for the party type. Prices are stored excl. GST and
 // every change is audited.
+import { variantLabel } from "@/lib/product-variant-label";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronRight, Eye, History, Loader2, Pencil, RefreshCw, Search, SlidersHorizontal, Tags, X } from "lucide-react";
 import { clsx } from "clsx";
@@ -195,7 +196,7 @@ export default function SetPriceClient() {
                 <label className={LABEL}>Product</label>
                 <select className={INPUT} value={filters.productId} onChange={(e) => set("productId", e.target.value)}>
                   <option value="">All</option>
-                  {all.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {all.map((p) => <option key={p.id} value={p.id}>{[p.name, variantLabel(p)].filter(Boolean).join(" · ")}</option>)}
                 </select>
               </div>
               <div>
@@ -268,9 +269,9 @@ export default function SetPriceClient() {
                             </button>
                             <div className="min-w-0">
                               <p className="font-semibold text-gray-900 dark:text-white truncate" title={p.name}>{p.name}</p>
+                              {variantLabel(p) && <p className="text-[11px] font-bold text-orange-600 dark:text-orange-400 uppercase truncate">{variantLabel(p)}</p>}
                               <p className="text-[10px] text-gray-400 truncate">
                                 <span className="font-mono">{p.sku}</span>
-                                {p.packSize ? ` · ${p.packSize}` : ""}
                                 {p.location !== "HQ" ? ` · ${p.location}` : ""}
                                 {` · ${p.lotCount} lot${p.lotCount === 1 ? "" : "s"}`}
                               </p>

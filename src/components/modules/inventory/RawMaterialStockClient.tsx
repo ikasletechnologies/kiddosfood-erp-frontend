@@ -127,7 +127,7 @@ export default function RawMaterialStockClient() {
   const [importRows, setImportRows] = useState<Array<{ name: string; unit: string; error?: string }>>([]);
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState<{ current: number; total: number; percent: number }>({ current: 0, total: 0, percent: 0 });
-  const [importResult, setImportResult] = useState<{ success: number; failed: number } | null>(null);
+  const [importResult, setImportResult] = useState<{ success: number; existing: number; failed: number } | null>(null);
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
@@ -224,25 +224,43 @@ export default function RawMaterialStockClient() {
     const total = validRows.length;
     setImportProgress({ current: 0, total, percent: 0 });
 
-    let success = 0, failed = 0;
+    // Materials already in the ERP (inactive ones too) are skipped, so importing
+    // the same file again adds only its new rows.
+    const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+    let known: Set<string>;
+    try {
+      const res = await rawMaterialsApi.getAll(true, user?.franchiseId, "FINISHED_GOOD");
+      known = new Set((res.data ?? []).map((item: any) => nameKey(item.name || "")));
+    } catch {
+      setImporting(false);
+      toast.error("Could not check the existing materials. Nothing was imported, please try again.");
+      return;
+    }
+
+    let success = 0, existing = 0, failed = 0;
     for (let i = 0; i < validRows.length; i++) {
       const row = validRows[i];
-      try {
-        await rawMaterialsApi.create({
-          name: row.name,
-          category: "RAW_MATERIAL",
-          unit: row.unit,
-        });
-        success++;
-      } catch {
-        failed++;
+      if (known.has(nameKey(row.name))) {
+        existing++;
+      } else {
+        try {
+          await rawMaterialsApi.create({
+            name: row.name,
+            category: "RAW_MATERIAL",
+            unit: row.unit,
+          });
+          known.add(nameKey(row.name));
+          success++;
+        } catch {
+          failed++;
+        }
       }
       const current = i + 1;
       const percent = Math.round((current / total) * 100);
       setImportProgress({ current, total, percent });
     }
     setImporting(false);
-    setImportResult({ success, failed });
+    setImportResult({ success, existing, failed });
     fetchItems();
   };
 
@@ -293,7 +311,7 @@ export default function RawMaterialStockClient() {
         <input ref={importFileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleImportFileSelect} />
         <button
           onClick={() => setShowImportModal(true)}
-          className="flex items-center gap-2 px-3.5 sm:px-4 py-2 border border-gray-250 hover:bg-gray-50 rounded-xl text-xs font-bold text-slate-600 transition-colors cursor-pointer"
+          className="flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-orange-600 text-white text-xs font-bold shadow-sm hover:bg-orange-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 transition-colors cursor-pointer whitespace-nowrap"
         >
           <Upload size={14} /> Bulk Import (Excel)
         </button>
@@ -608,8 +626,11 @@ export default function RawMaterialStockClient() {
               <CheckCircle2 size={32} />
             </div>
             <p className="text-lg font-bold text-slate-800">{importResult.success} item{importResult.success === 1 ? '' : 's'} imported</p>
+            {importResult.existing > 0 && (
+              <p className="text-sm text-amber-600 font-medium">{importResult.existing} already in the ERP, not added again.</p>
+            )}
             {importResult.failed > 0 && (
-              <p className="text-sm text-rose-500 font-medium">{importResult.failed} row{importResult.failed === 1 ? '' : 's'} failed — check for duplicate names or invalid data and try again.</p>
+              <p className="text-sm text-rose-500 font-medium">{importResult.failed} row{importResult.failed === 1 ? '' : 's'} failed — check the data and try again.</p>
             )}
           </div>
         ) : (

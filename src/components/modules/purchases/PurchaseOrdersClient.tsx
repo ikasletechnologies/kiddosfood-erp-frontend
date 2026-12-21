@@ -20,6 +20,8 @@ import RecordPaymentModal from "./RecordPaymentModal";
 import POAdvancePayment from "./POAdvancePayment";
 import POReceivingHistory from "./POReceivingHistory";
 import { toast } from "react-hot-toast";
+import { netDueDate, netTermDays } from "@/lib/po-payment-terms";
+import { purchaseBusinessDate } from "@/lib/purchase-dates";
 import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
 import { loadFailed, trackLoad } from "@/lib/load-sources";
 import { formatDate, formatCurrency, formatQuantity, formatERPNumber } from "@/lib/utils";
@@ -918,6 +920,12 @@ export default function PurchaseOrdersClient() {
 
                         <div className="text-slate-500 dark:text-slate-400 font-medium">Payment Terms:</div>
                         <div className="font-bold text-slate-800 dark:text-white">{formatPaymentTerms(viewingDetailsPO.paymentTerms)}</div>
+                        {netTermDays(viewingDetailsPO.paymentTerms) !== null && viewingDetailsPO.expectedDeliveryDate && (
+                          <>
+                            <div className="text-slate-500 dark:text-slate-400 font-medium">Payment Due:</div>
+                            <div className="font-bold text-slate-800 dark:text-white">{formatDate(netDueDate(purchaseBusinessDate(new Date(viewingDetailsPO.expectedDeliveryDate)), viewingDetailsPO.paymentTerms))}</div>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>

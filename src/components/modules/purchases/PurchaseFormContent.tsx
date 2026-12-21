@@ -298,7 +298,7 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
 
       </div>
 
-      <div className="p-3 sm:p-4 md:p-5 space-y-3.5 w-full min-w-0 pb-24">
+      <div className="p-3 sm:p-4 md:p-5 space-y-3.5 w-full min-w-0">
         {contextMessage && (
           <div className="bg-orange-50/80 border border-orange-200 p-3.5 rounded-xl flex items-center justify-between shadow-sm gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -357,9 +357,9 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
               {expectedDeliveryDate && purchaseFormDateError(purchaseDate,expectedDeliveryDate,{editId,originalExpectedDeliveryDate,poStatus}) && <p role="alert" className="text-xs text-rose-600 mt-1">{purchaseFormDateError(purchaseDate,expectedDeliveryDate,{editId,originalExpectedDeliveryDate,poStatus})}</p>}
             </div>
             <div>
-              <label htmlFor="po-payment-terms" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Payment terms</label>
-              <select id="po-payment-terms" value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} className="w-full h-10 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-950 outline-none focus:border-[#f58220] focus:ring-2 focus:ring-orange-100">
-                <option value="">Select terms</option>{PAYMENT_TERMS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              <label htmlFor="po-payment-terms" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Payment terms <span className="text-rose-500">*</span></label>
+              <select id="po-payment-terms" required aria-invalid={!paymentTerms} value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} className="w-full h-10 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-950 outline-none focus:border-[#f58220] focus:ring-2 focus:ring-orange-100">
+                <option value="" disabled>Select terms</option>{PAYMENT_TERMS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
           </div>
@@ -418,8 +418,8 @@ export function NewPurchaseContent({ editId }: { editId?: string }) {
         </div>
       </div>
 
-      {/* Bottom actions */}
-      <div className="sticky bottom-0 z-30 bg-white/95 dark:bg-[#0B0D14]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-end gap-2">
+      {/* At the end of the page, so it never covers the form; the right space is for the chat button */}
+      <div className="bg-white dark:bg-[#0B0D14] border-t border-slate-200 dark:border-slate-800 pl-4 sm:pl-6 pr-20 py-3 flex items-center justify-end gap-2">
         {!isValid && !isSubmitting && errors.length > 0 && (
           <p role="status" className="mr-auto text-[11px] font-semibold text-rose-600 dark:text-rose-400 truncate" title={errors.join(" • ")}>
             {errors[0]}{errors.length > 1 ? ` (+${errors.length - 1} more)` : ""}

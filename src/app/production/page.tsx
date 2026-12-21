@@ -1653,9 +1653,9 @@ function ProductionPlanningContent() {
             </div>
           </div>
 
-          {/* ── Sticky action bar ── */}
-          <div className="sticky bottom-0 z-20 -mx-3 sm:-mx-4 md:-mx-6 px-3 sm:px-4 md:px-6 py-3 bg-white/95 dark:bg-card/95 backdrop-blur border-t border-gray-200 dark:border-white/10 flex items-center justify-end gap-3">
-            <div className="flex gap-2 shrink-0">
+          {/* At the end of the page, so it never covers the form; the right space is for the chat button */}
+          <div className="-mx-3 sm:-mx-4 md:-mx-6 px-3 sm:px-4 md:px-6 py-3 bg-white dark:bg-card border-t border-gray-200 dark:border-white/10 flex items-center justify-end gap-3">
+            <div className="flex gap-2 shrink-0 pr-16">
               <button
                 type="button"
                 onClick={handleStartProductionDirect}

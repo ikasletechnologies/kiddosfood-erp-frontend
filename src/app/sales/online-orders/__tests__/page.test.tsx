@@ -10,7 +10,7 @@ import OnlineOrdersPage from '../page';
 const order = (extra: object = {}) => ({
   id: 'o1', orderNumber: 'KF-2026-0001', status: 'NEW', customerName: 'Anu', customerPhone: '9000000001', customerEmail: null,
   address: { name: 'Anu', city: 'Coimbatore' }, subtotal: 200, discount: 10, deliveryFee: 40, total: 230, paymentRef: 'pay_1', notes: null,
-  courierName: null, trackingNumber: null, problem: null, erpOrderId: null, invoiceNum: null, syncError: null,
+  courierName: null, trackingNumber: null, problem: null, seenAt: '2026-12-19T06:05:00.000Z', erpOrderId: null, invoiceNum: null, syncError: null,
   placedAt: '2026-12-19T06:00:00.000Z', packedAt: null, shippedAt: null, deliveredAt: null, cancelledAt: null,
   items: [{ id: 'i1', sku: 'SKU-1', name: 'Ragi mix', quantity: 2, unitPrice: 100, productId: 'p1' }], ...extra,
 });
@@ -22,8 +22,24 @@ const open = async () => {
   fireEvent.click(await screen.findByText('KF-2026-0001'));
 };
 
-describe('Online Orders', () => {
+describe('Website Orders', () => {
   beforeEach(() => { get.mockReset(); post.mockReset(); post.mockResolvedValue({ data: {} }); });
+
+  it('marks a listed order as seen only while the tab is in front', async () => {
+    const tab = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const seen = vi.fn();
+    window.addEventListener('erp:website-orders-seen', seen);
+    get.mockResolvedValue(answer(order({ seenAt: null })));
+    render(<ToastProvider><OnlineOrdersPage /></ToastProvider>);
+    await screen.findByText('KF-2026-0001');
+    expect(post).not.toHaveBeenCalled();
+    tab.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/online-orders/seen', { ids: ['o1'] }));
+    await waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
+    window.removeEventListener('erp:website-orders-seen', seen);
+    tab.mockRestore();
+  });
 
   it('packs a new order', async () => {
     get.mockResolvedValue(answer(order()));
@@ -69,6 +85,6 @@ describe('Online Orders', () => {
     render(<ToastProvider><OnlineOrdersPage /></ToastProvider>);
     fireEvent.click(await screen.findByText('Retry'));
     expect(await screen.findByText('Combo pack (no SKU)')).toBeTruthy();
-    expect(screen.queryByText('No online orders found')).toBeNull();
+    expect(screen.queryByText('No website orders found')).toBeNull();
   });
 });

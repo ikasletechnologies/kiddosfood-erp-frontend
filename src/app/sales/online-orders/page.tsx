@@ -5,6 +5,7 @@ import Link from "next/link";
 import { clsx } from "clsx";
 import { AlertTriangle, Ban, CheckCircle2, ChevronLeft, ChevronRight, Globe, Package, RefreshCw, Search, Truck, X } from "lucide-react";
 import { onlineOrdersApi, OnlineOrder, OnlineOrderList } from "@/lib/api/online-orders.api";
+import { WEBSITE_ORDER_ARRIVED, WEBSITE_ORDERS_SEEN } from "@/lib/use-unseen-website-orders";
 import { useToast } from "@/context/ToastContext";
 import { Modal } from "@/components/ui/Modal";
 import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
@@ -78,8 +79,31 @@ export default function OnlineOrdersPage() {
   useEffect(() => {
     load();
     const timer = setInterval(load, REFRESH_MS);
-    return () => clearInterval(timer);
+    window.addEventListener(WEBSITE_ORDER_ARRIVED, load);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener(WEBSITE_ORDER_ARRIVED, load);
+    };
   }, [load]);
+
+  // An order counts as seen once it is listed here while this tab is in front,
+  // not when the page only refreshes itself in the background.
+  useEffect(() => {
+    const ids = (data?.orders || []).filter((o) => !o.seenAt).map((o) => o.id);
+    if (!ids.length) return;
+    const markSeen = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        await onlineOrdersApi.markSeen(ids);
+        window.dispatchEvent(new CustomEvent(WEBSITE_ORDERS_SEEN, { detail: ids }));
+      } catch {
+        // Still unseen: tried again on the next refresh.
+      }
+    };
+    markSeen();
+    document.addEventListener("visibilitychange", markSeen);
+    return () => document.removeEventListener("visibilitychange", markSeen);
+  }, [data]);
 
   useEffect(() => {
     const timer = setTimeout(() => { setQuery(search.trim()); setPage(1); }, 350);
@@ -131,7 +155,7 @@ export default function OnlineOrdersPage() {
         <div className="flex items-center gap-3 min-w-0">
           <div className="h-10 w-10 shrink-0 rounded-xl bg-orange-50 dark:bg-orange-500/10 flex items-center justify-center"><Globe className="h-5 w-5 text-[#f58220]" /></div>
           <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold">Online Orders</h1>
+            <h1 className="text-lg sm:text-xl font-bold">Website Orders</h1>
             <p className="text-xs text-gray-500 dark:text-slate-400">Orders paid on the website. HQ stock is held as soon as an order arrives.</p>
           </div>
         </div>
@@ -143,11 +167,11 @@ export default function OnlineOrdersPage() {
             </span>
           )}
           <button type="button" className={plain} disabled={busy || !data?.connected} onClick={() => run(onlineOrdersApi.syncStock, "Stock sent to the website")}>Send stock now</button>
-          <button type="button" className={plain} onClick={load} aria-label="Refresh online orders" title="Refresh"><RefreshCw size={15} className={clsx(loading && "animate-spin")} /></button>
+          <button type="button" className={plain} onClick={load} aria-label="Refresh website orders" title="Refresh"><RefreshCw size={15} className={clsx(loading && "animate-spin")} /></button>
         </div>
       </div>
 
-      <LoadErrorNotice failed={failed ? ["online orders"] : []} onRetry={load} retrying={loading} />
+      <LoadErrorNotice failed={failed ? ["website orders"] : []} onRetry={load} retrying={loading} />
 
       {unlinked.length > 0 && (
         <details className="rounded-xl border border-amber-200 dark:border-amber-500/20 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
@@ -159,7 +183,7 @@ export default function OnlineOrdersPage() {
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="relative w-full xl:max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-          <input aria-label="Search online orders" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Order, customer, phone, tracking..." className={clsx(field, "pl-9 pr-8")} />
+          <input aria-label="Search website orders" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Order, customer, phone, tracking..." className={clsx(field, "pl-9 pr-8")} />
           {search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"><X size={14} /></button>}
         </div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
@@ -177,10 +201,10 @@ export default function OnlineOrdersPage() {
       </div>
 
       {!data ? (
-        !failed && <div className="py-20 text-center text-sm text-gray-500 dark:text-slate-400"><RefreshCw className="mx-auto mb-2 h-7 w-7 animate-spin text-[#f58220]" />Loading online orders...</div>
+        !failed && <div className="py-20 text-center text-sm text-gray-500 dark:text-slate-400"><RefreshCw className="mx-auto mb-2 h-7 w-7 animate-spin text-[#f58220]" />Loading website orders...</div>
       ) : data.orders.length === 0 ? (
         <div className={clsx(card, "p-10 text-center")}>
-          <p className="font-bold">No online orders found</p>
+          <p className="font-bold">No website orders found</p>
           <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
             {tab || query ? "Nothing matches this filter." : data.connected ? "Paid website orders appear here on their own." : "Connect the website in the server settings to receive its orders here."}
           </p>

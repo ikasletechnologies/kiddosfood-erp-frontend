@@ -27,6 +27,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { useSidebar } from "@/context/SidebarContext";
 import { useChat } from "@/context/ChatContext";
+import { useUnseenWebsiteOrders } from "@/lib/use-unseen-website-orders";
 import { SUPER_ADMIN_SIDEBAR, franchiseMenuSections } from "@/config/navigation";
 
 export default function Sidebar() {
@@ -65,6 +66,7 @@ export default function Sidebar() {
 
   const userRole = user?.role?.toUpperCase() || "";
   const isFranchiseUser = userRole === "FRANCHISE_ADMIN";
+  const unseenWebsiteOrders = useUnseenWebsiteOrders(userRole === "SUPER_ADMIN");
   const sections = isFranchiseUser ? franchiseMenuSections : SUPER_ADMIN_SIDEBAR;
 
   // Third-level menus (Reports > category > report): accordion — only one
@@ -270,7 +272,8 @@ export default function Sidebar() {
                     const isHovered = hoveredItem === item.label;
                     const isComingSoon = item.isComingSoon;
                     const IconComponent = itemIcon;
-                    const badgeCount = item.badge === "chat" ? chatUnread : 0;
+                    const badgeCount =
+                      item.badge === "chat" ? chatUnread : item.badge === "website-orders" ? unseenWebsiteOrders : 0;
 
                     return (
                       <div

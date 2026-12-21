@@ -97,7 +97,7 @@ describe("Franchise menu follows the HQ menu", () => {
   it("shows the shared sections in HQ's order", () => {
     const hq = SUPER_ADMIN_SIDEBAR.map((s) => (s.title === "FRANCHISE" ? "HEAD OFFICE" : s.title));
     const branch = franchiseMenuSections.map((s) => s.title);
-    expect(branch).toEqual(hq.filter((title) => title !== "FORMULATION" && title !== "PRODUCTION"));
+    expect(branch).toEqual(hq.filter((title) => title !== "WEBSITE" && title !== "FORMULATION" && title !== "PRODUCTION"));
   });
 
   it("shows shared pages with HQ's label and order inside each section", () => {

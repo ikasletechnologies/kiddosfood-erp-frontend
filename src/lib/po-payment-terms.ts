@@ -15,6 +15,9 @@ export const PAYMENT_TERMS_OPTIONS = [
   { value: "NET_60", label: "Net 60 Days" },
 ] as const;
 
+/** Shown when a Purchase Order is saved without payment terms (required). */
+export const PAYMENT_TERMS_REQUIRED = "Select the payment terms.";
+
 export function paymentTermsLabel(value?: string | null): string {
   if (!value) return "Immediate";
   return PAYMENT_TERMS_OPTIONS.find(o => o.value === value)?.label || value;

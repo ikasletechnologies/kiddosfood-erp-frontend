@@ -44,7 +44,7 @@ export interface MenuItem {
   isHot?: boolean;
   isComingSoon?: boolean;
   // Live count shown next to the label (rendered by Sidebar).
-  badge?: "chat";
+  badge?: "chat" | "website-orders";
   children?: {
     label: string;
     href: string;
@@ -405,12 +405,6 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
         roles: SUPER_ONLY,
       },
       {
-        icon: Globe,
-        label: "Online Orders",
-        href: "/sales/online-orders",
-        roles: SUPER_ONLY,
-      },
-      {
         icon: FilePlus2,
         label: "Proforma Invoice",
         href: "/sales/proforma-invoice",
@@ -598,6 +592,24 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
       },
     ],
   },
+  {
+    title: "WEBSITE",
+    items: [
+      {
+        icon: BarChart3,
+        label: "Website Dashboard",
+        href: "/sales/website-dashboard",
+        roles: SUPER_ONLY,
+      },
+      {
+        icon: Globe,
+        label: "Website Orders",
+        href: "/sales/online-orders",
+        roles: SUPER_ONLY,
+        badge: "website-orders",
+      },
+    ],
+  },
 ];
 
 // ─── FRANCHISE_ADMIN (BRANCH OPERATOR) ────────────────────────────────────────
@@ -605,7 +617,7 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
 // calls for it (Wholesale & Dispatch, Financial, Reports), but every route here
 // is franchise-scoped data — it never reads or writes HQ-wide records.
 // Sections, order and labels follow SUPER_ADMIN_SIDEBAR, so both menus read the
-// same. HQ-only sections (Formulation, Production) are left out; HEAD OFFICE is
+// same. HQ-only sections (Website, Formulation, Production) are left out; HEAD OFFICE is
 // the branch side of HQ's FRANCHISE section.
 export const franchiseMenuSections: MenuSection[] = [
   {

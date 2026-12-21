@@ -551,13 +551,13 @@ export default function ExpensesPage() {
           </div>
         </div>
 
-        {/* Sticky Action Bar */}
-        <div className="bg-white dark:bg-card rounded-2xl border border-slate-200 dark:border-white/5 p-4 flex items-center justify-between gap-3 sticky bottom-4 z-20 shadow-sm">
+        {/* At the end of the page, so it never covers the form; the right space is for the chat button */}
+        <div className="bg-white dark:bg-card rounded-2xl border border-slate-200 dark:border-white/5 p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
           <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
             {category} · {fmtDate(expenseDate)}
             {grandTotal > 0 && ` · ₹${grandTotal.toFixed(2)}`}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 pr-16">
             <div className="relative" ref={shareDropRef}>
               <button
                 onClick={() => setShowShareDrop(v => !v)}

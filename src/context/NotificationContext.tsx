@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { io } from "socket.io-client";
 import { useAuth } from "./AuthContext";
 import toast from "react-hot-toast";
+import { WEBSITE_ORDER_ARRIVED, WEBSITE_ORDERS_SEEN } from "@/lib/use-unseen-website-orders";
 
 export interface Notification {
   id: string;
@@ -104,6 +105,16 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       localStorage.setItem(activeStorageKeyRef.current, JSON.stringify(notifications));
     }
   }, [notifications]);
+
+  // Seen on the Website Orders page: no longer new in the bell either
+  useEffect(() => {
+    const onSeen = (e: Event) => {
+      const seen = new Set(((e as CustomEvent).detail as string[]).map((id) => `website-order-${id}`));
+      setNotifications((prev) => prev.map((n) => (!n.read && seen.has(n.id) ? { ...n, read: true } : n)));
+    };
+    window.addEventListener(WEBSITE_ORDERS_SEEN, onSeen);
+    return () => window.removeEventListener(WEBSITE_ORDERS_SEEN, onSeen);
+  }, []);
 
   const addNotification = useCallback(
     (notif: Omit<Notification, "id" | "time" | "read"> & { id?: string; time?: string; read?: boolean }) => {
@@ -258,6 +269,20 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         });
       }
       window.dispatchEvent(new CustomEvent("erp:refresh-pos-orders"));
+    });
+
+    // Paid orders from the website (HQ only)
+    newSocket.on("new-website-order", (order: any) => {
+      if (!isSuperAdmin) return;
+      addNotification({
+        id: `website-order-${order.id}`,
+        type: "success",
+        title: "New Website Order",
+        message: `${order.orderNumber} from ${order.customerName} for ₹${order.total}`,
+        link: "/sales/online-orders",
+        targetRole: "SUPER_ADMIN",
+      });
+      window.dispatchEvent(new CustomEvent(WEBSITE_ORDER_ARRIVED));
     });
 
     // Listen for Franchise Orders (Created by Franchise &rarr; Notify HQ only)
