@@ -9,7 +9,7 @@ export const posApi = {
   updateStatus: (id: string, status: string) => api.patch(`/api/orders/${id}/status`, { status }),
   addPayment: (id: string, data: any) => api.post(`/api/orders/${id}/pay`, data),
   // Estimated bill profit/loss — server re-prices exactly as checkout; read-only.
-  estimateProfit: (data: { franchiseId?: string | null; partyType?: string; items: Array<{ productId: string; quantity: number; unit?: string; discountPerUnit?: number }>; manualDiscount?: number }) =>
+  estimateProfit: (data: { franchiseId?: string | null; partyType?: string; partyId?: string; items: Array<{ productId: string; quantity: number; unit?: string; discountPerUnit?: number }>; manualDiscount?: number }) =>
     api.post('/api/pos/profitability', data),
 };
 
@@ -26,7 +26,7 @@ export const posSettlementApi = {
 // --- Sales Module (Quotations, Orders, Returns) ---
 export const salesApi = {
   // Estimated Sales Order profit/loss — server re-prices exactly as saving; read-only.
-  estimateOrderProfit: (data: { items: any[]; discountAmount?: number; partyType?: string }) => api.post("/api/sales/orders/profitability", data),
+  estimateOrderProfit: (data: { items: any[]; discountAmount?: number; partyType?: string; partyId?: string }) => api.post("/api/sales/orders/profitability", data),
   getQuotations: (params?: any) => api.get('/api/sales/quotations', { params }),
   createQuotation: (data: any) => api.post('/api/sales/quotations', data),
   getQuotationById: (id: string) => api.get(`/api/sales/quotations/${id}`),
@@ -87,7 +87,7 @@ export const lotPricingApi = {
   setProductPrices: (id: string, data: {
     customerPrice?: number | null; dealerPrice?: number | null; franchisePrice?: number | null;
     upcountryFranchisePrice?: number | null; mrp?: number | null; whiteLabelCost?: number | null;
-    taxInclusive: boolean; taxPercent?: 5 | 12 | 18 | 28; reason?: string; acknowledgeBelowCost?: boolean;
+    taxInclusive: boolean; taxPercent?: 0 | 5 | 12 | 18 | 28 | 40; reason?: string; acknowledgeBelowCost?: boolean;
     expected?: Partial<Record<"customerPrice" | "dealerPrice" | "franchisePrice" | "upcountryFranchisePrice" | "mrp" | "whiteLabelCost", number | null>>;
   }) => api.put(`/api/sales/set-price/products/${id}/prices`, data),
   // Eligible lots of one product for a sale. scope "HQ" = Estimate / Sales

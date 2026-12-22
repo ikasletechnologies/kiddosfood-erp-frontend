@@ -17,6 +17,7 @@ import { formatDate, formatDateTime } from "@/lib/utils";
 interface PartyRow {
   id: string;
   partyType: string;
+  partyMark?: string | null;
   partyName: string;
   email: string | null;
   phoneNo: string;
@@ -50,6 +51,8 @@ const PARTY_TYPE_LABELS: Record<string, string> = {
   DEALER: "Dealer",
   FRANCHISE: "Franchise",
   VENDOR: "Vendor",
+  UPCOUNTRY_FRANCHISE: "Upcountry Franchise",
+  WHITE_LABEL: "White Label",
 };
 
 // Convert a plain YYYY-MM-DD date-input value into a boundary-inclusive
@@ -134,6 +137,7 @@ export default function CentralAllPartiesReport({
         const parsed = res.data.map((c: any) => ({
           id: c.id,
           partyType: c.partyType || "",
+          partyMark: c.partyMark || null,
           partyName: c.name,
           email: c.email || null,
           phoneNo: c.phone || "—",
@@ -251,7 +255,7 @@ export default function CentralAllPartiesReport({
           aoa.push([
             idx + 1,
             r.partyName || "",
-            PARTY_TYPE_LABELS[r.partyType] || r.partyType || "—",
+            PARTY_TYPE_LABELS[r.partyMark || r.partyType] || r.partyType || "—",
             r.email || "—",
             r.phoneNo || "—",
             r.receivableBalance !== null ? Number(r.receivableBalance) : 0,
@@ -267,7 +271,7 @@ export default function CentralAllPartiesReport({
           aoa.push([
             idx + 1,
             r.partyName || "",
-            PARTY_TYPE_LABELS[r.partyType] || r.partyType || "—",
+            PARTY_TYPE_LABELS[r.partyMark || r.partyType] || r.partyType || "—",
             r.email || "—",
             r.phoneNo || "—",
             r.receivableBalance !== null ? Number(r.receivableBalance) : 0,
@@ -570,7 +574,7 @@ export default function CentralAllPartiesReport({
                       >
                         {row.partyName}
                       </td>
-                      <td className="px-4 py-4 border-r border-slate-100 dark:border-slate-800">{PARTY_TYPE_LABELS[row.partyType] || row.partyType || "—"}</td>
+                      <td className="px-4 py-4 border-r border-slate-100 dark:border-slate-800">{PARTY_TYPE_LABELS[row.partyMark || row.partyType] || row.partyType || "—"}</td>
                       <td className="px-4 py-4 border-r border-slate-100 dark:border-slate-800">{row.email || "—"}</td>
                       <td className="px-4 py-4 border-r border-slate-100 dark:border-slate-800 text-right">{row.phoneNo}</td>
                       <td className="px-4 py-4 border-r border-slate-100 dark:border-slate-800 text-right font-medium text-emerald-500">{fmt(row.receivableBalance)}</td>
@@ -609,7 +613,7 @@ export default function CentralAllPartiesReport({
               <div>
                 <h3 className="text-sm font-black text-slate-800 dark:text-white">{drillDownParty.partyName}</h3>
                 <p className="text-[11px] font-semibold text-slate-500">
-                  {PARTY_TYPE_LABELS[drillDownParty.partyType] || drillDownParty.partyType} — Invoice History
+                  {PARTY_TYPE_LABELS[drillDownParty.partyMark || drillDownParty.partyType] || drillDownParty.partyType} — Invoice History
                 </p>
               </div>
               <button onClick={closeDrillDown} className="text-slate-400 hover:text-slate-700 dark:hover:text-white">

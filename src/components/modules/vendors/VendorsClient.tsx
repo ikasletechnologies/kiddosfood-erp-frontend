@@ -20,6 +20,7 @@ import { useAuth } from "@/context/AuthContext";
 import AddPartyModal from "@/components/modals/AddPartyModal";
 import { Modal } from "@/components/ui/Modal";
 import { formatDate, formatCurrency } from "@/lib/utils";
+import MaterialHistoryTable from "./MaterialHistoryTable";
 
 function toLocalDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1539,53 +1540,7 @@ export default function VendorsClient() {
               {selectedTab === 'MATERIALS' && (
                 <div className="flex-1 overflow-auto p-4 sm:p-6 bg-slate-50/40 dark:bg-card custom-scrollbar">
                   <div className="w-full overflow-x-auto custom-scrollbar rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-card">
-                    <table className="w-full text-left border-collapse min-w-[650px]">
-                      <thead>
-                        <tr className="bg-slate-50 dark:bg-white/5 border-b border-slate-200 dark:border-white/5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                          <th className="px-4 py-3">Material Name</th>
-                          <th className="px-4 py-3">SKU / Code</th>
-                          <th className="px-4 py-3">Unit</th>
-                          <th className="px-4 py-3 text-right">Supplied Qty</th>
-                          <th className="px-4 py-3 text-right">Vendor Price</th>
-                          <th className="px-4 py-3 text-right">Total Amount</th>
-                          <th className="px-4 py-3 text-right">Last Supplied</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-white/5 text-xs">
-                        {selectedVendorDetail?.suppliedMaterials?.length === 0 ? (
-                          <tr>
-                            <td colSpan={7} className="text-center py-12 text-slate-400 font-medium">
-                              No raw materials linked to this vendor yet.
-                            </td>
-                          </tr>
-                        ) : (
-                          selectedVendorDetail?.suppliedMaterials?.map((m: any) => {
-                            const unitStr = m.material?.unit || "g";
-                            const qty = m.totalQuantity !== undefined ? m.totalQuantity : (m.quantity || 0);
-                            const price = Number(m.price || m.material?.costPrice || 0);
-                            const totalAmt = Number(m.totalAmount !== undefined ? m.totalAmount : (qty * price));
-
-                            return (
-                              <tr key={m.id || m.materialId} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
-                                <td className="px-4 py-3 font-bold text-slate-800 dark:text-white">{m.material?.name || "—"}</td>
-                                <td className="px-4 py-3 font-mono text-slate-500">{m.material?.sku || "—"}</td>
-                                <td className="px-4 py-3 text-slate-500 font-medium">{unitStr}</td>
-                                <td className="px-4 py-3 font-semibold font-mono text-slate-700 dark:text-slate-300 text-right">
-                                  {qty} {unitStr}
-                                </td>
-                                <td className="px-4 py-3 font-semibold font-mono text-slate-800 dark:text-white text-right">
-                                  ₹ {price.toLocaleString()}
-                                </td>
-                                <td className="px-4 py-3 font-bold font-mono text-slate-900 dark:text-white text-right">
-                                  ₹ {totalAmt.toLocaleString()}
-                                </td>
-                                <td className="px-4 py-3 text-slate-400 text-right">{formatDate(m.lastUpdated)}</td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
+                    <MaterialHistoryTable materials={selectedVendorDetail?.suppliedMaterials} />
                   </div>
                 </div>
               )}

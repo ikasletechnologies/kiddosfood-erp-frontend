@@ -12,12 +12,15 @@ import {
   Loader2, RotateCcw
 } from "lucide-react";
 import { clsx } from "clsx";
+import { basePartyType, markedPrice, PARTY_OPTION_LABEL, PartyOption, partyInOption, partyOptions, usePartyOption } from "@/lib/party-options";
 import { customersApi, dealersApi, productsFullApi, franchiseApi, inventoryApi, salesApi, productBatchesApi, settingsApi } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { formatERPNumber, formatDate, calculateSalesDocumentTotals } from "@/lib/utils";
 import { MASTER_PRICE_HINT } from "@/lib/sales-invoice-calculations";
 import GSTInvoice from "@/components/documents/GSTInvoice";
+import { StateSelect } from "@/lib/party-form";
+import { GST_OPTIONS, GstLines, PLACE_OF_SUPPLY_REQUIRED, knownState, placeOfSupplyOf, useSellerState } from "@/lib/place-of-supply";
 import { LotChip } from "@/components/sales/LotSelector";
 import InvoiceLotAllocation from "@/components/sales/InvoiceLotAllocation";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
@@ -57,29 +60,6 @@ const UNITS = [
   { label: "Square Feet (Sqf)", short: "Sqf",   code: "SQF" },
   { label: "Tons (Tne)",        short: "Tne",   code: "TNE" },
   { label: "Units (Unt)",       short: "Unt",   code: "UNT" },
-];
-
-const TAX_OPTIONS = [
-  { label: "NONE", value: 0 },
-  { label: "GST@0%", value: 0 },
-  { label: "IGST@0%", value: 0 },
-  { label: "GST@5%", value: 5 },
-  { label: "IGST@5%", value: 5 },
-  { label: "GST@12%", value: 12 },
-  { label: "IGST@12%", value: 12 },
-  { label: "GST@18%", value: 18 },
-  { label: "IGST@18%", value: 18 },
-  { label: "GST@28%", value: 28 },
-  { label: "IGST@28%", value: 28 },
-];
-
-const INDIAN_STATES = [
-  "Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chhattisgarh",
-  "Goa","Gujarat","Haryana","Himachal Pradesh","Jharkhand","Karnataka",
-  "Kerala","Madhya Pradesh","Maharashtra","Manipur","Meghalaya","Mizoram",
-  "Nagaland","Odisha","Punjab","Rajasthan","Sikkim","Tamil Nadu","Telangana",
-  "Tripura","Uttar Pradesh","Uttarakhand","West Bengal","Delhi",
-  "Jammu & Kashmir","Ladakh",
 ];
 
 // Unified Color Coding (from Invoice Page status colors)
@@ -272,6 +252,8 @@ export default function DeliveryChallanPage() {
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [selectedDealer, setSelectedDealer] = useState<any>(null);
   const [selectedFranchise, setSelectedFranchise] = useState<any>(null);
+  // The destination shown and priced: adds Upcountry Franchise / White Label to destType.
+  const [destOption, setPickedOption] = usePartyOption(destType, destType === "FRANCHISE" ? selectedFranchise : destType === "CUSTOMER" ? selectedCustomer : null, destType === "FRANCHISE" ? franchises : customers);
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   // Scoped to the logged-in franchise branch for franchise users, or HQ for super admins
@@ -401,6 +383,7 @@ export default function DeliveryChallanPage() {
   const [returnsRefreshKey, setReturnsRefreshKey] = useState(0);
   const [convertingChallan, setConvertingChallan] = useState<any>(null);
   const [companyProfile, setCompanyProfile] = useState<any>(null);
+  const sellerState = useSellerState(isFranchiseUser ? franchiseBranchId : sourceFranchiseId);
   const currentCompany = companyProfile || FALLBACK_COMPANY;
 
   // Refs for closing dropdowns
@@ -640,7 +623,7 @@ export default function DeliveryChallanPage() {
           discountPct: Number(it.discountPct) || 0,
           discountAmount: 0,
           taxPct,
-          taxLabel: TAX_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
+          taxLabel: GST_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
           batchNumber: it.batchNumber || "",
           lotId: it.inventoryBatchId || null,
           lotNumber: it.lotNumber || null,
@@ -837,6 +820,7 @@ export default function DeliveryChallanPage() {
     }
     setCustomerSearch(c.name);
     setCustomerPhone(c.phone || "");
+    setStateOfSupply(placeOfSupplyOf(c));
   };
 
   // Channel prices default to 0 (unconfigured, not "genuinely free") on
@@ -845,7 +829,9 @@ export default function DeliveryChallanPage() {
   // maps 1:1 to the channel since a DC's destination is mutually
   // exclusive (customerId/dealerId/franchiseId). Mirrors pos/page.tsx's
   // getPrice().
-  const getChannelPrice = (p: any, type: "CUSTOMER" | "DEALER" | "FRANCHISE") => {
+  const getChannelPrice = (p: any, type: PartyOption) => {
+    const marked = markedPrice(p, type);
+    if (marked !== null) return marked;
     if (type === "DEALER" && p.dealerPrice > 0) return p.dealerPrice;
     if (type === "FRANCHISE" && p.franchisePrice > 0) return p.franchisePrice;
     if (p.customerPrice > 0) return p.customerPrice;
@@ -862,10 +848,10 @@ export default function DeliveryChallanPage() {
         ...it,
         productId: p.id,
         itemSearch: p.name,
-        rate: getChannelPrice(p, destType),
+        rate: getChannelPrice(p, destOption),
         unit: normalizedUnit,
         taxPct: p.taxPercent || 0,
-        taxLabel: TAX_OPTIONS.find(o => o.value === (p.taxPercent || 0))?.label || "NONE",
+        taxLabel: GST_OPTIONS.find(o => o.value === (p.taxPercent || 0))?.label || "NONE",
         batchNumber: autoBatch,
         baseUnit: p.baseUnit || p.unit,
         conversions: p.unitConversions || p.conversions || [],
@@ -907,7 +893,7 @@ export default function DeliveryChallanPage() {
       if (!it.productId) return it;
       const p = products.find((pr: any) => pr.id === it.productId);
       if (!p) return it;
-      const rate = getChannelPrice(p, destType);
+      const rate = getChannelPrice(p, destOption);
       if (rate === it.rate) return it;
       const updated = { ...it, rate };
       if (updated.discountPct) {
@@ -917,7 +903,7 @@ export default function DeliveryChallanPage() {
       return updated;
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destType, products]);
+  }, [destOption, products]);
 
   const addRow = () => setItems(prev => [...prev, makeItem()]);
 
@@ -989,6 +975,10 @@ export default function DeliveryChallanPage() {
     }
     if (destType === "FRANCHISE" && !selectedFranchise && status === "IN_TRANSIT") {
       showToast("Please select a franchise destination", "error");
+      return;
+    }
+    if (!knownState(stateOfSupply) && status === "IN_TRANSIT") {
+      showToast(PLACE_OF_SUPPLY_REQUIRED, "error");
       return;
     }
     const validItems = items.filter(it => it.itemSearch.trim() !== "" && it.qty > 0);
@@ -1101,7 +1091,7 @@ export default function DeliveryChallanPage() {
     setSourceFranchiseId(raw.sourceFranchiseId || dc.sourceFranchiseId || defaultSourceFranchiseId());
     setInvoiceDate(raw.invoiceDate || dc.invoiceDate);
     setDueDate(raw.dueDate || dc.dueDate);
-    setStateOfSupply(raw.stateOfSupply || dc.stateOfSupply || "");
+    setStateOfSupply(raw.stateOfSupply || dc.stateOfSupply || placeOfSupplyOf(dc.party));
     setPriceMode(raw.priceMode || "without_tax");
     setTermsText(raw.termsText || "");
     setShowTerms(raw.showTerms || !!raw.termsText);
@@ -1147,7 +1137,7 @@ export default function DeliveryChallanPage() {
           discountPct: discPct,
           discountAmount: calculatedDiscAmt,
           taxPct,
-          taxLabel: TAX_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
+          taxLabel: GST_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
           batchNumber: it.batchNumber || "",
           remarks: it.remarks || "",
           lotId: it.inventoryBatchId || null,
@@ -1225,12 +1215,12 @@ export default function DeliveryChallanPage() {
   const destQuery = selectedDest && customerSearch === selectedDest.name ? "" : customerSearch;
   const filteredCustomers = dedupeById(customers).filter(c => {
     if (isFranchiseUser && c.franchiseId && c.franchiseId !== franchiseBranchId) return false;
-    return matchesSearch(destQuery, c.name, c.phone, c.customerCode, c.email);
+    return partyInOption(destOption, c) && matchesSearch(destQuery, c.name, c.phone, c.customerCode, c.email);
   });
 
   const filteredDealers = dedupeById(dealers).filter(d => matchesSearch(destQuery, d.name, d.phone, d.code));
 
-  const filteredFranchisesForDest = dedupeById(franchises).filter(f => matchesSearch(destQuery, f.name, f.code, f.phone));
+  const filteredFranchisesForDest = dedupeById(franchises).filter(f => partyInOption(destOption, f) && matchesSearch(destQuery, f.name, f.code, f.phone));
 
   // Which destination-master list backs the picker dropdown for the
   // currently selected destination type.
@@ -1396,65 +1386,33 @@ export default function DeliveryChallanPage() {
                   Destination Type <span className="text-red-500">*</span>
                 </label>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDestType("CUSTOMER");
-                      setCustomerSearch("");
-                      setSelectedCustomer(null);
-                      setSelectedDealer(null);
-                      setSelectedFranchise(null);
-                    }}
-                    className={clsx(
-                      "px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 border",
-                      destType === "CUSTOMER"
-                        ? "bg-orange-50 border-orange-400 text-orange-700 dark:bg-orange-500/10 dark:border-orange-500/30 dark:text-orange-300 shadow-2xs"
-                        : "bg-white dark:bg-[#13151f] border-gray-200 dark:border-white/10 text-gray-600 dark:text-slate-400 hover:border-gray-300"
-                    )}
-                  >
-                    <span className={clsx("w-2 h-2 rounded-full", destType === "CUSTOMER" ? "bg-orange-500" : "bg-gray-300 dark:bg-gray-600")} />
-                    Customer
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDestType("DEALER");
-                      setCustomerSearch("");
-                      setSelectedCustomer(null);
-                      setSelectedDealer(null);
-                      setSelectedFranchise(null);
-                    }}
-                    className={clsx(
-                      "px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 border",
-                      destType === "DEALER"
-                        ? "bg-orange-50 border-orange-400 text-orange-700 dark:bg-orange-500/10 dark:border-orange-500/30 dark:text-orange-300 shadow-2xs"
-                        : "bg-white dark:bg-[#13151f] border-gray-200 dark:border-white/10 text-gray-600 dark:text-slate-400 hover:border-gray-300"
-                    )}
-                  >
-                    <span className={clsx("w-2 h-2 rounded-full", destType === "DEALER" ? "bg-orange-500" : "bg-gray-300 dark:bg-gray-600")} />
-                    Dealer
-                  </button>
-                  {!isFranchiseUser && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDestType("FRANCHISE");
-                        setCustomerSearch("");
-                        setSelectedCustomer(null);
-                        setSelectedDealer(null);
-                        setSelectedFranchise(null);
-                      }}
-                      className={clsx(
-                        "px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 border",
-                        destType === "FRANCHISE"
-                          ? "bg-orange-50 border-orange-400 text-orange-700 dark:bg-orange-500/10 dark:border-orange-500/30 dark:text-orange-300 shadow-2xs"
-                          : "bg-white dark:bg-[#13151f] border-gray-200 dark:border-white/10 text-gray-600 dark:text-slate-400 hover:border-gray-300"
-                      )}
-                    >
-                      <span className={clsx("w-2 h-2 rounded-full", destType === "FRANCHISE" ? "bg-orange-500" : "bg-gray-300 dark:bg-gray-600")} />
-                      Franchise
-                    </button>
-                  )}
+                  {partyOptions(isFranchiseUser).map(pt => {
+                    const active = destOption === pt.value;
+                    return (
+                      <button
+                        key={pt.value}
+                        type="button"
+                        onClick={() => {
+                          setDestType(basePartyType(pt.value));
+                          setPickedOption(pt.value);
+                          setCustomerSearch("");
+                          setSelectedCustomer(null);
+                          setSelectedDealer(null);
+                          setSelectedFranchise(null);
+                          setStateOfSupply("");
+                        }}
+                        className={clsx(
+                          "px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 border",
+                          active
+                            ? "bg-orange-50 border-orange-400 text-orange-700 dark:bg-orange-500/10 dark:border-orange-500/30 dark:text-orange-300 shadow-2xs"
+                            : "bg-white dark:bg-[#13151f] border-gray-200 dark:border-white/10 text-gray-600 dark:text-slate-400 hover:border-gray-300"
+                        )}
+                      >
+                        <span className={clsx("w-2 h-2 rounded-full", active ? "bg-orange-500" : "bg-gray-300 dark:bg-gray-600")} />
+                        {pt.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1476,9 +1434,9 @@ export default function DeliveryChallanPage() {
                       // Editing the name drops the previously selected record (its id
                       // must never be saved under a different name).
                       const current = destType === "CUSTOMER" ? selectedCustomer : destType === "DEALER" ? selectedDealer : selectedFranchise;
-                      if (current && text !== current.name) { setSelectedCustomer(null); setSelectedDealer(null); setSelectedFranchise(null); }
+                      if (current && text !== current.name) { setSelectedCustomer(null); setSelectedDealer(null); setSelectedFranchise(null); setStateOfSupply(""); }
                     }}
-                    onClear={() => { setCustomerSearch(""); setSelectedCustomer(null); setSelectedDealer(null); setSelectedFranchise(null); }}
+                    onClear={() => { setCustomerSearch(""); setSelectedCustomer(null); setSelectedDealer(null); setSelectedFranchise(null); setStateOfSupply(""); }}
                     options={destinationOptions}
                     getOptionKey={(c: any) => c.id}
                     inputClassName="rounded-xl py-2.5 border-gray-300"
@@ -1594,15 +1552,8 @@ export default function DeliveryChallanPage() {
 
               {/* State of Supply */}
               <div>
-                <label className="block text-xs font-semibold text-gray-600 dark:text-slate-300 mb-1.5">State of Supply</label>
-                <select
-                  value={stateOfSupply}
-                  onChange={e => setStateOfSupply(e.target.value)}
-                  className="w-full border border-gray-300 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-gray-800 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-[#13151f]"
-                >
-                  <option value="">Select state...</option>
-                  {INDIAN_STATES.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-slate-300 mb-1.5">Place of Supply (State) *</label>
+                <StateSelect value={stateOfSupply} onChange={setStateOfSupply} className="w-full border border-gray-300 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-gray-800 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-[#13151f]" />
               </div>
 
               {/* Vehicle Number */}
@@ -1810,7 +1761,7 @@ export default function DeliveryChallanPage() {
                             value={it.taxPct}
                             onChange={e => {
                               const val = Number(e.target.value);
-                              const opt = TAX_OPTIONS.find(x => x.value === val);
+                              const opt = GST_OPTIONS.find(x => x.value === val);
                               updateItem(idx, "taxPct", val);
                               updateItem(idx, "taxLabel", opt?.label || "NONE");
                             }}
@@ -1818,7 +1769,7 @@ export default function DeliveryChallanPage() {
                             title={it.productId ? MASTER_PRICE_HINT : undefined}
                             className="w-full text-xs text-gray-700 dark:text-white bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg px-1.5 py-1.5 outline-none focus:border-orange-500 cursor-pointer text-center shadow-2xs disabled:cursor-not-allowed disabled:bg-gray-50 dark:disabled:bg-white/5"
                           >
-                            {TAX_OPTIONS.map(t => (
+                            {GST_OPTIONS.map(t => (
                               <option key={t.label} value={t.value} className="dark:bg-card">{t.label}</option>
                             ))}
                           </select>
@@ -1931,12 +1882,7 @@ export default function DeliveryChallanPage() {
                   <span className="font-mono font-semibold">- ₹ {totalDisc.toFixed(2)}</span>
                 </div>
               )}
-              {totalTax > 0 && (
-                <div className="flex justify-between text-xs sm:text-sm text-gray-500 dark:text-slate-400">
-                  <span>Total Tax</span>
-                  <span className="text-gray-800 dark:text-white font-mono font-semibold">+ ₹ {totalTax.toFixed(2)}</span>
-                </div>
-              )}
+              <GstLines tax={totalTax} place={stateOfSupply} seller={sellerState} />
               <div className="flex justify-between items-center text-xs sm:text-sm text-gray-500 dark:text-slate-400 border-t border-gray-100 dark:border-white/5 pt-2.5">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -2031,7 +1977,7 @@ export default function DeliveryChallanPage() {
               return (
                 <div className="divide-y divide-gray-100 dark:divide-white/5">
                   {matchingProducts.map(p => {
-                    const price = getChannelPrice(p, destType);
+                    const price = getChannelPrice(p, destOption);
                     const stock = p.currentStock ?? 0;
                     const isCurrentSelected = items[activeItemIndex]?.productId === p.id;
                     return (
@@ -2077,7 +2023,7 @@ export default function DeliveryChallanPage() {
                             ₹{Number(price).toFixed(2)}
                           </div>
                           <div className="text-[10px] text-gray-400 dark:text-slate-500 uppercase font-medium">
-                            {destType} Rate
+                            {PARTY_OPTION_LABEL[destOption]} Rate
                           </div>
                         </div>
                       </button>
@@ -2506,6 +2452,7 @@ export default function DeliveryChallanPage() {
           order={{
             poNumber: previewingChallan.challanNo,
             createdAt: previewingChallan.invoiceDate,
+            stateOfSupply: previewingChallan.stateOfSupply,
             items: (previewingChallan.items || []).map((it: any) => ({
               itemName: it.description || it.productName || "Item",
               quantity: it.qty ?? it.quantity ?? 0,

@@ -1,16 +1,22 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ bills: [] as any[], grn: null as any, create: vi.fn(), pay: vi.fn(async (..._args: any[]) => ({ data: {} })) }));
+const mocks = vi.hoisted(() => ({ bills: [] as any[], grn: null as any, vendors: [] as any[], materials: vi.fn(async (..._args: any[]) => ({ data: [{ id: "m9", name: "Mixer", sku: "FG-MIX", hsnCode: "2106", unit: "PC", price: 100, gstRate: 5 }] })), create: vi.fn(), preview: vi.fn(), files: vi.fn(async (..._args: any[]) => ({ data: [] as any[] })), upload: vi.fn(async (..._args: any[]) => ({ data: {} })), pay: vi.fn(async (..._args: any[]) => ({ data: {} })) }));
 vi.mock("@/lib/api", () => ({
   vendorInvoicesApi: { getAll: async () => ({ data: mocks.bills }), create: mocks.create },
-  vendorsApi: { getAll: async () => ({ data: [] }), recordPayment: mocks.pay },
+  vendorsApi: { getAll: async () => ({ data: mocks.vendors }), recordPayment: mocks.pay },
   accountsApi: { getAll: async () => ({ data: [{ id: "acc", name: "Cash", type: "CASH", balance: 5000 }] }) },
   grnApi: { getById: async () => ({ data: mocks.grn }) },
   purchaseOrdersApi: { getById: async () => ({ data: null }) },
+  inventoryApi: { getWarehouses: async () => ({ data: [{ id: "w1", name: "Main" }] }) },
+  rawMaterialsApi: { getAll: mocks.materials },
+  productsApi: { getBulkNames: async () => ({ data: [] }) },
+  attachmentsApi: { list: mocks.files, upload: mocks.upload },
   settingsApi: { getCompanyProfile: async () => ({ data: null }) },
 }));
-vi.mock("@/components/documents/GSTInvoice", () => ({ default: () => null }));
+vi.mock("@/components/branch/BranchScope", () => ({ usePurchaseBranch: () => null }));
+vi.mock("@/lib/api/user.api", () => ({ settingsApi: { getCompanyProfile: async () => ({ data: { state: "Tamil Nadu" } }) } }));
+vi.mock("@/components/documents/GSTInvoice", () => ({ default: (props: any) => { mocks.preview(props); return null; } }));
 vi.mock("@/components/modals/AccountFormModal", () => ({ default: () => null }));
 import Page from "../page";
 
@@ -69,4 +75,85 @@ it("PUR-28: a hand-typed bill says it adds no stock; a payment carries a one-tim
   render(<Page />);
   fireEvent.click((await screen.findAllByRole("button", { name: /Add Purchase Bill/ }))[0]);
   expect(screen.getByRole("note")).toHaveTextContent("This bill adds no stock.");
+});
+
+it("a typed bill takes the Purchase Order fields and sends them to be saved", async () => {
+  mocks.vendors = [{ id: "v2", name: "Beta", state: "Tamil Nadu" }];
+  render(<Page />);
+  fireEvent.click((await screen.findAllByRole("button", { name: /Add Purchase Bill/ }))[0]);
+  fireEvent.focus(screen.getByRole("combobox", { name: "Vendor / Party" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Vendor / Party" }), { target: { value: "Beta" } });
+  fireEvent.click(await screen.findByRole("option", { name: /Beta/ }));
+  fireEvent.change(screen.getByLabelText("Purchase Type"), { target: { value: "FINISHED_GOODS" } });
+  await waitFor(() => expect(mocks.materials).toHaveBeenLastCalledWith(false, undefined, undefined, "FINISHED_GOOD"));
+  fireEvent.change(screen.getByLabelText("PO Date"), { target: { value: "2026-12-01" } });
+  fireEvent.change(screen.getByLabelText("Expected Delivery"), { target: { value: "2026-12-30" } });
+  fireEvent.change(screen.getByLabelText("Payment Terms"), { target: { value: "NET_30" } });
+  await screen.findByRole("option", { name: "Main" });
+  fireEvent.change(screen.getByLabelText("Delivery Warehouse"), { target: { value: "w1" } });
+
+  fireEvent.focus(screen.getAllByLabelText("Item name")[0]);
+  fireEvent.click(await screen.findByText("Mixer"));
+  const hsn = screen.getAllByLabelText("HSN Code")[0];
+  expect(hsn).toHaveValue("2106");
+  fireEvent.change(hsn, { target: { value: "210" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+  expect(mocks.create).not.toHaveBeenCalled(); // 3 digits is not an HSN code
+  fireEvent.change(hsn, { target: { value: "21069099" } });
+  fireEvent.click(screen.getByText("Add Description"));
+  fireEvent.change(screen.getByPlaceholderText("Description..."), { target: { value: "Bought outside" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+  expect(mocks.create.mock.calls[0][0]).toMatchObject({
+    vendorId: "v2", purchaseType: "FINISHED_GOODS", poDate: "2026-12-01", expectedDeliveryDate: "2026-12-30", paymentTerms: "NET_30", warehouseId: "w1", internalNotes: "Bought outside",
+    items: [{ name: "Mixer", inventoryItemId: "m9", hsnCode: "21069099", unit: "PCS", rate: 100, taxPct: 5 }],
+  });
+});
+
+it("a bill from a GRN shows the order's details, locked, and does not send them", async () => {
+  Object.assign(mocks.grn.procurementOrder, { createdAt: "2026-12-05T06:00:00.000Z", paymentTerms: "NET_15" });
+  await openFromGrn();
+  expect(screen.getByLabelText("PO Date")).toHaveValue("2026-12-05");
+  expect(screen.getByLabelText("PO Date")).toBeDisabled();
+  expect(screen.getByLabelText("Payment Terms")).toHaveValue("NET_15");
+  fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+  expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("poDate");
+});
+
+it("saves the state, the round-off and the attached file with the bill", async () => {
+  mocks.vendors = [{ id: "v3", name: "Gamma", state: "Kerala" }];
+  mocks.create.mockResolvedValue({ data: { id: "new-bill" } });
+  const { container } = render(<Page />);
+  fireEvent.click((await screen.findAllByRole("button", { name: /Add Purchase Bill/ }))[0]);
+  await waitFor(() => expect(screen.getByLabelText("State of Supply")).toHaveValue("Tamil Nadu")); // ours
+  fireEvent.focus(screen.getByRole("combobox", { name: "Vendor / Party" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Vendor / Party" }), { target: { value: "Gamma" } });
+  fireEvent.click(await screen.findByRole("option", { name: /Gamma/ }));
+  fireEvent.focus(screen.getAllByLabelText("Item name")[0]);
+  fireEvent.click(await screen.findByText("Mixer"));
+  fireEvent.change(screen.getByDisplayValue("100"), { target: { value: "99.6" } });
+  await screen.findByText("IGST"); // Kerala to Tamil Nadu
+  const picker = container.querySelectorAll('input[type="file"]')[1];
+  fireEvent.change(picker, { target: { files: [new File(["%PDF-1.4"], "bill.pdf", { type: "application/pdf" })] } });
+  await screen.findByText("bill.pdf");
+  fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+  // 99.60 + 4.98 tax = 104.58, rounded up to 105
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+  expect(mocks.create.mock.calls[0][0]).toMatchObject({ stateOfSupply: "Tamil Nadu", amount: 105, roundOff: 0.42, taxAmount: 4.98 });
+  await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
+  expect(mocks.upload.mock.calls[0][0]).toMatchObject({ entityType: "VENDOR_BILL", entityId: "new-bill", fileName: "bill.pdf" });
+});
+
+it("a saved bill prints its saved total and tax kind, and opens its files", async () => {
+  mocks.bills = [{ ...bill, amount: 104, igst: 4.98, grnId: null, procurementOrder: { items: [{ name: "Mixer", hsnCode: "2106", qty: 1, rate: 99.5, taxPct: 5 }] } }];
+  mocks.files.mockResolvedValueOnce({ data: [{ id: "f1", fileName: "scan.pdf", mimeType: "application/pdf", size: 9 }] });
+  render(<Page />);
+  fireEvent.click(await screen.findByTitle("View Purchase Bill"));
+  const props = mocks.preview.mock.lastCall![0];
+  expect(props.savedGrandTotal).toBe(104);
+  expect(props.order).toMatchObject({ interState: true, items: [{ itemName: "Mixer", hsnCode: "2106", price: 99.5, gstRate: 5 }] });
+  fireEvent.click(screen.getByTitle("Attachments"));
+  expect(await screen.findByText("scan.pdf")).toBeInTheDocument();
+  expect(mocks.files).toHaveBeenLastCalledWith("VENDOR_BILL", "b1");
 });

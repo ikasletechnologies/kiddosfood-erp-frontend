@@ -17,10 +17,13 @@ import api from "@/lib/api/base";
 import AddPartyModal from "@/components/modals/AddPartyModal";
 import AddInventoryProductForm from "@/components/modules/inventory/AddInventoryProductForm";
 import GSTInvoice from "@/components/documents/GSTInvoice";
+import { StateSelect } from "@/lib/party-form";
+import { GST_OPTIONS, GstLines, PLACE_OF_SUPPLY_REQUIRED, knownState, placeOfSupplyOf } from "@/lib/place-of-supply";
 import { formatDate, roundMoney, calculateSalesDocumentTotals, formatERPNumber } from "@/lib/utils";
 import { MASTER_PRICE_HINT } from "@/lib/sales-invoice-calculations";
 import { loadUnicodeFont } from "@/lib/pdfFonts";
 import LotSelector, { LotLineControl } from "@/components/sales/LotSelector";
+import { basePartyType, markedPrice, optionOfParty, PARTY_OPTION_LABEL, PartyOption, partyInOption, partyOptions, usePartyOption } from "@/lib/party-options";
 import { applyLotSelection, catalogPrice, currentLotQuantities, LotAllocation } from "@/lib/lot-pricing";
 import { canViewCost } from "@/lib/profit-estimate";
 import { useLatestRequest, useSearchTerm } from "@/lib/hooks/useSearch";
@@ -58,33 +61,6 @@ const UNITS = [
   { label: "Square Feet (Sqf)", short: "Sqf", code: "SQF" },
   { label: "Tons (Tne)", short: "Tne", code: "TNE" },
   { label: "Units (Unt)", short: "Unt", code: "UNT" },
-];
-
-const TAX_OPTIONS = [
-  { label: "NONE", value: 0 },
-  { label: "GST@0%", value: 0 },
-  { label: "IGST@0%", value: 0 },
-  { label: "GST@0.25%", value: 0.25 },
-  { label: "IGST@0.25%", value: 0.25 },
-  { label: "GST@3%", value: 3 },
-  { label: "IGST@3%", value: 3 },
-  { label: "GST@5%", value: 5 },
-  { label: "IGST@5%", value: 5 },
-  { label: "GST@12%", value: 12 },
-  { label: "IGST@12%", value: 12 },
-  { label: "GST@18%", value: 18 },
-  { label: "IGST@18%", value: 18 },
-  { label: "GST@28%", value: 28 },
-  { label: "IGST@28%", value: 28 },
-];
-
-const INDIAN_STATES = [
-  "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
-  "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka",
-  "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram",
-  "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana",
-  "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Delhi",
-  "Jammu & Kashmir", "Ladakh",
 ];
 
 const STATUS_STYLES: Record<string, { label: string; color: string; bg: string; border: string }> = {
@@ -148,19 +124,6 @@ const DOC_LABELS: Record<DocumentType, {
   },
 };
 
-const ALL_PARTY_TYPES: { value: "CUSTOMER" | "DEALER" | "FRANCHISE"; label: string }[] = [
-  { value: "CUSTOMER", label: "Customer" },
-  { value: "DEALER", label: "Dealer" },
-  { value: "FRANCHISE", label: "Franchise" },
-];
-
-const FRANCHISE_USER_PARTY_TYPES: { value: "CUSTOMER" | "DEALER"; label: string }[] = [
-  { value: "CUSTOMER", label: "Customer" },
-  { value: "DEALER", label: "Dealer" },
-];
-
-const PARTY_TYPES = ALL_PARTY_TYPES;
-
 // Normalizes Customer / Dealer / Franchise master rows (different shapes)
 // into the one shape the party dropdown + auto-fill logic needs. Dealer has
 // no `state`/GSTIN field at all; Franchise has neither — those just come
@@ -187,8 +150,8 @@ function normalizeParty(partyType: "CUSTOMER" | "DEALER" | "FRANCHISE", raw: any
       id: raw.id,
       name: raw.name,
       phone: raw.contactNum || "",
-      state: undefined as string | undefined,
-      gstin: undefined as string | undefined,
+      state: placeOfSupplyOf(raw) || undefined,
+      gstin: (raw.gstNumber || undefined) as string | undefined,
       billingAddress: raw.location || "",
       shippingAddress: raw.location || "",
       raw,
@@ -199,8 +162,8 @@ function normalizeParty(partyType: "CUSTOMER" | "DEALER" | "FRANCHISE", raw: any
       id: raw.id,
       name: raw.name,
       phone: raw.phone || "",
-      state: undefined as string | undefined,
-      gstin: undefined as string | undefined,
+      state: placeOfSupplyOf(raw) || undefined,
+      gstin: (raw.gstNumber || undefined) as string | undefined,
       billingAddress: raw.address || "",
       shippingAddress: raw.address || "",
       raw,
@@ -210,7 +173,7 @@ function normalizeParty(partyType: "CUSTOMER" | "DEALER" | "FRANCHISE", raw: any
     id: raw.id,
     name: raw.name,
     phone: raw.contact || raw.phone || "",
-    state: raw.state || undefined,
+    state: placeOfSupplyOf(raw) || undefined,
     gstin: raw.gstNumber || raw.gstin || undefined,
     billingAddress: raw.billingAddress || raw.address || "",
     shippingAddress: raw.shippingAddress || raw.billingAddress || raw.address || "",
@@ -438,7 +401,7 @@ export default function EstimationsPageClient({
   const userRole = String((user as any)?.role?.name || user?.role || "").toUpperCase();
   const isSuperAdmin = userRole === "SUPER_ADMIN" || userRole === "ADMIN" || userRole === "HQ";
   const isFranchiseUser = userRole === "FRANCHISE_ADMIN" || (!isSuperAdmin && Boolean(user?.franchiseId));
-  const allowedPartyTypes = isFranchiseUser ? FRANCHISE_USER_PARTY_TYPES : ALL_PARTY_TYPES;
+  const allowedPartyTypes = partyOptions(isFranchiseUser);
 
   const { showToast } = useToast();
   const router = useRouter();
@@ -496,6 +459,8 @@ export default function EstimationsPageClient({
   // Holds the normalized party (see normalizeParty) — id/name/phone plus
   // whatever GSTIN/state/address the selected master record has.
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+  // The party type shown and priced: adds Upcountry Franchise / White Label to partyType.
+  const [partyOption, setPickedOption] = usePartyOption(partyType, selectedCustomer, partyType === "FRANCHISE" ? franchises : customers);
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split("T")[0]);
@@ -528,6 +493,7 @@ export default function EstimationsPageClient({
   const [previewEstimate, setPreviewEstimate] = useState<any>(null);
   const [previewAutoAction, setPreviewAutoAction] = useState<"download" | "share" | undefined>(undefined);
   const [companyProfile, setCompanyProfile] = useState<any>(null);
+  const sellerState = companyProfile?.state || "";
 
   // Convert Inline View Flow
   const [convertView, setConvertView] = useState<"SALE" | "SALES_ORDER" | null>(null);
@@ -676,6 +642,7 @@ export default function EstimationsPageClient({
   const openCreate = () => {
     setDraftId(null);
     setPartyType("CUSTOMER");
+    setPickedOption("CUSTOMER");
     setSelectedCustomer(null);
     setCustomerSearch("");
     setCustomerPhone("");
@@ -800,7 +767,7 @@ export default function EstimationsPageClient({
             discountPct: discPct,
             discountAmount: calculatedDiscAmt,
             taxPct: Number(i.taxPercent ?? i.taxPct ?? 0),
-            taxLabel: TAX_OPTIONS.find(o => o.value === Number(i.taxPercent ?? i.taxPct ?? 0))?.label || "NONE",
+            taxLabel: GST_OPTIONS.find(o => o.value === Number(i.taxPercent ?? i.taxPct ?? 0))?.label || "NONE",
             lotId: i.inventoryBatchId || null,
             lotNumber: i.lotNumber || null,
           };
@@ -825,9 +792,7 @@ export default function EstimationsPageClient({
     setSelectedCustomer(party);
     setCustomerSearch(party.name);
     setCustomerPhone(party.phone || "");
-    if (party.state) {
-      setStateOfSupply(party.state);
-    }
+    setStateOfSupply(party.state || "");
   };
 
   // Switching Party Type must never leave a Dealer/Franchise selection
@@ -844,10 +809,10 @@ export default function EstimationsPageClient({
     }
   }, [isFranchiseUser, partyType]);
 
-  const handlePartyTypeChange = (next: "CUSTOMER" | "DEALER" | "FRANCHISE") => {
-    if (isFranchiseUser && next === "FRANCHISE") return;
-    if (next === partyType) return;
-    setPartyType(next);
+  const handlePartyTypeChange = (next: PartyOption) => {
+    if (next === partyOption) return;
+    setPartyType(basePartyType(next));
+    setPickedOption(next);
     setSelectedCustomer(null);
     setCustomerSearch("");
     setCustomerPhone("");
@@ -858,7 +823,9 @@ export default function EstimationsPageClient({
   // items that predate these fields — only a positive value counts as
   // configured, otherwise fall back to the generic base price. Mirrors
   // pos/page.tsx's getPrice().
-  const getChannelPrice = (p: any, type: "CUSTOMER" | "DEALER" | "FRANCHISE") => {
+  const getChannelPrice = (p: any, type: PartyOption) => {
+    const marked = markedPrice(p, type);
+    if (marked !== null) return marked;
     if (type === "DEALER" && p.dealerPrice > 0) return p.dealerPrice;
     if (type === "FRANCHISE" && p.franchisePrice > 0) return p.franchisePrice;
     if (p.customerPrice > 0) return p.customerPrice;
@@ -871,7 +838,7 @@ export default function EstimationsPageClient({
   // starting point (the operator can still freely edit them afterward via
   // the existing manual discount inputs) — it does not add a second,
   // separate discount concept.
-  const getAutoDiscount = (p: any, price: number, type: "CUSTOMER" | "DEALER" | "FRANCHISE") => {
+  const getAutoDiscount = (p: any, price: number, type: PartyOption) => {
     if (type !== "CUSTOMER") return { discountPct: 0, discountAmount: 0 };
     const val = Number(p.discountValue) || 0;
     if (val <= 0 || price <= 0) return { discountPct: 0, discountAmount: 0 };
@@ -884,8 +851,8 @@ export default function EstimationsPageClient({
     const taxPct = p.gstRate ?? p.taxPercent ?? 0;
     const rawUnit = p.unit || (p.baseUnit ? (typeof p.baseUnit === 'string' ? p.baseUnit : p.baseUnit.shortName || p.baseUnit.name) : "NONE");
     // The party's price (Set Price: Customer / Dealer / Franchise).
-    const rate = getChannelPrice(p, partyType);
-    const { discountPct, discountAmount } = getAutoDiscount(p, rate, partyType);
+    const rate = getChannelPrice(p, partyOption);
+    const { discountPct, discountAmount } = getAutoDiscount(p, rate, partyOption);
     const packSize = getProductPackSize(p);
     const displayName = packSize && !p.name.includes(packSize)
       ? `${p.name} (${packSize})`
@@ -901,7 +868,7 @@ export default function EstimationsPageClient({
         discountAmount,
         unit: normalizeUnit(rawUnit),
         taxPct,
-        taxLabel: TAX_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
+        taxLabel: GST_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
         baseUnit: p.baseUnit || p.unit,
         conversions: p.unitConversions || p.conversions || [],
         lotId: null,
@@ -946,18 +913,18 @@ export default function EstimationsPageClient({
       if (!it.productId) return it;
       const p = products.find((pr: any) => pr.id === it.productId);
       if (!p) return it;
-      const rate = getChannelPrice(p, partyType);
+      const rate = getChannelPrice(p, partyOption);
       if (rate === it.rate) return it;
       // Re-derive the auto discount for the new channel too — a Customer
       // Retail Discount must never carry over onto a Dealer/Franchise line
       // (and must reapply when switching back to Customer), matching the
       // channel switch, not just the price.
-      const { discountPct, discountAmount } = getAutoDiscount(p, rate, partyType);
+      const { discountPct, discountAmount } = getAutoDiscount(p, rate, partyOption);
       const updated = { ...it, rate, discountPct, discountAmount };
       return updated;
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partyType, products]);
+  }, [partyOption, products]);
 
   const updateItem = (idx: number, field: keyof LineItem, value: any) => {
     setItems(prev => prev.map((it, i) => {
@@ -1026,6 +993,7 @@ export default function EstimationsPageClient({
       return;
     }
     if (!isDraft && !selectedCustomer) { showToast("Please select a party", "error"); return; }
+    if (!isDraft && !knownState(stateOfSupply)) { showToast(PLACE_OF_SUPPLY_REQUIRED, "error"); return; }
 
     const strictValidItems = items.filter(i => (i.productId || i.itemSearch.trim()) && i.qty > 0 && i.rate > 0);
     if (!isDraft && strictValidItems.length === 0) { showToast("Add at least one item with price", "error"); return; }
@@ -1158,7 +1126,7 @@ export default function EstimationsPageClient({
     setSelectedCustomer(est.customer || (est.customerId ? { id: est.customerId, name: est.customerName, phone: est.customerPhone } : null));
     setCustomerSearch(est.customerName || est.customer?.name || "");
     setCustomerPhone(est.customerPhone || est.customer?.phone || "");
-    setStateOfSupply(est.stateOfSupply || "");
+    setStateOfSupply(est.stateOfSupply || placeOfSupplyOf(est.customer));
     setInvoiceDate(new Date().toISOString().split("T")[0]);
     setRefNo(est.quotationNumber || "");
     setPaymentType("Cash");
@@ -1409,7 +1377,7 @@ export default function EstimationsPageClient({
   // While a party is selected its own name is in the box: list all then.
   const partyQuery = selectedCustomer && customerSearch === selectedCustomer.name ? "" : customerSearch;
   const filteredCustomers = dedupeById(partySourceList).filter((c: any) =>
-    matchesSearch(partyQuery, c.name, c.customerCode, c.code, c.contact, c.phone, c.contactNum)
+    partyInOption(partyOption, c) && matchesSearch(partyQuery, c.name, c.customerCode, c.code, c.contact, c.phone, c.contactNum)
   );
 
   const handleExportExcel = () => {
@@ -1689,7 +1657,7 @@ export default function EstimationsPageClient({
                         onClick={() => handlePartyTypeChange(pt.value)}
                         className={clsx(
                           "px-3 py-1.5 text-xs font-semibold transition-colors rounded-lg",
-                          partyType === pt.value ? "bg-[#f58220] text-white shadow-2xs" : "text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-white/5"
+                          partyOption === pt.value ? "bg-[#f58220] text-white shadow-2xs" : "text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-white/5"
                         )}
                       >
                         {pt.label}
@@ -1708,9 +1676,9 @@ export default function EstimationsPageClient({
                     onInputChange={text => {
                       setCustomerSearch(text);
                       // Editing the name away from the selected party drops its id.
-                      if (selectedCustomer && text !== selectedCustomer.name) { setSelectedCustomer(null); setCustomerPhone(""); }
+                      if (selectedCustomer && text !== selectedCustomer.name) { setSelectedCustomer(null); setCustomerPhone(""); setStateOfSupply(""); }
                     }}
-                    onClear={() => { setCustomerSearch(""); setSelectedCustomer(null); setCustomerPhone(""); }}
+                    onClear={() => { setCustomerSearch(""); setSelectedCustomer(null); setCustomerPhone(""); setStateOfSupply(""); }}
                     options={filteredCustomers}
                     getOptionKey={(c: any) => c.id}
                     inputClassName="rounded-xl text-xs sm:text-sm border-gray-300"
@@ -1786,15 +1754,8 @@ export default function EstimationsPageClient({
                   </div>
                 </div>
                 <div className="col-span-1 sm:col-span-2">
-                  <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 mb-1.5">State of Supply</label>
-                  <select
-                    value={stateOfSupply}
-                    onChange={e => setStateOfSupply(e.target.value)}
-                    className="w-full border border-gray-300 dark:border-white/10 rounded-xl px-3 py-2 text-xs sm:text-sm text-gray-700 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-[#13151f]"
-                  >
-                    <option value="" className="dark:bg-card">Select state</option>
-                    {INDIAN_STATES.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 mb-1.5">Place of Supply (State) *</label>
+                  <StateSelect value={stateOfSupply} onChange={setStateOfSupply} className="w-full border border-gray-300 dark:border-white/10 rounded-xl px-3 py-2 text-xs sm:text-sm text-gray-700 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-[#13151f]" />
                 </div>
               </div>
             </div>
@@ -1924,7 +1885,7 @@ export default function EstimationsPageClient({
                                     const packSizeText = getProductPackSize(p);
                                     const stockQty = Number(p.currentStock ?? 0);
                                     const unitText = p.unit || "Units";
-                                    const price = getChannelPrice(p, partyType);
+                                    const price = getChannelPrice(p, partyOption);
                                     const isSelected = item.productId === p.id;
 
                                     return (
@@ -2040,10 +2001,10 @@ export default function EstimationsPageClient({
                         </td>
                         <td className="px-4 py-2.5 align-top">
                           <select
-                            value={item.taxLabel || "NONE"}
+                            value={(item.taxLabel || "NONE").replace(/^IGST/, "GST")}
                             onChange={e => {
                               const label = e.target.value;
-                              const option = TAX_OPTIONS.find(o => o.label === label);
+                              const option = GST_OPTIONS.find(o => o.label === label);
                               const val = option ? option.value : 0;
                               updateItem(idx, "taxLabel", label);
                               updateItem(idx, "taxPct", val);
@@ -2052,7 +2013,7 @@ export default function EstimationsPageClient({
                             title={item.productId ? MASTER_PRICE_HINT : undefined}
                             className="w-full px-2 py-1.5 border border-gray-200 dark:border-white/10 rounded-lg text-sm bg-white dark:bg-[#13151f] text-gray-800 dark:text-white outline-none focus:border-orange-400 cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-50 dark:disabled:bg-white/5"
                           >
-                            {TAX_OPTIONS.map((o, index) => (
+                            {GST_OPTIONS.map((o, index) => (
                               <option key={index} value={o.label} className="dark:bg-card">{o.label}</option>
                             ))}
                           </select>
@@ -2158,12 +2119,7 @@ export default function EstimationsPageClient({
                 <span className="text-gray-500 dark:text-slate-400">Subtotal</span>
                 <span className="font-semibold text-gray-700 dark:text-white font-mono">₹{subTotal.toFixed(2)}</span>
               </div>
-              {totalTax > 0 && (
-                <div className="flex items-center justify-between text-xs sm:text-sm">
-                  <span className="text-gray-500 dark:text-slate-400">Tax</span>
-                  <span className="text-gray-600 dark:text-slate-300 font-mono">₹{totalTax.toFixed(2)}</span>
-                </div>
-              )}
+              <GstLines tax={totalTax} place={stateOfSupply} seller={sellerState} />
               <div className="flex items-center justify-between text-xs sm:text-sm">
                 <label htmlFor="est_roundoff" className="flex items-center gap-1.5 text-gray-500 dark:text-slate-400 cursor-pointer">
                   <input
@@ -2248,7 +2204,7 @@ export default function EstimationsPageClient({
           initialData={newParty.name || newParty.phone ? newParty : undefined}
           onSave={async (data) => {
             try {
-              const res = await customersApi.create({ ...data, phone: data.contact });
+              const res = await customersApi.create({ ...data, phone: data.contact, ...(partyOption === "WHITE_LABEL" ? { isWhiteLabel: true } : {}) });
               const createdParty = (res as any).data;
               showToast("Party created successfully", "success");
               setCustomers(prev => [...prev, createdParty].sort((a, b) => a.name.localeCompare(b.name)));
@@ -2365,9 +2321,9 @@ export default function EstimationsPageClient({
                     value={customerSearch}
                     onInputChange={text => {
                       setCustomerSearch(text);
-                      if (selectedCustomer && text !== selectedCustomer.name) setSelectedCustomer(null);
+                      if (selectedCustomer && text !== selectedCustomer.name) { setSelectedCustomer(null); setStateOfSupply(""); }
                     }}
-                    onClear={() => { setCustomerSearch(""); setSelectedCustomer(null); setCustomerPhone(""); }}
+                    onClear={() => { setCustomerSearch(""); setSelectedCustomer(null); setCustomerPhone(""); setStateOfSupply(""); }}
                     options={dedupeById(customers || []).filter((c: any) =>
                       matchesSearch(selectedCustomer && customerSearch === selectedCustomer.name ? "" : customerSearch, c.name, c.contact, c.phone))}
                     getOptionKey={(c: any) => c.id}
@@ -2444,19 +2400,8 @@ export default function EstimationsPageClient({
               </div>
 
               <div>
-                <label className="text-[11px] font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
-                  State of supply
-                </label>
-                <select
-                  value={stateOfSupply}
-                  onChange={e => setStateOfSupply(e.target.value)}
-                  className="w-full px-3 py-2 bg-white dark:bg-[#13151f] border border-gray-300 dark:border-white/10 rounded-lg text-sm text-gray-800 dark:text-white outline-none focus:border-[#f58220]"
-                >
-                  <option value="">Select State</option>
-                  {INDIAN_STATES.map(s => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
+                <label className="text-[11px] font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider block mb-1">Place of Supply (State) *</label>
+                <StateSelect value={stateOfSupply} onChange={setStateOfSupply} className="w-full px-3 py-2 bg-white dark:bg-[#13151f] border border-gray-300 dark:border-white/10 rounded-lg text-sm text-gray-800 dark:text-white outline-none focus:border-[#f58220]" />
               </div>
             </div>
 
@@ -2543,7 +2488,7 @@ export default function EstimationsPageClient({
                             title={it.productId ? MASTER_PRICE_HINT : undefined}
                             className="w-full px-2 py-1 bg-transparent border border-gray-200 dark:border-white/10 rounded outline-none focus:border-[#f58220] text-xs font-medium disabled:cursor-not-allowed disabled:opacity-70"
                           >
-                            {TAX_OPTIONS.map(t => (
+                            {GST_OPTIONS.map(t => (
                               <option key={t.label} value={t.value}>{t.label}</option>
                             ))}
                           </select>
@@ -3020,7 +2965,7 @@ export default function EstimationsPageClient({
                             </span>
                             {!isDraft && (
                               <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-slate-400 border border-gray-200 dark:border-white/10">
-                                {est.partyType || (est.customerId ? "CUSTOMER" : "CUSTOMER")}
+                                {PARTY_OPTION_LABEL[optionOfParty(est.partyType || "CUSTOMER", est.partyType === "FRANCHISE" ? franchises.find((f: any) => f.id === est.partyId) : est.customer)].toUpperCase()}
                               </span>
                             )}
                           </div>

@@ -23,11 +23,15 @@ import api from "@/lib/api/base";
 import AddPartyModal from "@/components/modals/AddPartyModal";
 import AddInventoryProductForm from "@/components/modules/inventory/AddInventoryProductForm";
 import GSTInvoice from "@/components/documents/GSTInvoice";
+import { StateSelect } from "@/lib/party-form";
+import { GST_OPTIONS, GstLines, PLACE_OF_SUPPLY_REQUIRED, knownState, gstLines, isInterState, placeOfSupplyOf, useSellerState } from "@/lib/place-of-supply";
 import { exportReportToExcel } from "@/lib/excelExport";
 import LotSelector, { LotLineControl } from "@/components/sales/LotSelector";
+import { basePartyType, markedPrice, optionOfParty, PARTY_OPTION_LABEL, PartyOption, partyInOption, partyOptions, usePartyOption } from "@/lib/party-options";
 import { applyLotSelection, catalogPrice, currentLotQuantities, LotAllocation } from "@/lib/lot-pricing";
 import { canViewCost } from "@/lib/profit-estimate";
 import { calculateSalesInvoiceLine, displayPrice, MASTER_PRICE_HINT, rateWithoutTax, savedLineTaxRate } from "@/lib/sales-invoice-calculations";
+import AnchoredDropdown from "@/components/ui/AnchoredDropdown";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeById, matchesSearch, NO_MATCH_TEXT } from "@/lib/search";
 import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
@@ -35,11 +39,11 @@ import { loadFailed, trackLoad } from "@/lib/load-sources";
 import { useSubmissionKey } from "@/lib/hooks/useSubmissionKey";
 import { invoiceOutstanding, invoicePaymentParty } from "@/lib/invoice-payment";
 
-const PARTY_TYPES: { value: "CUSTOMER" | "DEALER" | "FRANCHISE"; label: string }[] = [
-  { value: "CUSTOMER", label: "Customer" },
-  { value: "DEALER", label: "Dealer" },
-  { value: "FRANCHISE", label: "Franchise" },
-];
+/** Party type shown on a saved invoice, e.g. "WHITE LABEL". */
+const invoicePartyLabel = (order: any) => {
+  const type = order?.partyType || (order?.customerId ? "CUSTOMER" : order?.dealerId ? "DEALER" : order?.franchiseId ? "FRANCHISE" : "CUSTOMER");
+  return PARTY_OPTION_LABEL[optionOfParty(type, type === "FRANCHISE" ? order?.buyerFranchise : order?.customer)].toUpperCase();
+};
 
 const FALLBACK_COMPANY = {
   name: "My Restaurant",
@@ -80,33 +84,6 @@ const UNITS = [
 const PACK_UNIT_LABEL: Record<string, string> = { KG: "kg", G: "g", L: "L", ML: "ml", PCS: "pcs", PC: "pc" };
 const formatPackSize = (p?: { qty: number; unit: string } | null) =>
   p ? `${p.qty % 1 === 0 ? p.qty : p.qty.toFixed(2)}${PACK_UNIT_LABEL[p.unit] || p.unit.toLowerCase()}` : null;
-
-const TAX_OPTIONS = [
-  { label: "NONE", value: 0 },
-  { label: "IGST@0%", value: 0 },
-  { label: "GST@0%", value: 0 },
-  { label: "IGST@0.25%", value: 0.25 },
-  { label: "GST@0.25%", value: 0.25 },
-  { label: "IGST@3%", value: 3 },
-  { label: "GST@3%", value: 3 },
-  { label: "IGST@5%", value: 5 },
-  { label: "GST@5%", value: 5 },
-  { label: "IGST@12%", value: 12 },
-  { label: "GST@12%", value: 12 },
-  { label: "IGST@18%", value: 18 },
-  { label: "GST@18%", value: 18 },
-  { label: "IGST@28%", value: 28 },
-  { label: "GST@28%", value: 28 },
-];
-
-const INDIAN_STATES = [
-  "Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chhattisgarh",
-  "Goa","Gujarat","Haryana","Himachal Pradesh","Jharkhand","Karnataka",
-  "Kerala","Madhya Pradesh","Maharashtra","Manipur","Meghalaya","Mizoram",
-  "Nagaland","Odisha","Punjab","Rajasthan","Sikkim","Tamil Nadu","Telangana",
-  "Tripura","Uttar Pradesh","Uttarakhand","West Bengal","Delhi",
-  "Jammu & Kashmir","Ladakh",
-];
 
 const STATUS_STYLES: Record<string, { label: string; color: string; bg: string; border: string }> = {
   DRAFT:    { label: "Draft",    color: "text-slate-600 dark:text-slate-400",   bg: "bg-slate-50 dark:bg-white/5",   border: "border-slate-200 dark:border-white/10" },
@@ -387,6 +364,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   // create form
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+  // The party type shown and priced: adds Upcountry Franchise / White Label to partyType.
+  const [partyOption, setPickedOption] = usePartyOption(partyType, selectedCustomer, partyType === "FRANCHISE" ? franchises : customers);
   const [customerPhone, setCustomerPhone] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split("T")[0]);
   const [stateOfSupply, setStateOfSupply] = useState("");
@@ -395,29 +374,22 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   const [priceMode, setPriceMode] = useState<"without_tax" | "with_tax">("without_tax");
   const [showPriceDrop, setShowPriceDrop] = useState(false);
   const [openItemDrop, setOpenItemDrop] = useState<string | null>(null);
-  const [itemDropRect, setItemDropRect] = useState<{ top: number; left: number; width: number } | null>(null);
-  // The dropdown only ever renders when BOTH openItemDrop and itemDropRect
-  // are set (it's positioned via itemDropRect, fixed-position so it can
-  // escape the table's overflow clipping) — clicking/focusing the search
-  // input must compute this rect too, not just the chevron button, or the
-  // list never appears when the user's insertion point is in the search box.
+  // The table cell the open item / unit list is attached to.
+  const [itemDropAnchor, setItemDropAnchor] = useState<HTMLElement | null>(null);
   const openItemDropdownFor = (itemId: string, target: Element) => {
     setOpenItemDrop(itemId);
-    const rect = target.closest("td")?.getBoundingClientRect();
-    if (rect && typeof window !== "undefined") {
-      const dropWidth = Math.min(300, window.innerWidth - 32);
-      const leftPos = Math.max(16, Math.min(rect.left, window.innerWidth - dropWidth - 16));
-      setItemDropRect({ top: rect.bottom, left: leftPos, width: dropWidth });
-    }
+    setItemDropAnchor(target.closest("td"));
   };
   const [openUnitDrop, setOpenUnitDrop] = useState<string | null>(null);
-  const [unitDropRect, setUnitDropRect] = useState<{ top: number; left: number } | null>(null);
+  const [unitDropAnchor, setUnitDropAnchor] = useState<HTMLElement | null>(null);
   const [termsText, setTermsText] = useState("");
   const [showTerms, setShowTerms] = useState(false);
   const [description, setDescription] = useState("");
   const [showDesc, setShowDesc] = useState(false);
   const [roundOffEnabled, setRoundOffEnabled] = useState(true);
   const [paymentType, setPaymentType] = useState<"CASH" | "CREDIT">("CASH");
+  // Cash received with a new invoice; null follows the grand total until it is typed.
+  const [receivedInput, setReceivedInput] = useState<string | null>(null);
   const [showShareDrop, setShowShareDrop] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false); // blocks a second click before React re-renders
@@ -519,9 +491,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             name: resolvedFrName,
             contact: fr.contactNum || "",
             phone: fr.contactNum || "",
-            state: fr.state || fr.location || "Tamil Nadu",
-            gstin: fr.gstin || "",
-            gstNumber: fr.gstin || "",
+            state: placeOfSupplyOf(fr),
+            gstin: fr.gstNumber || "",
+            gstNumber: fr.gstNumber || "",
             isFranchise: true,
             partyType: "FRANCHISE",
             raw: fr,
@@ -529,9 +501,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
           setSelectedCustomer(partyObj);
           setCustomerSearch(partyObj.name);
           setCustomerPhone(partyObj.phone);
-          if (partyObj.state) {
-            setStateOfSupply(partyObj.state);
-          }
+          setStateOfSupply(partyObj.state);
 
           // Order reference in notes / description
           if (order.orderNumber) {
@@ -578,7 +548,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                 basePrice: unitPrice,
                 discountPct: 0,
                 taxPct: taxPct,
-                taxLabel: TAX_OPTIONS.find((o) => o.value === taxPct)?.label || (taxPct > 0 ? `GST@${taxPct}%` : "NONE"),
+                taxLabel: GST_OPTIONS.find((o) => o.value === taxPct)?.label || (taxPct > 0 ? `GST@${taxPct}%` : "NONE"),
                 availableStock: availableStock,
                 batchNumber: "",
                 batches: [],
@@ -603,9 +573,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             name: dl.name,
             contact: dl.phone || "",
             phone: dl.phone || "",
-            state: dl.state || dl.address || "",
-            gstin: dl.gstin || "",
-            gstNumber: dl.gstin || "",
+            state: placeOfSupplyOf(dl),
+            gstin: dl.gstNumber || "",
+            gstNumber: dl.gstNumber || "",
             isDealer: true,
             partyType: "DEALER",
             raw: dl,
@@ -613,7 +583,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
           setSelectedCustomer(partyObj);
           setCustomerSearch(partyObj.name);
           setCustomerPhone(partyObj.phone);
-          if (partyObj.state) setStateOfSupply(partyObj.state);
+          setStateOfSupply(partyObj.state);
         }
       }).catch(() => {});
     } else if (customerId) {
@@ -627,7 +597,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             name: cust.name,
             contact: cust.contact || cust.phone || "",
             phone: cust.phone || cust.contact || "",
-            state: cust.state || "",
+            state: placeOfSupplyOf(cust),
             gstin: cust.gstNumber || cust.gstin || "",
             gstNumber: cust.gstNumber || cust.gstin || "",
             partyType: "CUSTOMER",
@@ -636,7 +606,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
           setSelectedCustomer(partyObj);
           setCustomerSearch(partyObj.name);
           setCustomerPhone(partyObj.phone);
-          if (partyObj.state) setStateOfSupply(partyObj.state);
+          setStateOfSupply(partyObj.state);
         }
       }).catch(() => {});
     }
@@ -683,7 +653,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             basePrice: Number(it.rate || 0),
             discountPct: Number(it.discountPct || 0),
             taxPct: Number(it.taxPct || 0),
-            taxLabel: TAX_OPTIONS.find(o => o.value === Number(it.taxPct))?.label || "NONE",
+            taxLabel: GST_OPTIONS.find(o => o.value === Number(it.taxPct))?.label || "NONE",
             batchNumber: it.batchNumber || (validBatches.length > 0 ? validBatches[0].batchCode : ""),
             sku: it.sku || matchedProd?.sku || "",
             baseUnit: matchedProd?.baseUnit || matchedProd?.unit,
@@ -719,7 +689,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             const pPhone = challan.customerPhone || challan.customer?.phone || challan.dealer?.phone || "";
             setCustomerSearch(pName);
             setCustomerPhone(pPhone);
-            if (challan.stateOfSupply) setStateOfSupply(challan.stateOfSupply);
+            setStateOfSupply(challan.stateOfSupply || placeOfSupplyOf(challan.customer || challan.dealer));
           if (challan.sourceFranchiseId) setSelectedFranchiseId(challan.sourceFranchiseId);
             setSelectedCustomer({
               id: challan.customerId || challan.dealerId || challan.franchiseId,
@@ -760,7 +730,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                   basePrice: rate,
                   discountPct: Number(it.discountPercent ?? it.discountPct ?? 0),
                   taxPct,
-                  taxLabel: TAX_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
+                  taxLabel: GST_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
                   batchNumber: it.batchNumber || (validBatches.length > 0 ? validBatches[0].batchCode : ""),
                   // The challan's lot travels into the invoice (lot traceability).
                   lotId: it.inventoryBatchId || null,
@@ -1000,6 +970,11 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   const totalAmount = itemsAmount + deliveryChargeNum;
   const roundOff = roundOffEnabled ? (Math.round(totalAmount) - totalAmount) : 0;
   const finalTotal = totalAmount + roundOff;
+  const payableTotal = Math.round(finalTotal * 100) / 100;
+  // A franchise order's payments are kept on the order itself, not collected here.
+  const collectsCash = paymentType === "CASH" && !sourceFranchiseOrderId;
+  const receivedNow = !collectsCash ? 0 : receivedInput === null ? payableTotal : Math.round((Number(receivedInput) || 0) * 100) / 100;
+  const receivedInvalid = receivedNow < 0 || receivedNow > payableTotal;
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   const openCreate = () => {
@@ -1008,6 +983,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     setSourceFranchiseOrderId(null);
     setSourceOrderType(null);
     setPartyType("CUSTOMER");
+    setPickedOption("CUSTOMER");
     setSelectedCustomer(null);
     setCustomerSearch("");
     setCustomerPhone("");
@@ -1022,6 +998,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     setShowDesc(false);
     setRoundOffEnabled(true);
     setPaymentType("CASH");
+    setReceivedInput(null);
     setView("create");
   };
 
@@ -1034,7 +1011,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
       name: c.name || "",
       contact: c.contact || c.contactNum || c.phone || "",
       phone: c.phone || c.contact || c.contactNum || "",
-      state: c.state || (isFr ? c.location : isDl ? c.address : c.state) || "",
+      state: placeOfSupplyOf(c),
       gstin: c.gstin || c.gstNumber || "",
       gstNumber: c.gstin || c.gstNumber || "",
       isFranchise: isFr,
@@ -1045,7 +1022,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     setSelectedCustomer(partyObj);
     setCustomerSearch(c.name || "");
     setCustomerPhone(partyObj.phone);
-    if (partyObj.state) setStateOfSupply(partyObj.state);
+    setStateOfSupply(partyObj.state);
     if (isFr && c.id) setSelectedFranchiseId(c.id);
   };
 
@@ -1053,7 +1030,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   // items that predate these fields — only a positive value counts as
   // configured, otherwise fall back to the generic base price. Mirrors
   // pos/page.tsx's getPrice().
-  const getChannelPrice = (p: any, type: "CUSTOMER" | "DEALER" | "FRANCHISE") => {
+  const getChannelPrice = (p: any, type: PartyOption) => {
+    const marked = markedPrice(p, type);
+    if (marked !== null) return marked;
     if (type === "DEALER" && p.dealerPrice > 0) return p.dealerPrice;
     if (type === "FRANCHISE" && p.franchisePrice > 0) return p.franchisePrice;
     if (p.customerPrice > 0) return p.customerPrice;
@@ -1066,7 +1045,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   // is converted to an equivalent percent of this line's resolved price.
   // This only auto-fills discountPct as a starting point — the operator can
   // still freely edit it via the existing manual discount input.
-  const getAutoDiscountPct = (p: any, price: number, type: "CUSTOMER" | "DEALER" | "FRANCHISE") => {
+  const getAutoDiscountPct = (p: any, price: number, type: PartyOption) => {
     if (type !== "CUSTOMER" || price <= 0) return 0;
     const val = Number(p.discountValue) || 0;
     if (val <= 0) return 0;
@@ -1079,7 +1058,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   const selectProduct = (idx: number, p: any) => {
     const taxPct = p.gstRate ?? p.taxPercent ?? 0;
     // The party's price (Set Price: Customer / Dealer / Franchise).
-    const resolvedRate = getChannelPrice(p, partyType);
+    const resolvedRate = getChannelPrice(p, partyOption);
 
     setItems(prev => prev.map((it, i) =>
       i === idx ? {
@@ -1088,14 +1067,14 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
         itemSearch: p.name,
         rate: resolvedRate,
         basePrice: resolvedRate,
-        discountPct: getAutoDiscountPct(p, resolvedRate, partyType),
+        discountPct: getAutoDiscountPct(p, resolvedRate, partyOption),
         unit: p.unit?.code || p.unit || "NONE",
         baseUnit: p.baseUnit || p.unit,
         conversions: p.conversions || [],
         packSize: p.packSize || null,
         availableStock: p.currentStock !== undefined ? p.currentStock : (p.stock || 0),
         taxPct,
-        taxLabel: TAX_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
+        taxLabel: GST_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
         // Lots are loaded for the new product by the batch-options effect below.
         batchNumber: "",
         batches: [],
@@ -1118,6 +1097,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   // Optional: split a product line into one line per finished-goods lot, all
   // at the line's (party) price, deducted from exactly that lot on save.
   const batchFranchiseId = isFranchiseUser ? user?.franchiseId : (selectedFranchiseId || undefined);
+  // HQ is the seller of every franchise bill.
+  const billSeller = viewInvoice ? viewInvoice.order?.franchiseId : isFranchiseUser ? user?.franchiseId : partyType === "FRANCHISE" ? "hq" : selectedFranchiseId;
+  const sellerState = useSellerState(billSeller);
   const allocationScope = partyType === 'FRANCHISE' ? 'HQ' : batchFranchiseId || 'HQ';
   const previousAllocationScope = useRef(allocationScope);
   useEffect(() => {
@@ -1145,7 +1127,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
       if (!it.productId) return it;
       const p = products.find((pr: any) => pr.id === it.productId || (it.sku && pr.sku && pr.sku === it.sku) || (it.productId && pr.sku && pr.sku === it.productId));
       if (!p) return it;
-      const rate = getChannelPrice(p, partyType);
+      const rate = getChannelPrice(p, partyOption);
       const stock = p.currentStock !== undefined ? p.currentStock : (p.stock || 0);
       const baseUnit = p.baseUnit || p.unit;
       const conversions = p.conversions || [];
@@ -1162,7 +1144,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
         ...it,
         rate: rateChanged ? rate : it.rate,
         basePrice: rateChanged ? rate : it.basePrice,
-        discountPct: rateChanged ? getAutoDiscountPct(p, rate, partyType) : it.discountPct,
+        discountPct: rateChanged ? getAutoDiscountPct(p, rate, partyOption) : it.discountPct,
         availableStock: stock,
         baseUnit: it.baseUnit || baseUnit,
         conversions: it.conversions && it.conversions.length ? it.conversions : conversions,
@@ -1170,7 +1152,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
       };
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partyType, products]);
+  }, [partyOption, products]);
 
   const checkItemStockInsufficiency = useCallback((item: LineItem) => {
     if (!item.productId || item.qty <= 0) return null;
@@ -1235,9 +1217,13 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
       return null;
     }
 
+    if (!isDraft && !knownState(stateOfSupply)) { showToast(PLACE_OF_SUPPLY_REQUIRED, "error"); return null; }
+
     const validItems = items.filter(i => (i.productId || i.itemSearch.trim()) && i.qty > 0 && i.rate > 0);
     if (!isDraft && validItems.length === 0) { showToast("Add at least one item with price", "error"); return null; }
     if (!isDraft && items.some(i => i.itemSearch.trim() && !i.productId)) { showToast("Please select a product for every filled invoice line", "error"); return null; }
+
+    if (!isDraft && receivedInvalid) { showToast(`Received amount must be between ₹0 and the invoice total of ₹${payableTotal.toFixed(2)}`, "error"); return null; }
 
     // Confirm proposed quantities that the user intentionally leaves unallocated.
     let pendingAllocationConfirmed = false;
@@ -1278,6 +1264,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
         invoiceDate,
         stateOfSupply: stateOfSupply || undefined,
         paymentType,
+        ...(collectsCash && !isDraft ? { receivedAmount: receivedNow, paymentMode: "CASH" } : {}),
         deliveryCharge: deliveryChargeNum,
         // The server derives the round-off amount itself from its own total.
         roundOffEnabled,
@@ -1306,7 +1293,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
           id: draftId || undefined,
           type: "SALES_INVOICE",
           name: selectedCustomer?.name || customerSearch || "Draft Invoice",
-          data: { ...payload, partyType: effectivePartyType, selectedCustomer, customerSearch, customerPhone, items, priceMode, ratesWithoutTax: true, showTerms, termsText, showDesc, description, roundOffEnabled, deliveryCharge: deliveryChargeNum }
+          data: { ...payload, partyType: effectivePartyType, selectedCustomer, customerSearch, customerPhone, items, priceMode, ratesWithoutTax: true, showTerms, termsText, showDesc, description, roundOffEnabled, receivedInput, deliveryCharge: deliveryChargeNum }
         });
         if (dRes?.data?.id) setDraftId(dRes.data.id);
         showToast("Draft saved successfully", "success");
@@ -1425,6 +1412,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     // handleSave stores the typed number as `invoiceNum` (the API payload key).
     setInvoiceNumber(rawState.invoiceNumber || rawState.invoiceNum || raw.invoiceNum || "");
     setPaymentType(rawState.paymentType || raw.paymentType || "CASH");
+    setReceivedInput(rawState.receivedInput ?? null);
     setDeliveryCharge(Number(rawState.deliveryCharge ?? raw.deliveryCharges ?? 0) || 0);
     if (rawState.items && rawState.items.length > 0) {
       // Re-fetch lots for a restored draft — stock may have moved since it was saved.
@@ -1451,7 +1439,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
         basePrice: oi.price || 0,
         discountPct: oi.discountPct ? Number(oi.discountPct) : oi.discountAmount ? (oi.discountAmount / (oi.quantity * oi.price)) * 100 : 0,
         taxPct: oi.taxPercent || oi.gstRate || 0,
-        taxLabel: TAX_OPTIONS.find(o => o.value === (oi.taxPercent || oi.gstRate || 0))?.label || "NONE",
+        taxLabel: GST_OPTIONS.find(o => o.value === (oi.taxPercent || oi.gstRate || 0))?.label || "NONE",
         batchNumber: oi.batchNumber || "",
         batches: [],
         lotId: oi.inventoryBatchId || null,
@@ -1494,7 +1482,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
       setCustomerSearch(order.customerName || "");
       setCustomerPhone(order.customerPhone || "");
     }
-    setStateOfSupply(order.stateOfSupply || src?.state || "");
+    setStateOfSupply(order.stateOfSupply || placeOfSupplyOf(src));
     setPaymentType(order.paymentType === "CREDIT" ? "CREDIT" : "CASH");
 
     if (lines.length) {
@@ -1516,7 +1504,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
           qty, unit: oi.unit || "NONE", rate, basePrice: rate,
           discountPct: Math.round(discountPct * 100) / 100,
           taxPct,
-          taxLabel: TAX_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
+          taxLabel: GST_OPTIONS.find(o => o.value === taxPct)?.label || "NONE",
         };
       }));
     }
@@ -1588,7 +1576,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   // While a party is selected its own name is in the box: list all then.
   const partyQuery = selectedCustomer && customerSearch === selectedCustomer.name ? "" : customerSearch;
   const filteredCustomers = dedupeById(currentPartyList).filter((c: any) =>
-    matchesSearch(partyQuery, c.name, c.customerCode, c.code, c.contact, c.contactNum, c.phone, c.location, c.address, c.gstNumber)
+    partyInOption(partyOption, c) && matchesSearch(partyQuery, c.name, c.customerCode, c.code, c.contact, c.contactNum, c.phone, c.location, c.address, c.gstNumber)
   );
 
   // ── Print / Download dialog ──────────────────────────────────────────────
@@ -1666,7 +1654,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     const statusStyle = STATUS_STYLES[figs.status] || STATUS_STYLES.DRAFT;
     const isValidPayment = (p: any) => !p.isCancelled && (p.status === "PAID" || p.status === "SUCCESS");
 
-    const partyTypeLabel = order.partyType || (order.dealerId ? "DEALER" : order.franchiseId ? "FRANCHISE" : "CUSTOMER");
+    const partyTypeLabel = invoicePartyLabel(order);
     const partyPhone = customer.phone || customer.contact || dealer.phone || franchise.contactNum || order.customerPhone || "—";
     const partyEmail = customer.email || dealer.email || franchise.email || "—";
     const partyGstin = customer.gstNumber || customer.gstin || dealer.gstNumber || dealer.gstin || franchise.gstin || "—";
@@ -1674,13 +1662,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     const billingAddress = customer.billingAddress || customer.address || dealer.address || franchise.location || "—";
     const shippingAddress = customer.shippingAddress || customer.address || dealer.address || franchise.location || "—";
 
-    const companyState = (companyProfile?.state || "").toLowerCase().trim();
-    const supplyState = (order.stateOfSupply || customer.state || dealer.state || "").toLowerCase().trim();
-    const isIntraState = !supplyState || !companyState || supplyState === companyState || supplyState.includes(companyState) || companyState.includes(supplyState);
+    // As in the GST reports: the saved place of supply against the seller's state.
     const totalTax = Number(inv.taxAmount || 0);
-    const cgstAmount = isIntraState ? totalTax / 2 : 0;
-    const sgstAmount = isIntraState ? totalTax / 2 : 0;
-    const igstAmount = isIntraState ? 0 : totalTax;
+    const savedGstLines = gstLines(totalTax, isInterState(order.stateOfSupply, sellerState));
 
     const deliveryCharge = Number(order.deliveryCharge || order.shippingAmount || order.freightCost || 0);
     const discountAmount = Number(order.discountAmount || order.discount || 0);
@@ -1949,23 +1933,12 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
               )}
               {totalTax > 0 && (
                 <div className="pt-2 border-t border-gray-100 dark:border-white/5 space-y-1.5 text-xs">
-                  {isIntraState ? (
-                    <>
-                      <div className="flex justify-between text-gray-600 dark:text-slate-400">
-                        <span>CGST</span>
-                        <span className="font-mono">₹{cgstAmount.toFixed(2)}</span>
-                      </div>
-                      <div className="flex justify-between text-gray-600 dark:text-slate-400">
-                        <span>SGST</span>
-                        <span className="font-mono">₹{sgstAmount.toFixed(2)}</span>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="flex justify-between text-gray-600 dark:text-slate-400">
-                      <span>IGST</span>
-                      <span className="font-mono">₹{igstAmount.toFixed(2)}</span>
+                  {savedGstLines.map(line => (
+                    <div key={line.label} className="flex justify-between text-gray-600 dark:text-slate-400">
+                      <span>{line.label}</span>
+                      <span className="font-mono">₹{line.amount.toFixed(2)}</span>
                     </div>
-                  )}
+                  ))}
                   <div className="flex justify-between font-semibold text-gray-700 dark:text-slate-300">
                     <span>Total Tax</span>
                     <span className="font-mono">₹{totalTax.toFixed(2)}</span>
@@ -2051,20 +2024,22 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 mb-1.5">Party Type</label>
                     <div className="flex flex-wrap items-center border border-gray-200 dark:border-white/10 rounded-xl overflow-hidden bg-white dark:bg-[#13151f] w-fit p-0.5">
-                      {(isFranchiseUser ? PARTY_TYPES.filter(pt => pt.value !== "FRANCHISE") : PARTY_TYPES).map(pt => (
+                      {partyOptions(isFranchiseUser).map(pt => (
                         <button
                           key={pt.value}
                           type="button"
                           onClick={() => {
-                            if (partyType === pt.value) return;
-                            setPartyType(pt.value);
+                            if (partyOption === pt.value) return;
+                            setPartyType(basePartyType(pt.value));
+                            setPickedOption(pt.value);
                             setSelectedCustomer(null);
+                            setStateOfSupply("");
                             setCustomerSearch("");
                             setCustomerPhone("");
                           }}
                           className={clsx(
                             "px-3 py-1.5 text-xs font-semibold transition-colors rounded-lg",
-                            partyType === pt.value
+                            partyOption === pt.value
                               ? "bg-[#f58220] text-white shadow-2xs"
                               : "text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-white/5"
                           )}
@@ -2077,7 +2052,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                 )}
                 <div>
                   <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 mb-1.5">
-                    {partyType === "FRANCHISE" ? "Franchise *" : partyType === "DEALER" ? "Dealer *" : "Customer *"}
+                    {PARTY_OPTION_LABEL[partyOption]} *
                   </label>
                   <SearchAutocomplete<any>
                     id="inv-party-search"
@@ -2095,9 +2070,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                       setCustomerSearch(text);
                       // The invoice is saved with selectedCustomer.id: editing the
                       // name away from it must drop that id.
-                      if (selectedCustomer && text !== selectedCustomer.name) { setSelectedCustomer(null); setCustomerPhone(""); }
+                      if (selectedCustomer && text !== selectedCustomer.name) { setSelectedCustomer(null); setCustomerPhone(""); setStateOfSupply(""); }
                     }}
-                    onClear={() => { setCustomerSearch(""); setSelectedCustomer(null); setCustomerPhone(""); }}
+                    onClear={() => { setCustomerSearch(""); setSelectedCustomer(null); setCustomerPhone(""); setStateOfSupply(""); }}
                     options={filteredCustomers}
                     getOptionKey={(c: any) => c.id}
                     inputClassName="rounded-xl text-xs sm:text-sm border-gray-300"
@@ -2214,15 +2189,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                   </div>
                 </div>
                 <div className="col-span-1 sm:col-span-2">
-                  <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 mb-1.5">State of Supply</label>
-                  <select
-                    value={stateOfSupply}
-                    onChange={e => setStateOfSupply(e.target.value)}
-                    className="w-full border border-gray-300 dark:border-white/10 rounded-xl px-3 py-2 bg-white dark:bg-[#13151f] text-xs sm:text-sm text-gray-700 dark:text-slate-200 outline-none focus:border-orange-400 transition-colors"
-                  >
-                    <option value="" className="dark:bg-card">Select state</option>
-                    {INDIAN_STATES.map(s => <option key={s} value={s} className="dark:bg-card">{s}</option>)}
-                  </select>
+                  <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 mb-1.5">Place of Supply (State) *</label>
+                  <StateSelect value={stateOfSupply} onChange={setStateOfSupply} className="w-full border border-gray-300 dark:border-white/10 rounded-xl px-3 py-2 bg-white dark:bg-[#13151f] text-xs sm:text-sm text-gray-700 dark:text-slate-200 outline-none focus:border-orange-400 transition-colors" />
                 </div>
               </div>
             </div>
@@ -2328,12 +2296,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
 
 
 
-                          {openItemDrop === item.id && itemDropRect && (
-                            <div
-                              className="bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-xl shadow-2xl overflow-hidden flex flex-col"
-                              style={{ position: "fixed", top: itemDropRect.top + 4, left: itemDropRect.left, width: itemDropRect.width, zIndex: 9999 }}
-                            >
-                              <div className="flex items-center justify-between border-b border-gray-100 dark:border-white/5">
+                          {openItemDrop === item.id && itemDropAnchor && (
+                            <AnchoredDropdown anchor={itemDropAnchor} onClose={() => setOpenItemDrop(null)} minWidth={420} maxWidth={560} maxHeight={380} className="overflow-hidden flex flex-col">
+                              <div className="shrink-0 flex items-center justify-between border-b border-gray-100 dark:border-white/5">
                                 <button
                                   type="button"
                                   className="flex-1 flex items-center gap-2 px-3 py-2.5 text-xs sm:text-sm text-[#f58220] dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-white/5 font-semibold text-left transition-colors cursor-pointer"
@@ -2358,33 +2323,33 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                                   <X size={14} />
                                 </button>
                               </div>
-                              <div className="max-h-48 overflow-y-auto custom-scrollbar">
+                              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
                                 {filtProd.length === 0 ? (
                                   <div role="status" className="px-3 py-4 text-xs text-gray-400 dark:text-slate-500 text-center">{NO_MATCH_TEXT}</div>
                                 ) : (
                                   filtProd.map(p => (
                                     <button
                                       key={p.id}
-                                      className="w-full flex items-center justify-between px-3 py-2.5 hover:bg-orange-50 dark:hover:bg-white/5 text-left border-b border-gray-50 dark:border-white/5 last:border-0 transition-colors"
+                                      className="w-full flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-orange-50 dark:hover:bg-white/5 text-left border-b border-gray-50 dark:border-white/5 last:border-0 transition-colors"
                                       type="button"
                                       onMouseDown={(event) => event.preventDefault()}
                                       onClick={() => selectProduct(idx, p)}
                                     >
-                                      <div>
+                                      <div className="min-w-0">
                                         <div className="text-xs sm:text-sm font-medium text-gray-800 dark:text-white">
                                           {p.name}
                                           {formatPackSize(p.packSize) && (
                                             <span className="ml-1 font-normal text-gray-400 dark:text-slate-500">· {formatPackSize(p.packSize)}</span>
                                           )}
                                         </div>
-                                        <div className="text-xs text-gray-400 dark:text-slate-500">{catalogPrice(getChannelPrice(p, partyType)).label}</div>
                                         <div className="mt-0.5 text-[10px] text-slate-400">{p.inventorySku || p.sku || ""} · {p.currentStock ?? 0} {p.unit || "PC"} · {(p.currentStock || 0) > 0 ? "In Stock" : "Out of Stock"}</div>
                                       </div>
+                                      <span className="shrink-0 text-xs sm:text-sm font-semibold text-gray-700 dark:text-slate-200">{catalogPrice(getChannelPrice(p, partyOption)).label}</span>
                                     </button>
                                   ))
                                 )}
                               </div>
-                            </div>
+                            </AnchoredDropdown>
                           )}
                         </td>
 
@@ -2416,23 +2381,15 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                             type="button"
                             className="w-full flex items-center justify-center gap-1 px-2 py-2.5 text-xs text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer rounded-lg"
                             onClick={e => {
-                              if (typeof window !== "undefined") {
-                                const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                                const dropWidth = 180;
-                                const leftPos = Math.max(16, Math.min(rect.left, window.innerWidth - dropWidth - 16));
-                                setUnitDropRect({ top: rect.bottom, left: leftPos });
-                                setOpenUnitDrop(v => v === item.id ? null : item.id);
-                              }
+                              setUnitDropAnchor(e.currentTarget);
+                              setOpenUnitDrop(v => v === item.id ? null : item.id);
                             }}
                           >
                             <span>{UNITS.find(u => u.code === item.unit)?.short ?? item.unit}</span>
                             <ChevronDown size={11} className="text-gray-400 dark:text-slate-500 shrink-0" />
                           </button>
-                          {openUnitDrop === item.id && unitDropRect && (
-                            <div
-                              className="bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-xl shadow-2xl overflow-y-auto custom-scrollbar"
-                              style={{ position: "fixed", top: unitDropRect.top + 2, left: unitDropRect.left, width: 180, maxHeight: 220, zIndex: 9999 }}
-                            >
+                          {openUnitDrop === item.id && unitDropAnchor && (
+                            <AnchoredDropdown anchor={unitDropAnchor} onClose={() => setOpenUnitDrop(null)} minWidth={180} maxWidth={180} maxHeight={220} className="overflow-y-auto custom-scrollbar">
                               {UNITS.map(u => (
                                 <button
                                   key={u.code}
@@ -2446,7 +2403,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                                   <span className="text-gray-400 dark:text-slate-500 ml-1">– {u.label}</span>
                                 </button>
                               ))}
-                            </div>
+                            </AnchoredDropdown>
                           )}
                         </td>
 
@@ -2477,10 +2434,10 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                         {/* TAX */}
                         <td className="px-2 py-2.5">
                           <select
-                            value={item.taxLabel || "NONE"}
+                            value={(item.taxLabel || "NONE").replace(/^IGST/, "GST")}
                             onChange={e => {
                               const label = e.target.value;
-                              const option = TAX_OPTIONS.find(o => o.label === label);
+                              const option = GST_OPTIONS.find(o => o.label === label);
                               const val = option ? option.value : 0;
                               updateItem(idx, "taxLabel", label);
                               updateItem(idx, "taxPct", val);
@@ -2489,7 +2446,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                             title={item.productId ? MASTER_PRICE_HINT : undefined}
                             className="w-full text-xs text-gray-700 dark:text-slate-200 outline-none bg-transparent cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                           >
-                            {TAX_OPTIONS.map((t, index) => <option key={index} value={t.label} className="dark:bg-card">{t.label}</option>)}
+                            {GST_OPTIONS.map((t, index) => <option key={index} value={t.label} className="dark:bg-card">{t.label}</option>)}
                           </select>
                         </td>
 
@@ -2613,12 +2570,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                   />
                 </div>
               </div>
-              {totalTax > 0 && (
-                <div className="flex items-center justify-between text-xs sm:text-sm">
-                  <span className="text-gray-500 dark:text-slate-400">Tax (GST)</span>
-                  <span className="font-mono text-gray-700 dark:text-slate-300">₹{totalTax.toFixed(2)}</span>
-                </div>
-              )}
+              <GstLines tax={totalTax} place={stateOfSupply} seller={sellerState} />
               {totalDisc > 0 && (
                 <div className="flex items-center justify-between text-xs sm:text-sm">
                   <span className="text-gray-500 dark:text-slate-400">Discount</span>
@@ -2642,6 +2594,34 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                 <span className="font-bold text-gray-900 dark:text-white text-sm sm:text-base">Grand Total</span>
                 <span className="text-lg sm:text-xl font-bold font-mono text-[#f58220]">₹{finalTotal.toFixed(2)}</span>
               </div>
+              {collectsCash && (
+                <>
+                  <div className="flex items-center justify-between text-xs sm:text-sm">
+                    <label htmlFor="inv_received" className="text-gray-500 dark:text-slate-400">Received Amount (Cash)</label>
+                    <div className="flex items-center gap-1">
+                      <span className="text-gray-400 text-xs">₹</span>
+                      <input
+                        id="inv_received"
+                        type="number"
+                        min="0"
+                        max={payableTotal}
+                        step="0.01"
+                        value={receivedInput ?? payableTotal.toFixed(2)}
+                        onChange={e => setReceivedInput(e.target.value)}
+                        aria-invalid={receivedInvalid}
+                        className={clsx("w-28 text-right font-mono font-semibold text-xs border rounded-lg px-2 py-1 bg-white dark:bg-[#13151f] text-gray-800 dark:text-white outline-none focus:border-orange-400", receivedInvalid ? "border-rose-500" : "border-gray-200 dark:border-white/10")}
+                      />
+                    </div>
+                  </div>
+                  {receivedInvalid && <p className="text-[11px] text-rose-600 dark:text-rose-400 text-right">Enter an amount between ₹0 and the grand total</p>}
+                </>
+              )}
+              {!sourceFranchiseOrderId && !receivedInvalid && (
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="text-gray-500 dark:text-slate-400">Balance</span>
+                  <span data-testid="invoice-balance" className="font-mono font-semibold text-gray-800 dark:text-white">₹{(payableTotal - receivedNow).toFixed(2)}</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -2769,7 +2749,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             setNewParty({ name: "", phone: "", email: "", gstin: "", gstType: "Unregistered/Consumer", state: "", city: "", pincode: "", billingAddress: "", shippingAddress: "", openingBalance: "", creditLimit: "" });
           }}
           partyType="customer"
-          title={partyType === "DEALER" ? "ADD DEALER" : "ADD CUSTOMER"}
+          title={`ADD ${PARTY_OPTION_LABEL[partyOption].toUpperCase()}${partyOption === "WHITE_LABEL" ? " CUSTOMER" : ""}`}
           initialData={newParty.name || newParty.phone ? newParty : undefined}
           onSave={async (data) => {
             try {
@@ -2779,6 +2759,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                   phone: data.contact || data.phone,
                   email: data.email,
                   address: data.billingAddress || data.shippingAddress || data.state,
+                  state: data.state || undefined,
+                  gstNumber: data.gstNumber || undefined,
+                  gstType: data.gstType || undefined,
                   franchiseId: selectedFranchiseId || user?.franchiseId,
                 });
                 const createdParty = (res as any).data?.dealer || (res as any).data;
@@ -2786,7 +2769,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                 setDealers(prev => [...prev, createdParty].sort((a, b) => a.name.localeCompare(b.name)));
                 selectCustomer(createdParty);
               } else {
-                const res = await customersApi.create({ ...data, phone: data.contact });
+                const res = await customersApi.create({ ...data, phone: data.contact, ...(partyOption === "WHITE_LABEL" ? { isWhiteLabel: true } : {}) });
                 const createdParty = (res as any).data;
                 showToast("Customer created successfully", "success");
                 setCustomers(prev => [...prev, createdParty].sort((a, b) => a.name.localeCompare(b.name)));
@@ -3406,7 +3389,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                             </span>
                             {!isDraft && (
                               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-white/10">
-                                {inv.order?.partyType || (inv.order?.customerId ? "CUSTOMER" : (inv.order?.franchiseId ? "FRANCHISE" : "CUSTOMER"))}
+                                {invoicePartyLabel(inv.order)}
                               </span>
                             )}
                           </div>

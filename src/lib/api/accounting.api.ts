@@ -21,6 +21,7 @@ export const accountsApi = {
   getAll: (params?: { franchiseId?: string }) => api.get('/api/accounts', { params }),
   getById: (id: string) => api.get(`/api/accounts/${id}`),
   create: (data: { name: string, type: 'CASH' | 'BANK' | 'UPI', balance?: number, franchiseId?: string, isActive?: boolean }) => api.post('/api/accounts', data),
+  update: (id: string, data: { name?: string, type?: 'CASH' | 'BANK' | 'UPI', balance?: number }) => api.patch(`/api/accounts/${id}`, data),
   delete: (id: string) => api.delete(`/api/accounts/${id}`),
 };
 

@@ -13,7 +13,6 @@ import { X,
   ArrowLeft as ArrowLeftIcon,
   ArrowUpRight as ArrowUpRightIcon,
   Receipt as ReceiptIcon,
-  Download as DownloadIcon,
   CreditCard as CreditCardIcon,
   Banknote as BanknoteIcon,
   QrCode as QrCodeIcon,
@@ -23,7 +22,8 @@ import { X,
   Loader2 as Loader2Icon
 } from "lucide-react";
 import { clsx } from "clsx";
-import { posApi, salesApi } from "@/lib/api";
+import { posApi, salesApi, settingsApi } from "@/lib/api";
+import { buildReceiptHtml, printReceiptHtml, type ReceiptSeller } from "@/lib/pos-receipt";
 import { toast } from "react-hot-toast";
 import Link from "next/link";
 import { formatDate } from "@/lib/utils";
@@ -39,8 +39,13 @@ interface Invoice {
   orderType: string;
   status: string;
   createdAt: string;
-  customer?: { id?: string; name: string; phone?: string };
+  customer?: { id?: string; name: string; phone?: string; gstNumber?: string };
   items: any[];
+  franchiseId?: string;
+  partyType?: string;
+  /** Received so far, and what is still to be collected. */
+  paid: number;
+  balance: number;
 }
 
 function normalizeOrder(inv: any): Invoice {
@@ -71,8 +76,18 @@ function normalizeOrder(inv: any): Invoice {
       ? paymentModes[0]
       : "SPLIT";
 
+  const total = Number(inv.totalAmount || 0);
+  const live = (p: any) => !p?.isCancelled && p?.status !== "CANCELLED";
+  const direct = (inv.payments || []).filter((p: any) => live(p) && p.flow !== "OUT").reduce((s: number, p: any) => s + (Number(p.paidAmount) || 0), 0);
+  const shared = (inv.invoice?.allocations || []).filter((a: any) => live(a.payment)).reduce((s: number, a: any) => s + (Number(a.amount) || 0), 0);
+  const paid = inv.paymentStatus === "PAID" ? total : Math.min(total, direct + shared);
+
   return {
     ...inv,
+    // Dealers are not Customer records; the bill keeps their name itself.
+    customer: inv.customer || (inv.customerName ? { name: inv.customerName } : undefined),
+    paid,
+    balance: inv.status === "CANCELLED" ? 0 : Math.max(0, Number((total - paid).toFixed(2))),
     orderNumber: inv.orderNumber || inv.invoiceNum || inv.id || '',
     items,
     paymentMode,
@@ -107,12 +122,12 @@ function InvoicesPageContent() {
   const fetchInvoices = async () => {
     setLoading(true);
     try {
-      const res = await posApi.getOrders();
+      const res = await posApi.getOrders({ counter: true });
       const data = res.data?.data || res.data || [];
       const mapped = data.map(normalizeOrder);
       setInvoices(mapped);
     } catch (err) {
-      toast.error("Failed to fetch invoices");
+      toast.error("Failed to load the bills");
     } finally {
       setLoading(false);
     }
@@ -123,6 +138,43 @@ function InvoicesPageContent() {
     (inv.customer?.name || '').toLowerCase().includes(search.trim().toLowerCase()) ||
     (inv.customer?.phone || '').includes(search)
   );
+
+  // The same 80mm bill Counter Billing prints. Cash handed over and change are
+  // not stored, so a reprint shows what was received against the bill.
+  const [printing, setPrinting] = useState(false);
+  const handlePrint = async (inv: Invoice) => {
+    if (printing) return;
+    setPrinting(true);
+    try {
+      let seller: ReceiptSeller = {};
+      try {
+        seller = (await settingsApi.getCompanyProfile(inv.franchiseId)).data || {};
+      } catch {
+        toast.error("Shop details could not be loaded, so the bill prints without them.");
+      }
+      const html = buildReceiptHtml({
+        invoiceNum: inv.orderNumber,
+        partyType: inv.partyType || "CUSTOMER",
+        party: inv.customer,
+        items: inv.items.map(i => ({ name: i.productName || "Item", quantity: Number(i.quantity) || 0, price: i.unitPrice })),
+        subtotal: Number(inv.subTotal) || 0,
+        gst: Number(inv.taxAmount) || 0,
+        discount: Number(inv.discountAmount) || 0,
+        deliveryCharge: 0,
+        total: Number(inv.totalAmount) || 0,
+        paymentMode: inv.paymentMode,
+        isCredit: false,
+        paidNow: inv.paid,
+        balanceDue: inv.balance,
+        tendered: inv.paid,
+        timestamp: inv.createdAt,
+        cancelled: inv.status === "CANCELLED",
+      }, seller);
+      if (!printReceiptHtml(html)) toast.error("Could not open the print dialog. Press Print again.");
+    } finally {
+      setPrinting(false);
+    }
+  };
 
   const getPaymentIcon = (mode: string) => {
     if (mode === 'CASH') return <BanknoteIcon size={14} className="text-emerald-500" />;
@@ -179,8 +231,9 @@ function InvoicesPageContent() {
             className="p-2 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl hover:bg-slate-100 transition-all text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
           >
             <ArrowLeftIcon size={14} className="text-slate-500" />
-            <span>Back to POS</span>
+            <span>Back to Counter Billing</span>
           </Link>
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white">Bill History</h1>
         </div>
 
         <div className="flex items-center gap-4">
@@ -268,6 +321,9 @@ function InvoicesPageContent() {
                         </td>
                         <td className="px-8 py-5">
                            <span className="text-sm font-black text-slate-900 dark:text-white">₹{(invoice.totalAmount ?? 0).toLocaleString()}</span>
+                           {invoice.status === "CANCELLED"
+                             ? <p className="text-[11px] font-bold text-slate-400 mt-0.5">Cancelled</p>
+                             : invoice.balance > 0 && <p className="text-[11px] font-bold text-rose-600 mt-0.5">Due ₹{invoice.balance.toLocaleString("en-IN")}</p>}
                         </td>
                         <td className="px-8 py-5 text-slate-500 font-bold text-[11px]">
                            {formatDate(invoice.createdAt)}
@@ -302,11 +358,12 @@ function InvoicesPageContent() {
                        >
                          <Undo2Icon size={14} /> Return
                        </button>
-                       <button className="p-2.5 bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/10 rounded-xl text-slate-400 hover:text-slate-900 transition-all">
-                         <PrinterIcon size={16} />
-                       </button>
-                       <button className="p-2.5 bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/10 rounded-xl text-slate-400 hover:text-slate-900 transition-all">
-                         <DownloadIcon size={16} />
+                       <button
+                         onClick={() => handlePrint(selectedInvoice)}
+                         disabled={printing}
+                         className="px-3 py-2.5 bg-blue-600 hover:bg-blue-700 rounded-xl text-white transition-all flex items-center gap-1.5 text-xs font-bold disabled:opacity-50"
+                       >
+                         {printing ? <Loader2Icon size={14} className="animate-spin" /> : <PrinterIcon size={14} />} Print
                        </button>
                     </div>
                   </div>
@@ -365,6 +422,12 @@ function InvoicesPageContent() {
                         <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60">Final Total</p>
                         <p className="text-3xl font-black tabular-nums tracking-tighter">₹{(selectedInvoice.totalAmount ?? 0).toLocaleString()}</p>
                      </div>
+                     {selectedInvoice.balance > 0 && (
+                       <div className="space-y-1 text-sm font-bold">
+                         <div className="flex justify-between"><span>Received</span><span>₹{selectedInvoice.paid.toLocaleString("en-IN")}</span></div>
+                         <div className="flex justify-between"><span>Balance due</span><span>₹{selectedInvoice.balance.toLocaleString("en-IN")}</span></div>
+                       </div>
+                     )}
                   </div>
                </div>
             </div>

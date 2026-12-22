@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 import { useSearchParams } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { basePartyType, PARTY_OPTION_LABEL, partyInOption, partyOptions, usePartyOption } from "@/lib/party-options";
 import { customersApi, dealersApi, franchiseApi, draftsApi, settingsApi } from "@/lib/api";
 import PaymentReceipt, { ReceiptData } from "@/components/documents/PaymentReceipt";
 import { Modal } from "@/components/ui/Modal";
@@ -21,12 +23,6 @@ import { safeRandomUUID } from "@/lib/uuid";
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const PAYMENT_MODES = ["Cash", "Cheque", "Online Transfer", "UPI", "Card", "Bank Transfer"];
-
-const PARTY_TYPES: { value: "CUSTOMER" | "DEALER" | "FRANCHISE"; label: string }[] = [
-  { value: "CUSTOMER", label: "Customer" },
-  { value: "DEALER", label: "Dealer" },
-  { value: "FRANCHISE", label: "Franchise" },
-];
 
 // Normalizes Customer / Dealer / Franchise master rows (different shapes)
 // into the one shape the party dropdown needs — same pattern as
@@ -202,6 +198,10 @@ export default function PaymentInPage() {
   const fromCalRef = useRef<HTMLDivElement>(null);
   const toCalRef = useRef<HTMLDivElement>(null);
 
+  // Upcountry Franchise and White Label are HQ's parties.
+  const { user } = useAuth();
+  const isBranchUser = Boolean(user?.franchiseId) && user?.role !== "SUPER_ADMIN";
+
   // list state
   const [payments, setPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -218,6 +218,8 @@ export default function PaymentInPage() {
   const [dealers, setDealers] = useState<any[]>([]);
   const [franchises, setFranchises] = useState<any[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+  // The party type shown and priced: adds Upcountry Franchise / White Label to partyType.
+  const [partyOption, setPickedOption] = usePartyOption(partyType, selectedCustomer, partyType === "FRANCHISE" ? franchises : customers);
   const [customerSearch, setCustomerSearch] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState<string>(safeRandomUUID);
   // One receipt can be allocated across several invoices for the same
@@ -690,6 +692,7 @@ export default function PaymentInPage() {
   const resetForm = () => {
     setDraftId(null);
     setPartyType("CUSTOMER");
+    setPickedOption("CUSTOMER");
     setSelectedCustomer(null);
     setCustomerSearch("");
     setAllocations([]);
@@ -816,7 +819,7 @@ export default function PaymentInPage() {
   // While a party is selected its own name is in the box: list all then.
   const partyQuery = selectedCustomer && customerSearch === selectedCustomer.name ? "" : customerSearch;
   const filteredParties = dedupeById(partySourceList).filter((c: any) =>
-    matchesSearch(partyQuery, c.name, c.phone, c.customerCode, c.code)
+    partyInOption(partyOption, c) && matchesSearch(partyQuery, c.name, c.phone, c.customerCode, c.code)
   );
 
 
@@ -876,12 +879,13 @@ export default function PaymentInPage() {
 
           {/* Party type toggle */}
           <div className="flex items-center gap-2">
-            {PARTY_TYPES.map(pt => (
+            {partyOptions(false).filter(pt => !isBranchUser || pt.value === basePartyType(pt.value)).map(pt => (
               <button
                 key={pt.value}
                 onClick={() => {
-                  if (pt.value === partyType) return;
-                  setPartyType(pt.value);
+                  if (pt.value === partyOption) return;
+                  setPartyType(basePartyType(pt.value));
+                  setPickedOption(pt.value);
                   setSelectedCustomer(null);
                   setCustomerSearch("");
                   setAllocations([]);
@@ -890,7 +894,7 @@ export default function PaymentInPage() {
                 }}
                 className={clsx(
                   "px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors",
-                  partyType === pt.value
+                  partyOption === pt.value
                     ? "bg-[#f58220] text-white border-[#f58220]"
                     : "bg-white dark:bg-card text-gray-600 dark:text-slate-300 border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5"
                 )}
@@ -908,8 +912,8 @@ export default function PaymentInPage() {
               <label htmlFor="payin-party-search" className="block text-[10px] text-[#f58220] font-medium leading-none mb-1">Party *</label>
               <SearchAutocomplete<any>
                 id="payin-party-search"
-                label={`Search ${partyType === "CUSTOMER" ? "customers" : partyType === "DEALER" ? "dealers" : "franchises"}`}
-                placeholder={`Search ${partyType === "CUSTOMER" ? "customers" : partyType === "DEALER" ? "dealers" : "franchises"} by Name/Phone`}
+                label={`Search ${PARTY_OPTION_LABEL[partyOption]}`}
+                placeholder={`Search ${PARTY_OPTION_LABEL[partyOption]} by Name/Phone`}
                 minChars={0}
                 value={customerSearch}
                 onInputChange={text => {

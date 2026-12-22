@@ -25,6 +25,13 @@ export const productsFullApi = {
   ) => api.post('/api/products/bulk-import', { rows, ...options }),
 };
 
+// --- HSN code and GST rate of every item (Super Admin) ---
+export const gstDetailsApi = {
+  getAll: () => api.get('/api/products/gst-details'),
+  /** All rows are saved, or none. */
+  save: (rows: Array<{ sku: string; hsnCode?: string; gstRate?: number }>) => api.put('/api/products/gst-details', { rows }),
+};
+
 export const recipesApi = {
   getAll: () => api.get('/api/recipes'),
   getById: (id: string) => api.get(`/api/recipes/${id}`),

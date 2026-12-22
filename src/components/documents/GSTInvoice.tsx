@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Printer, X, QrCode, Download, Share2, Loader2 } from 'lucide-react';
 import { formatDate, calculateSalesDocumentTotals, formatQuantity } from '@/lib/utils';
 import { useSellerDetails } from '@/lib/hooks/useSellerDetails';
+import { isInterState } from '@/lib/place-of-supply';
 
 // The one shared visual template for every billing/order document in the
 // app — a document TYPE only changes its heading, "#" field label, and
@@ -50,6 +51,8 @@ interface GSTInvoiceProps {
     state: string;
     email: string;
     phone: string;
+    city?: string;
+    pincode?: string;
   };
   sellerFranchiseId?: string | null;
   onClose: () => void;
@@ -99,6 +102,13 @@ function numberToWords(num: number): string {
   return str.trim();
 }
 
+/** Seller's address with the city and pincode, unless the address already has them. */
+function sellerAddress(c: GSTInvoiceProps["companyDetails"]) {
+  const address = (c.address || "").trim();
+  const missing = [c.city, c.pincode].map(v => (v || "").trim()).filter(v => v && !address.toLowerCase().includes(v.toLowerCase()));
+  return [address, ...missing].filter(Boolean).join(", ");
+}
+
 export default function GSTInvoice({ order, vendor, companyDetails: initialCompanyDetails, sellerFranchiseId, onClose, documentType = "TAX_INVOICE", dueDateDays = 15, terms, notes, autoAction, savedGrandTotal, paymentSummary }: GSTInvoiceProps) {
   const { details: companyDetails, loading: sellerLoading } = useSellerDetails(sellerFranchiseId, initialCompanyDetails);
   const [mounted, setMounted] = useState(false);
@@ -137,8 +147,10 @@ export default function GSTInvoice({ order, vendor, companyDetails: initialCompa
   // documents, where "vendor" genuinely is the state of supply).
   const stateOfSupply = (order?.stateOfSupply || "").toLowerCase().trim();
   const isSameState =
-    stateOfSupply && companyState
-      ? companyState === stateOfSupply
+    typeof order?.interState === "boolean" // the saved document already says which
+      ? !order.interState
+    : stateOfSupply && companyState
+      ? !isInterState(stateOfSupply, companyState)
       : !companyState || !vendorState
         ? true
         : vendorState.includes(companyState) || companyState.includes(vendorState);
@@ -374,12 +386,18 @@ export default function GSTInvoice({ order, vendor, companyDetails: initialCompa
             <h3 className="text-[#F97316] font-semibold text-lg mb-2">Billed by</h3>
             <p className="font-bold text-gray-900 text-sm mb-1">{companyDetails.name}</p>
             <p className="text-xs text-gray-600 mb-4 leading-relaxed max-w-[200px]">
-              {companyDetails.address}
+              {sellerAddress(companyDetails)}
             </p>
             {companyDetails.gstin && (
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-bold text-gray-900">GSTIN</span>
                 <span className="text-gray-600 font-mono">{companyDetails.gstin}</span>
+              </div>
+            )}
+            {companyDetails.phone && (
+              <div className="flex items-center gap-2 text-xs mt-1">
+                <span className="font-bold text-gray-900">Phone</span>
+                <span className="text-gray-600 font-mono">{companyDetails.phone}</span>
               </div>
             )}
 
@@ -618,9 +636,14 @@ export default function GSTInvoice({ order, vendor, companyDetails: initialCompa
 
         {/* Footer */}
         <div className="absolute bottom-10 left-10 right-10 pt-4 border-t border-gray-200">
-          <p className="text-[10px] text-gray-500 font-medium">
-            For any enquiries, email us on <span className="font-bold text-gray-800">{companyDetails.email || "support@kiddosfood.com"}</span> or call us on <span className="font-bold text-gray-800">{companyDetails.phone || "+91 98765 43210"}</span>
-          </p>
+          {(companyDetails.email || companyDetails.phone) && (
+            <p className="text-[10px] text-gray-500 font-medium">
+              For any enquiries,
+              {companyDetails.email && <> email us on <span className="font-bold text-gray-800">{companyDetails.email}</span></>}
+              {companyDetails.email && companyDetails.phone && " or"}
+              {companyDetails.phone && <> call us on <span className="font-bold text-gray-800">{companyDetails.phone}</span></>}
+            </p>
+          )}
         </div>
 
       </div>

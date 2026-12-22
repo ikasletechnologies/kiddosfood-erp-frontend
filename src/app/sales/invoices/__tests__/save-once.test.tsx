@@ -24,7 +24,7 @@ import SalesInvoicesClient from '../SalesInvoicesClient';
 const draft = {
   id: 'd1', updatedAt: '2026-12-01T00:00:00Z',
   data: {
-    partyType: 'CUSTOMER', selectedCustomer: { id: 'c1', name: 'Ravi Stores' }, customerSearch: 'Ravi Stores',
+    partyType: 'CUSTOMER', selectedCustomer: { id: 'c1', name: 'Ravi Stores' }, customerSearch: 'Ravi Stores', stateOfSupply: 'Tamil Nadu',
     items: [{ id: 'l1', productId: 'p1', itemSearch: 'Mango Pickle', qty: 2, unit: 'PC', rate: 100, basePrice: 100, discountPct: 0, taxPct: 5, taxLabel: 'GST@5%', batchNumber: '', batches: [], lotId: null, lotNumber: null }],
   },
 };

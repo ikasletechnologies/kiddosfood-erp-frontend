@@ -15,7 +15,12 @@ import { formatDate, shareText } from "@/lib/utils";
 
 interface LineItem { id: string; item: string; qty: number; rate: number; }
 
-const CATEGORIES = ["RENT", "SALARY", "TRANSPORT", "UTILITIES", "MARKETING", "MAINTENANCE", "OTHER"];
+const CATEGORIES = [
+  "RENT", "SALARY", "STAFF WELFARE", "ELECTRICITY", "WATER", "GAS & FUEL", "UTILITIES", "INTERNET & PHONE",
+  "TRANSPORT", "LOADING & UNLOADING", "COURIER", "TRAVEL", "MARKETING", "MAINTENANCE", "CLEANING",
+  "OFFICE SUPPLIES", "PROFESSIONAL FEES", "LICENSE & TAXES", "INSURANCE", "BANK CHARGES",
+];
+const cleanCategory = (name: unknown) => String(name ?? "").trim().replace(/\s+/g, " ").toUpperCase();
 const PAYMENT_TYPES = ["Cash", "Bank Transfer", "UPI", "Cheque", "Card"];
 const PAYMENT_MODE_MAP: Record<string, string> = {
   Cash: "CASH",
@@ -101,6 +106,8 @@ export default function ExpensesPage() {
   // form
   const [category, setCategory] = useState("OTHER");
   const [showCatDrop, setShowCatDrop] = useState(false);
+  const [addedCategories, setAddedCategories] = useState<string[]>([]);
+  const [newCategory, setNewCategory] = useState<string | null>(null); // null until "Add New" is clicked
   const [expenseDate, setExpenseDate] = useState(todayStr());
   const [showDateCal, setShowDateCal] = useState(false);
   const [items, setItems] = useState<LineItem[]>([makeItem()]);
@@ -162,7 +169,20 @@ export default function ExpensesPage() {
       setSelectedAccountId(compatibleAccounts[0]?.id || "");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paymentType, accounts]);
+  }, [paymentType, accounts, selectedAccountId]);
+
+  // A category typed in once is offered again because the saved expense carries it.
+  const categories = [
+    ...Array.from(new Set([...CATEGORIES, ...[...expenses.map(e => cleanCategory(e.category)), ...addedCategories].filter(c => c && c !== "OTHER").sort()])),
+    "OTHER",
+  ];
+  const pickCategory = (name: string) => { setCategory(name); setNewCategory(null); setShowCatDrop(false); };
+  const addCategory = () => {
+    const name = cleanCategory(newCategory);
+    if (!name) { toast.error("Enter a category name"); return; }
+    setAddedCategories(prev => [...prev, name]);
+    pickCategory(name);
+  };
 
   const selectedAccount = accounts.find(a => a.id === selectedAccountId);
 
@@ -290,7 +310,7 @@ export default function ExpensesPage() {
                 <div className="relative" ref={catDropRef}>
                   <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1.5">Expense Category *</label>
                   <button
-                    onClick={() => setShowCatDrop(v => !v)}
+                    onClick={() => { setNewCategory(null); setShowCatDrop(v => !v); }}
                     className="w-full flex items-center justify-between border border-gray-300 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-gray-800 dark:text-white bg-white dark:bg-white/5 hover:border-orange-400 transition-colors"
                   >
                     <span className="font-medium">{category}</span>
@@ -298,11 +318,37 @@ export default function ExpensesPage() {
                   </button>
                   {showCatDrop && (
                     <div className="absolute top-full left-0 mt-1 w-full bg-white dark:bg-card border border-gray-200 dark:border-white/10 rounded-xl shadow-xl z-50 py-1">
-                      {CATEGORIES.map(cat => (
-                        <button key={cat} onClick={() => { setCategory(cat); setShowCatDrop(false); }}
+                      <div className="max-h-64 overflow-y-auto">
+                      {categories.map(cat => (
+                        <button key={cat} onClick={() => pickCategory(cat)}
                           className={clsx("w-full text-left px-4 py-2 text-sm hover:bg-orange-50 dark:hover:bg-white/5 transition-colors", cat === category ? "text-orange-600 font-semibold" : "text-gray-700 dark:text-slate-300")}
                         >{cat}</button>
                       ))}
+                      </div>
+                      <div className="border-t border-gray-100 dark:border-white/10 mt-1 pt-1">
+                        {newCategory === null ? (
+                          <button onClick={() => setNewCategory("")} className="w-full flex items-center gap-2 px-4 py-2 text-sm font-semibold text-orange-600 hover:bg-orange-50 dark:hover:bg-white/5 transition-colors">
+                            <Plus size={14} /> Add New
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-2 px-3 py-1.5">
+                            <input
+                              autoFocus
+                              aria-label="New category name"
+                              placeholder="New category name"
+                              maxLength={40}
+                              value={newCategory}
+                              onChange={e => setNewCategory(e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === "Enter") { e.preventDefault(); addCategory(); }
+                                if (e.key === "Escape") setNewCategory(null);
+                              }}
+                              className="flex-1 min-w-0 px-3 py-1.5 text-sm uppercase placeholder:normal-case border border-gray-300 dark:border-white/10 rounded-lg bg-white dark:bg-white/5 text-gray-800 dark:text-white outline-none focus:border-orange-400"
+                            />
+                            <button onClick={addCategory} className="px-3 py-1.5 text-sm font-semibold text-white bg-orange-500 hover:bg-orange-600 rounded-lg transition-colors">Add</button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

@@ -21,6 +21,8 @@ export interface AddPartyModalProps {
    * page's Super Admin scope selector. Omit to hide the block entirely
    * (e.g. for Vendor, or for a Franchise Admin whose scope is implicit). */
   scopeLabel?: string;
+  /** Offer the White Label mark (Super Admin, HQ customers). */
+  showWhiteLabel?: boolean;
 }
 
 const sectionLabelClass = "block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-3 pb-2 border-b border-gray-100";
@@ -50,9 +52,10 @@ const getEmptyForm = (partyType?: 'vendor' | 'customer') => ({
   asOfDate: new Date().toISOString().split("T")[0],
   noCreditLimit: true,
   customCreditLimit: "",
+  isWhiteLabel: false,
 });
 
-export default function AddPartyModal({ isOpen, onClose, onSave, initialData, title, partyType = "vendor", scopeLabel }: AddPartyModalProps) {
+export default function AddPartyModal({ isOpen, onClose, onSave, initialData, title, partyType = "vendor", scopeLabel, showWhiteLabel = false }: AddPartyModalProps) {
   const displayTitle = title || (partyType === 'customer' ? 'ADD CUSTOMER' : 'ADD VENDOR');
   const nameLabel = partyType === 'customer' ? 'Customer Name' : 'Vendor Name';
   const saveLabel = partyType === 'customer' ? 'Save Customer' : 'Save';
@@ -278,6 +281,7 @@ export default function AddPartyModal({ isOpen, onClose, onSave, initialData, ti
           category: initialData.category || "",
           paymentTerms: initialData.paymentTerms || "IMMEDIATE",
           status: initialData.status || "ACTIVE",
+          isWhiteLabel: initialData.isWhiteLabel === true,
         });
       } else {
         setForm(getEmptyForm(partyType));
@@ -491,6 +495,7 @@ export default function AddPartyModal({ isOpen, onClose, onSave, initialData, ti
         category: form.category && form.category.trim() ? form.category.trim() : null,
         paymentTerms: form.paymentTerms || "IMMEDIATE",
         status: form.status || "ACTIVE",
+        ...(showWhiteLabel ? { isWhiteLabel: form.isWhiteLabel } : {}),
       };
       
       await onSave(payload);
@@ -781,6 +786,20 @@ export default function AddPartyModal({ isOpen, onClose, onSave, initialData, ti
             </div>
           </div>
 
+              {showWhiteLabel && (
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.isWhiteLabel}
+                    onChange={(e) => setForm({ ...form, isWhiteLabel: e.target.checked })}
+                    className="mt-0.5 h-4 w-4 accent-orange-500"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-gray-700 dark:text-white">White Label customer</span>
+                    <span className="block text-[11px] text-gray-400 dark:text-slate-500">Billed at each product&apos;s White Label Cost, with no automatic discount. Applies to new bills.</span>
+                  </span>
+                </label>
+              )}
             </>
           )}
 

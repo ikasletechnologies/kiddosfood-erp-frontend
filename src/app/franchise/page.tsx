@@ -81,6 +81,7 @@ const EMPTY_FORM = {
   gstNumber: "",
   address: "",
   pincode: "",
+  isUpcountry: false,
   status: "ACTIVE",
   dashboardPassword: "",
   adminUser: {
@@ -240,6 +241,7 @@ export default function FranchisePage() {
       gstNumber: f.gstNumber ?? "",
       address: f.address ?? "",
       pincode: f.pincode ?? "",
+      isUpcountry: f.isUpcountry === true,
       status: f.status ?? "ACTIVE",
       dashboardPassword: f.dashboardPassword || "",
       adminUser: { email: "", password: "", fullName: "" },
@@ -624,6 +626,7 @@ export default function FranchisePage() {
                   <div>
                     <h3 className="font-bold text-lg text-slate-900 dark:text-white mb-1 leading-tight">
                       {f.name || "Unnamed Branch"}
+                      {f.isUpcountry && <span className="ml-2 align-middle text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">Upcountry</span>}
                     </h3>
                     <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-xs font-semibold">
                       <MapPin size={12} className="text-orange-500" />
@@ -955,6 +958,20 @@ export default function FranchisePage() {
                       )}
                     </div>
                   </div>
+                  {!editing?.isHQ && (
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={form.isUpcountry}
+                        onChange={(e) => setForm((f) => ({ ...f, isUpcountry: e.target.checked }))}
+                        className="mt-0.5 h-4 w-4 accent-orange-500"
+                      />
+                      <span>
+                        <span className="block text-sm font-semibold text-slate-900 dark:text-white">Upcountry Franchise</span>
+                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">Buys at each product&apos;s Upcountry Franchise price. Applies to new orders and bills.</span>
+                      </span>
+                    </label>
+                  )}
                   <div>
                     <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
                       Address

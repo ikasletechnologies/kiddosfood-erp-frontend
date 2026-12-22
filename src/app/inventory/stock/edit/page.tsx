@@ -300,7 +300,7 @@ function EditItemForm() {
           if (matchUnit) setCustomUnit(matchUnit[0].toUpperCase());
         }
 
-        const currentGst = m.gstRate || 18;
+        const currentGst = m.gstRate ?? 18;
         const factor = 1 + currentGst / 100;
 
         setPrices({

@@ -195,6 +195,12 @@ interface GRNItem {
 }
 
 type ReceiptMode = "ORDER" | "REPLACEMENT";
+
+/** Quantity still to come on a line after this delivery (rejected units count as delivered). */
+const balanceAfterReceipt = (item: { remaining?: number; receivedQty: number }) => {
+  const balance = Number(((item.remaining ?? 0) - (Number(item.receivedQty) || 0)).toFixed(4));
+  return balance > 0.0001 ? balance : 0;
+};
 const REJECTION_REASON_ERROR = "Enter a rejection reason for every rejected quantity.";
 const newSubmissionKey = () =>
   (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `grn-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -716,6 +722,16 @@ export default function GRNPage() {
 
   const updateItemText = (idx: number, field: "rejectionReason" | "inspectionNotes", val: string) => {
     setGrnItems(prev => prev.map((item, i) => (i === idx ? { ...item, [field]: val } : item)));
+  };
+
+  // "Not arrived": nothing delivered on this line now, so its whole balance
+  // stays pending on the PO for the next GRN. Undo restores the full balance.
+  const toggleNotArrived = (idx: number) => {
+    setGrnItems(prev => prev.map((item, i) => {
+      if (i !== idx) return item;
+      const qty = (item.receivedQty || 0) > 0 ? 0 : item.remaining ?? 0;
+      return { ...item, receivedQty: qty, acceptedQty: qty, rejectedQty: 0, rejectionReason: "", qtyError: undefined };
+    }));
   };
 
   const updateItem = (idx: number, field: keyof GRNItem, val: number) => {
@@ -1936,6 +1952,22 @@ export default function GRNPage() {
                             {item.qtyError && (
                               <div className="mt-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400 max-w-[120px] mx-auto leading-tight">{item.qtyError}</div>
                             )}
+                            {!isLineClosed && balanceAfterReceipt(item) > 0 && (
+                              <div className="mt-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400 max-w-[120px] mx-auto leading-tight">
+                                {formatQty(balanceAfterReceipt(item))} {originalItem?.inventoryItem?.unit || ""} balance → next GRN
+                              </div>
+                            )}
+                            {!isLineClosed && (
+                              <button
+                                type="button"
+                                disabled={submitting}
+                                onClick={() => toggleNotArrived(idx)}
+                                aria-label={`${item.receivedQty > 0 ? "Mark not arrived" : "Receive full balance"}: ${originalItem?.inventoryItem?.name || "item"}`}
+                                className="mt-1 block mx-auto text-[10px] font-semibold text-gray-500 dark:text-slate-400 underline underline-offset-2 hover:text-[#f58220] disabled:opacity-50"
+                              >
+                                {item.receivedQty > 0 ? "Not arrived" : "Receive full"}
+                              </button>
+                            )}
                           </td>
                           <td className="px-4 py-3">
                             <input
@@ -1974,7 +2006,7 @@ export default function GRNPage() {
                                     !(item.rejectionReason || "").trim() ? "border-rose-400 dark:border-rose-500/60" : "border-gray-200 dark:border-white/10"
                                   )}
                                 />
-                                <div className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5 max-w-[150px] leading-tight">Goes to a linked PO Return; never enters stock.</div>
+                                <div className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5 max-w-[150px] leading-tight">Damaged goods only: goes to a PO Return. If goods did not arrive, reduce Delivered Now instead.</div>
                               </>
                             )}
                           </td>
@@ -1984,7 +2016,11 @@ export default function GRNPage() {
                                 <CheckCircle2Icon size={10} /> Fully received
                               </span>
                             ) : item.receivedQty > 0 ? (
-                              item.rejectedQty === 0 ? (
+                              item.rejectedQty === 0 && balanceAfterReceipt(item) > 0 ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 px-2 py-0.5 rounded-full">
+                                  <AlertTriangleIcon size={10} /> Balance pending
+                                </span>
+                              ) : item.rejectedQty === 0 ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-500/10 px-2 py-0.5 rounded-full">
                                   <CheckCircle2Icon size={10} /> Full
                                 </span>
@@ -1998,7 +2034,7 @@ export default function GRNPage() {
                                 </span>
                               )
                             ) : (
-                              <span className="text-[10px] text-gray-400 dark:text-slate-500 font-medium">Pending</span>
+                              <span className="text-[10px] text-gray-400 dark:text-slate-500 font-medium">Not arrived</span>
                             )}
                           </td>
                         </tr>
@@ -2229,6 +2265,8 @@ export default function GRNPage() {
         const c = computeCommercialsFromPO(selectedPO, grnItems);
         const money = (n: number) => `₹${(Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         const lines = grnItems.filter(i => (Number(i.receivedQty) || 0) > 0);
+        // Not delivered in this GRN: stays open for the next one.
+        const balances = grnItems.filter(i => balanceAfterReceipt(i) > 0);
         return (
           <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-[999999] p-4" onClick={() => !submitting && setShowApproveConfirm(false)}>
             <div className="bg-white dark:bg-[#181b2a] border border-gray-200 dark:border-white/10 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-4" onClick={e => e.stopPropagation()}>
@@ -2289,6 +2327,20 @@ export default function GRNPage() {
                 </div>
               </div>
 
+              {balances.length > 0 && (
+                <div className="rounded-lg border border-amber-200 dark:border-amber-500/20 bg-amber-50 dark:bg-amber-500/10 p-3 text-xs">
+                  <p className="font-semibold text-amber-800 dark:text-amber-300">Not received now — stays pending for the next GRN</p>
+                  <ul className="mt-1.5 space-y-1 text-gray-700 dark:text-slate-200">
+                    {balances.map((i, idx) => (
+                      <li key={i.poItemId || idx} className="flex justify-between gap-3">
+                        <span>{i.inventoryItem?.name || "Material"}</span>
+                        <span className="font-semibold">{formatQty(balanceAfterReceipt(i))} {i.inventoryItem?.unit || ""}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {lines.some(i => (Number(i.rejectedQty) || 0) > 0) && (
                 <p className="text-[11px] text-gray-500 dark:text-slate-400">Rejected quantities are not added to stock or billed; a purchase return is raised for vendor tracking.</p>
               )}
@@ -2331,7 +2383,7 @@ export default function GRNPage() {
               ))}
             </ul>
             <p className="text-xs text-gray-500 dark:text-slate-400">
-              The GRN will be recorded as <b>Fully Rejected</b>. No stock is added to inventory and no vendor bill is created; the PO quantity stays open for a replacement delivery. A purchase return is raised for vendor tracking.
+              The GRN will be recorded as <b>Fully Rejected</b>. No stock is added to inventory and no vendor bill is created; the rejected quantity goes to a linked PO Return and does not stay pending on the PO. If the vendor agrees to replace it, receive it later as a Replacement delivery.
             </p>
             <div>
               <label className="text-xs font-semibold text-gray-600 dark:text-slate-300 block mb-1">Rejection reason *</label>

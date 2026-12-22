@@ -6,7 +6,10 @@ const mocks = vi.hoisted(() => ({
   createReturn: vi.fn(async () => ({ data: { id: 'ret-1' } })),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
+  print: vi.fn((_html: string) => true),
+  company: vi.fn(async (_id?: string) => ({ data: { name: 'Branch One', gstin: '33ABCDE1234F1Z5' } })),
 }));
+vi.mock('@/lib/pos-receipt', async (real) => ({ ...(await real<any>()), printReceiptHtml: mocks.print }));
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
@@ -24,6 +27,7 @@ vi.mock('@/lib/api', () => ({
   posApi: {
     getOrders: mocks.getOrders,
   },
+  settingsApi: { getCompanyProfile: mocks.company },
   salesApi: {
     createReturn: mocks.createReturn,
   },
@@ -158,4 +162,26 @@ it('filters normalised orders by orderNumber, customer name, or phone', async ()
   fireEvent.change(searchInput, { target: { value: '9998887773' } });
   expect(screen.getByText('Charlie')).toBeInTheDocument();
   expect(screen.queryByText('Bob')).not.toBeInTheDocument();
+});
+
+it('lists counter bills only and reprints one with its own shop, party and balance', async () => {
+  mocks.getOrders.mockResolvedValue({ data: [{
+    id: 'o9', invoiceNum: 'INV-9', franchiseId: 'f1', partyType: 'DEALER', customer: null, customerName: 'Mani Stores',
+    subTotal: 500, taxAmount: 0, discountAmount: 0, totalAmount: 500, status: 'COMPLETED', paymentStatus: 'PARTIAL', createdAt: '2026-12-13T10:00:00Z',
+    orderItems: [{ productId: 'p', product: { name: 'Millet Mix' }, quantity: 2, price: 250 }],
+    payments: [{ paymentMode: 'CASH', paidAmount: 100, status: 'PAID' }, { paymentMode: 'CASH', paidAmount: 300, status: 'PAID', isCancelled: true }],
+    invoice: { allocations: [{ amount: 150, payment: { status: 'PAID', isCancelled: false } }] },
+  }] });
+  render(<Page />);
+  fireEvent.click(await screen.findByText('Mani Stores'));
+  expect(mocks.getOrders).toHaveBeenCalledWith({ counter: true });
+  expect(screen.getByText('Due ₹250')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Print' }));
+  await waitFor(() => expect(mocks.print).toHaveBeenCalledTimes(1));
+  expect(mocks.company).toHaveBeenCalledWith('f1');
+  const html = mocks.print.mock.calls[0][0];
+  for (const t of ['Branch One', 'INV-9', 'Mani Stores', 'Millet Mix', '₹500.00']) expect(html).toContain(t);
+  expect(html).toMatch(/BALANCE DUE<\/span><span>₹250\.00/);
+  expect(html).not.toContain('Change Returned');
 });

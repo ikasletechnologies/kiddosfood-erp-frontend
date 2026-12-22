@@ -21,7 +21,7 @@ import FinishedGoodsLotsPanel from "@/components/modules/inventory/FinishedGoods
 
 const INPUT = "w-full border border-gray-300 dark:border-white/10 rounded-xl px-3 py-2 text-xs sm:text-sm text-gray-700 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-[#13151f] placeholder-gray-400 dark:placeholder:text-slate-500";
 const LABEL = "block text-[11px] font-semibold text-gray-500 dark:text-slate-400 mb-1";
-const GST_RATES = [5, 12, 18, 28] as const;
+const GST_RATES = [0, 5, 12, 18, 28, 40] as const;
 type GstRate = (typeof GST_RATES)[number];
 
 const formatDate = (d?: string | null) =>

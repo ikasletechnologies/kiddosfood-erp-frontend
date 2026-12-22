@@ -1,17 +1,20 @@
 "use client";
 
+import { basePartyType, PartyOption, partyInOption, usePartyOption } from "@/lib/party-options";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import {
   Plus, Minus, Trash2, Search, CreditCard, Banknote, QrCode,
   User, X, Percent, ShoppingBag, ArrowRight, Tag,
-  Building2, Store, Printer, RefreshCw, Scan, Barcode, RotateCcw,
+  Building2, Store, Printer, History, RefreshCw, Scan, Barcode, RotateCcw,
   CheckCircle2, AlertCircle, FileText, Loader2, ArrowUpRight
 } from "lucide-react";
 import { clsx } from "clsx";
-import { customersApi, franchiseApi, accountsApi, posApi, salesApi, franchiseOrdersApi, dealersApi } from "@/lib/api";
-import AddPartyModal from "@/components/modals/AddPartyModal";
+import { customersApi, franchiseApi, accountsApi, posApi, salesApi, franchiseOrdersApi, dealersApi, settingsApi } from "@/lib/api";
+import QuickPartyModal, { type QuickPartyData } from "@/components/modules/pos/QuickPartyModal";
+import { buildReceiptHtml, changeFor, printReceiptHtml, type ReceiptSeller } from "@/lib/pos-receipt";
 import api from "@/lib/api/base";
 import { toast } from "react-hot-toast";
 import { formatDate } from "@/lib/utils";
@@ -30,9 +33,10 @@ import { dedupeById, matchesSearch, searchParam, SEARCH_DEBOUNCE_MS } from "@/li
 
 type PartyType = "CUSTOMER" | "DEALER" | "FRANCHISE";
 
-const PARTY_TABS: { type: PartyType; label: string; icon: any }[] = [
+const PARTY_TABS: { type: PartyOption; label: string; icon: any }[] = [
   { type: "CUSTOMER",  label: "Customer",  icon: User      },
   { type: "DEALER",    label: "Dealer",    icon: Store     },
+  { type: "WHITE_LABEL", label: "White Label", icon: User  },
 ];
 
 const BRAND_ORANGE = "#f58220";
@@ -86,10 +90,14 @@ interface ReceiptData {
   creditSale: boolean;
   paidNow: number;
   balanceDue: number;
+  // What the customer handed over (more than the total = change given).
+  tendered: number;
   timestamp: Date;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
+
+const quickCash = "flex-1 py-2 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs font-bold text-gray-700 dark:text-slate-200 hover:border-blue-400 disabled:opacity-40 transition-colors";
 
 const fmt = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
@@ -105,6 +113,8 @@ export default function POSPage() {
   const [partySearch, setPartySearch]     = useState("");
   const [partyResults, setPartyResults]   = useState<any[]>([]);
   const [selectedParty, setSelectedParty] = useState<any>(null);
+  // The tab shown and priced: adds White Label to partyType.
+  const [partyOption, setPickedOption] = usePartyOption(partyType, selectedParty);
   const [showPartyDrop, setShowPartyDrop] = useState(false);
   const [partyLoading, setPartyLoading] = useState(false);
   // Quick-add Customer/Dealer from the party search box
@@ -121,12 +131,17 @@ export default function POSPage() {
   // Cart
   const [cart, setCart]                   = useState<CartItem[]>([]);
   const [discount, setDiscount]           = useState("");
-  const [paidAmount, setPaidAmount]       = useState("");
+  const [typedPaid, setTypedPaid]         = useState("");
+  // "Exact" follows the bill total, so adding an item later never leaves a
+  // stale smaller amount behind.
+  const [paidExact, setPaidExact]         = useState(false);
+  const setPaidAmount = (v: string) => { setPaidExact(false); setTypedPaid(v); };
 
   // Payment
   const [payMode, setPayMode]             = useState<"CASH" | "UPI" | "CARD">("CASH");
   const [accounts, setAccounts]           = useState<any[]>([]);
   const [accountId, setAccountId]         = useState("");
+  const [accountOpen, setAccountOpen]     = useState(false);
   const [showAddAccountModal, setShowAddAccountModal] = useState(false);
   // Other/Credit Payments [Ctrl+M]
   const [showCreditModal, setShowCreditModal] = useState(false);
@@ -433,32 +448,44 @@ export default function POSPage() {
     setShowAddParty(true);
   };
 
-  const saveNewParty = async (data: any) => {
-    try {
-      let created: any;
-      if (partyType === "DEALER") {
-        const userStr = typeof window !== "undefined" ? localStorage.getItem("user") : null;
-        const user = userStr ? JSON.parse(userStr) : null;
-        // Backend resolves HQ when a super admin sends no franchiseId.
-        const res = await dealersApi.create({ ...data, phone: data.contact || data.phone, franchiseId: user?.franchiseId || undefined });
-        created = (res as any).data?.dealer || (res as any).data;
-      } else {
-        const res = await customersApi.create({ ...data, phone: data.contact || data.phone });
-        created = (res as any).data;
-      }
-      toast.success(`${partyType === "DEALER" ? "Dealer" : "Customer"} "${created?.name}" added`);
-      setShowAddParty(false);
-      setAddPartySeed(undefined);
-      if (created?.id) {
-        setSelectedParty(created);
-        setPartySearch(created.name || "");
-        setPartyResults([]);
-      }
-    } catch (e: any) {
-      toast.error(e?.response?.data?.error || e?.response?.data?.message || `Failed to add ${partyType === "DEALER" ? "dealer" : "customer"}`);
-      throw e; // keep the modal open with the entered data
-    }
+  const pickParty = (p: any) => {
+    setShowAddParty(false);
+    setAddPartySeed(undefined);
+    setSelectedParty(p);
+    setPartySearch(p.name || "");
+    setPartyResults([]);
   };
+
+  // Failures reject: the form shows the reason and keeps what was typed.
+  const saveNewParty = async (data: QuickPartyData) => {
+    let created: any;
+    if (partyType === "DEALER") {
+      const userStr = typeof window !== "undefined" ? localStorage.getItem("user") : null;
+      const user = userStr ? JSON.parse(userStr) : null;
+      // Backend resolves HQ when a super admin sends no franchiseId.
+      const res = await dealersApi.create({ ...data, franchiseId: user?.franchiseId || undefined });
+      created = (res as any).data?.dealer || (res as any).data;
+    } else {
+      const res = await customersApi.create({ ...data, ...(partyOption === "WHITE_LABEL" ? { isWhiteLabel: true } : {}) });
+      created = (res as any).data;
+    }
+    toast.success(`${partyType === "DEALER" ? "Dealer" : "Customer"} "${created?.name}" added`);
+    if (created?.id) pickParty(created);
+    else setShowAddParty(false);
+  };
+
+  const findPartyByPhone = async (phone: string) => {
+    const res: any = partyType === "DEALER"
+      ? await api.get("/api/dealers", { params: { search: phone } })
+      : await customersApi.search(phone);
+    const list = res.data?.data || res.data || [];
+    return (Array.isArray(list) ? list : []).find((p: any) => String(p.phone || p.contactNum || "").replace(/\D/g, "").slice(-10) === phone) || null;
+  };
+
+  const cannotUseParty = (p: any) =>
+    partyType === "DEALER" && p.status === "INACTIVE" ? "This dealer is inactive, so it can't be billed."
+      : !partyInOption(partyOption, p) ? `This number belongs to a ${p.isWhiteLabel ? "White Label" : "normal"} customer. Change the tab to bill them.`
+      : "";
 
   // Party list: everyone of the active type as soon as the box is opened,
   // narrowed as the cashier types (from the first letter). Inactive dealers
@@ -481,13 +508,13 @@ export default function POSPage() {
         const data = res.data?.data || res.data || [];
         const list = (Array.isArray(data) ? data : [])
           .filter((p: any) => !(partyType === "DEALER" && p.status === "INACTIVE") && !(partyType === "FRANCHISE" && p.isHQ))
-          .filter((p: any) => matchesSearch(q, p.name, p.phone, p.contactNum));
+          .filter((p: any) => partyInOption(partyOption, p) && matchesSearch(q, p.name, p.phone, p.contactNum));
         setPartyResults(dedupeById(list).slice(0, 50));
       }).catch(() => { if (!cancelled) setPartyResults([]); })
         .finally(() => { if (!cancelled) setPartyLoading(false); });
     }, q ? SEARCH_DEBOUNCE_MS : 0);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [partyKey, partyType, showPartyDrop]);
+  }, [partyKey, partyType, partyOption, showPartyDrop]);
 
   // Close party dropdown on outside click
   useEffect(() => {
@@ -527,7 +554,7 @@ export default function POSPage() {
   // same backend-resolved price, so a displayed price is always billable.
   // Price shown in search / scan: the product's Set Price for the active
   // mode (Customer / Dealer / Franchise), or "Awaiting Price" — never ₹0.
-  const posPriceLabel = (p: any) => catalogPrice(getPrice(p, partyType));
+  const posPriceLabel = (p: any) => catalogPrice(getPrice(p, partyOption));
 
   const getPrice = (p: any, type: string): number => {
     const v = Number(p.sellingPrices?.[type]);
@@ -545,12 +572,12 @@ export default function POSPage() {
 
   // Standard line (master price, FIFO stock) — the original add-to-cart.
   const addStandardToCart = (p: any) => {
-    if (!(getPrice(p, partyType) > 0)) { toast.error(`"${p.name}" has no selling price`); return; }
+    if (!(getPrice(p, partyOption) > 0)) { toast.error(`"${p.name}" has no selling price`); return; }
     const ex = cart.find(i => i.id === p.id);
     const cur = ex?.quantity || 0;
     if (p.stock !== null && cur >= p.stock) { toast.error(`Only ${p.stock} left in stock`); return; }
-    const actualPrice = getPrice(p, partyType);
-    const itemDiscount = getItemDiscount(p, partyType, actualPrice);
+    const actualPrice = getPrice(p, partyOption);
+    const itemDiscount = getItemDiscount(p, partyOption, actualPrice);
     setCart(prev => ex
       ? prev.map(i => i.id === p.id ? { ...i, quantity: i.quantity + 1 } : i)
       : [...prev, { id: p.id, name: p.name, sku: p.sku, price: actualPrice, quantity: 1, taxPercent: p.taxPercent, stock: p.stock, itemDiscount }]
@@ -565,11 +592,11 @@ export default function POSPage() {
   // line adds one to that lot while it has stock.
   const lotOptionsRef = useRef<Record<string, SaleLot[]>>({});
   const lotLine = (p: any, lot: SaleLot, quantity: number): CartItem => {
-    const price = getPrice(p, partyType);
+    const price = getPrice(p, partyOption);
     return {
       id: `${p.id}::${lot.id}`, productId: p.id, lotId: lot.id, lotNumber: lot.lotNumber,
       name: p.name, sku: p.sku, price, quantity, taxPercent: lot.taxPercent, stock: lot.availableQty,
-      itemDiscount: getItemDiscount(p, partyType, price),
+      itemDiscount: getItemDiscount(p, partyOption, price),
     };
   };
 
@@ -609,13 +636,13 @@ export default function POSPage() {
       const p = products.find(pr => pr.id === productIdOf(item));
       if (!p) return item;
       // Lot lines too: a lot never prices a line, the mode's price does.
-      const price = getPrice(p, partyType);
+      const price = getPrice(p, partyOption);
       // Keep a cashier-edited discount (bounded to the new price).
-      const itemDiscount = item.discountEdited ? Math.min(item.itemDiscount, price) : getItemDiscount(p, partyType, price);
+      const itemDiscount = item.discountEdited ? Math.min(item.itemDiscount, price) : getItemDiscount(p, partyOption, price);
       return price === item.price && itemDiscount === item.itemDiscount ? item : { ...item, price, itemDiscount };
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partyType, products]);
+  }, [partyOption, products]);
 
   const updateQty = (id: string, delta: number) => {
     setCart(prev => prev.map(i => {
@@ -655,7 +682,11 @@ export default function POSPage() {
   // Must match POSService.checkout on the backend.
   const total      = Math.ceil(Number(rawTotal.toFixed(2)));
   const roundOff   = parseFloat((total - rawTotal).toFixed(2));
-  const changeDue  = paidAmount ? parseFloat(paidAmount) - total : 0;
+  const paidAmount = paidExact ? String(total) : typedPaid;
+  const received   = Math.max(0, Number(paidAmount) || 0);
+  const changeDue  = Math.max(0, round2(received - total));
+  // Part of the bill the customer still has to pay.
+  const receivable = Math.max(0, round2(total - received));
 
   // Estimated cost & profit for the bill — priced and costed on the server
   // exactly as checkout would (excl. GST, after line and bill discounts).
@@ -667,6 +698,7 @@ export default function POSPage() {
   const profitPayload = {
     franchiseId: (authUser as any)?.franchiseId || null,
     partyType,
+    partyId: selectedParty?.id,
     manualDiscount: manualDisc,
     items: cart.map(i => ({ productId: productIdOf(i), quantity: i.quantity, ...(i.lotId ? { inventoryBatchId: i.lotId } : {}), ...(i.discountEdited ? { discountPerUnit: i.itemDiscount } : {}) })),
   };
@@ -681,9 +713,22 @@ export default function POSPage() {
   const handleCheckout = async (credit?: { paidNow: number }) => {
     if (!cart.length) { toast.error("Cart is empty"); return; }
     if (!accountId && !(credit && credit.paidNow === 0)) { toast.error("Select a payment account"); return; }
-    if (!credit && partyType !== "FRANCHISE" && !((Number(paidAmount) || 0) >= total - 0.01)) {
-      toast.error(`Paid amount ₹${Number(paidAmount) || 0} is less than the bill total ₹${total}. Collect the full amount or use Credit Payment.`);
+    if (partyOption === "WHITE_LABEL" && !selectedParty) {
+      toast.error("Select a White Label customer first — a walk-in bill uses the Customer price.");
       return;
+    }
+    // Less money than the bill: the rest is saved as receivable from the
+    // selected customer. A walk-in has nobody to collect it from later.
+    if (!credit && partyType !== "FRANCHISE" && received < total - 0.01) {
+      if (received <= 0) {
+        toast.error("Enter the amount received, or press Exact.");
+        return;
+      }
+      if (!selectedParty) {
+        toast.error(`₹${receivable.toLocaleString("en-IN")} is still to be received. Select or add the customer, or collect the full amount.`);
+        return;
+      }
+      credit = { paidNow: received };
     }
 
     setLoading(true);
@@ -785,7 +830,7 @@ export default function POSPage() {
 
       const paidNow = serverPaid ?? (credit ? Math.min(credit.paidNow, receiptTotal) : receiptTotal);
 
-      setReceipt({
+      const saved: ReceiptData = {
         orderId,
         invoiceNum,
         party: selectedParty,
@@ -801,9 +846,12 @@ export default function POSPage() {
         creditSale: !!credit || (!isCredit && paidNow < receiptTotal - 0.01),
         paidNow: isCredit ? 0 : paidNow,
         balanceDue: isCredit ? receiptTotal : Math.max(0, receiptTotal - paidNow),
+        tendered: isCredit ? 0 : credit ? credit.paidNow : received,
         timestamp: new Date(),
-      });
+      };
+      setReceipt(saved);
       setShowCreditModal(false);
+      void printReceipt(saved); // never fails the sale: it is already saved
 
       // Stock numbers shown on-screen go stale after a sale (server-side
       // re-validation already prevents overselling — this is purely
@@ -841,45 +889,26 @@ export default function POSPage() {
 
   // ── Print ──────────────────────────────────────────────────────────────────
 
-  const handlePrint = () => {
-    if (!receipt) return;
-    const w = window.open("", "_blank", "width=420,height=700");
-    if (!w) return;
-    const rows = receipt.items.map(i =>
-      `<tr><td>${i.name}</td><td style="text-align:center">${i.quantity}</td><td style="text-align:right">₹${i.price}</td><td style="text-align:right">₹${(i.price * i.quantity).toLocaleString()}</td></tr>`
-    ).join("");
-    w.document.write(`<!DOCTYPE html><html><head><title>Receipt</title><style>
-      *{margin:0;padding:0;box-sizing:border-box}body{font-family:'Courier New',monospace;max-width:300px;margin:auto;padding:16px;font-size:12px}
-      h1{text-align:center;font-size:18px;margin-bottom:4px}
-      .center{text-align:center}.line{border-top:1px dashed #000;margin:10px 0}
-      table{width:100%}th{border-bottom:1px solid #000;padding:4px 0;font-size:10px}td{padding:4px 0;font-size:11px}
-      .total{display:flex;justify-content:space-between;margin:3px 0}.bold{font-weight:bold;font-size:14px}
-      @media print{body{padding:0}}
-    </style></head><body>
-      <h1>HQ POS</h1>
-      ${receipt.isCredit ? `<div class="center" style="font-size:10px;font-weight:bold;margin-bottom:4px">*** BILLED TO FRANCHISE CREDIT — NOT PAID ***</div>` : ""}
-      <div class="center" style="font-size:10px;margin-bottom:8px">
-        Bill #${receipt.invoiceNum} &nbsp;·&nbsp;
-        ${formatDate(receipt.timestamp)} ${new Date(receipt.timestamp).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})}
-      </div>
-      <div class="center" style="font-size:11px;margin-bottom:8px">
-        ${receipt.partyType}: ${receipt.party?.name || "Walk-in Customer"}
-      </div>
-      <div class="line"></div>
-      <table><thead><tr><th style="text-align:left">Item</th><th>Qty</th><th style="text-align:right">Rate</th><th style="text-align:right">Amt</th></tr></thead>
-      <tbody>${rows}</tbody></table>
-      <div class="line"></div>
-      <div class="total"><span>Subtotal</span><span>₹${receipt.subtotal.toLocaleString()}</span></div>
-      <div class="total"><span>GST</span><span>₹${receipt.gst.toLocaleString()}</span></div>
-      ${receipt.deliveryCharge > 0 ? `<div class="total"><span>Delivery</span><span>₹${receipt.deliveryCharge.toLocaleString()}</span></div>` : ""}
-      ${receipt.discount > 0 ? `<div class="total"><span>Discount</span><span>-₹${receipt.discount.toLocaleString()}</span></div>` : ""}
-      ${Math.abs(receipt.total - (receipt.subtotal + receipt.gst + receipt.deliveryCharge - receipt.discount)) > 0.001 ? `<div class="total"><span>Round Off</span><span>${receipt.total - (receipt.subtotal + receipt.gst + receipt.deliveryCharge - receipt.discount) > 0 ? "+" : ""}${(receipt.total - (receipt.subtotal + receipt.gst + receipt.deliveryCharge - receipt.discount)).toFixed(2)}</span></div>` : ""}
-      <div class="total bold" style="border-top:1px solid #000;margin-top:6px;padding-top:6px"><span>TOTAL</span><span>₹${receipt.total.toLocaleString()}</span></div>
-      ${receipt.creditSale && receipt.balanceDue > 0 ? `<div class="total"><span>Paid</span><span>₹${receipt.paidNow.toLocaleString()}</span></div><div class="total bold"><span>BALANCE DUE</span><span>₹${receipt.balanceDue.toLocaleString()}</span></div>` : ""}
-      <div class="center" style="margin-top:20px;font-size:11px;font-weight:bold">${receipt.isCredit ? "*** CREDIT ORDER — PAYMENT DUE FROM FRANCHISE ***" : "*** THANK YOU ***"}</div>
-      <script>window.onload=()=>{window.print();window.onafterprint=()=>window.close()}</script>
-    </body></html>`);
-    w.document.close();
+  // The shop's name, address and GSTIN from Settings → Company (a branch gets
+  // its own). Kept once loaded; a failed load is tried again on the next print.
+  const sellerRef = useRef<Promise<ReceiptSeller> | null>(null);
+  const loadSeller = useCallback(() => {
+    if (!sellerRef.current) {
+      sellerRef.current = settingsApi.getCompanyProfile().then((res: any) => res.data || {});
+      sellerRef.current.catch(() => { sellerRef.current = null; });
+    }
+    return sellerRef.current;
+  }, []);
+  useEffect(() => { loadSeller().catch(() => {}); }, [loadSeller]);
+
+  const printReceipt = async (r: ReceiptData) => {
+    let seller: ReceiptSeller = {};
+    try {
+      seller = await loadSeller();
+    } catch {
+      toast.error("Shop details could not be loaded, so the bill prints without them.");
+    }
+    if (!printReceiptHtml(buildReceiptHtml(r, seller))) toast.error("Could not open the print dialog. The bill is saved; press Print again.");
   };
 
   // ── Filtered products ──────────────────────────────────────────────────────
@@ -930,6 +959,11 @@ export default function POSPage() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (popupOpen) return;
+      // The bill is already saved: Ctrl+P prints it again, never saves again.
+      if (receipt) {
+        if (e.ctrlKey && e.key.toLowerCase() === "p") { e.preventDefault(); void printReceipt(receipt); }
+        return;
+      }
       // F-keys and Ctrl shortcuts work while typing (the cashier's cursor is
       // normally in the search box); only the arrows belong to other controls.
       const target = e.target instanceof Element ? e.target : null;
@@ -961,7 +995,7 @@ export default function POSPage() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleF2, handleF3, handleF4, discount, cart.length, accountId, loading, handleCheckout, openCreditModal, popupOpen]);
+  }, [handleF2, handleF3, handleF4, discount, cart.length, accountId, loading, handleCheckout, openCreditModal, popupOpen, receipt, printReceipt]);
 
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1023,6 +1057,12 @@ export default function POSPage() {
                 <div className="flex justify-between font-bold text-rose-600 dark:text-rose-400"><span>Balance due</span><span className="font-mono">{fmt(receipt.balanceDue)}</span></div>
               </div>
             )}
+            {changeFor(receipt) > 0 && (
+              <div className="space-y-1 text-xs border border-emerald-200 dark:border-emerald-500/20 bg-emerald-50 dark:bg-emerald-500/10 rounded-lg px-3 py-2">
+                <div className="flex justify-between text-gray-600 dark:text-slate-300"><span>Received</span><span className="font-mono">{fmt(receipt.tendered)}</span></div>
+                <div className="flex justify-between text-sm font-bold text-emerald-700 dark:text-emerald-400"><span>Return to customer</span><span className="font-mono">{fmt(changeFor(receipt))}</span></div>
+              </div>
+            )}
             {receipt.isCredit && (
               <div className="text-[11px] text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-500/10 border border-violet-200 dark:border-violet-500/20 rounded-lg px-3 py-2">
                 This was not a cash/card/UPI payment — it was billed to the franchise's outstanding credit balance. Collect payment separately via Franchise Orders.
@@ -1032,11 +1072,11 @@ export default function POSPage() {
 
           {/* Actions */}
           <div className="px-6 pb-6 flex gap-2">
-            <button onClick={handlePrint} className="flex-1 flex items-center justify-center gap-2 border border-gray-200 dark:border-white/10 text-gray-600 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-white/5 py-2.5 rounded-xl text-sm font-medium transition-colors">
-              <Printer size={15} /> Print
+            <button onClick={() => printReceipt(receipt)} className="flex-1 flex items-center justify-center gap-2 border border-gray-200 dark:border-white/10 text-gray-600 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-white/5 py-2.5 rounded-xl text-sm font-medium transition-colors">
+              <Printer size={15} /> Print Again
             </button>
             <button onClick={handleNewOrder} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-semibold transition-colors">
-              New Order
+              New Bill
             </button>
           </div>
         </div>
@@ -1049,7 +1089,7 @@ export default function POSPage() {
   // MAIN POS VIEW
   // ══════════════════════════════════════════════════════════════════════════
 
-  const activeTab = PARTY_TABS.find(t => t.type === partyType)!;
+  const activeTab = PARTY_TABS.find(t => t.type === partyOption)!;
 
   return (
     <div className="flex flex-col xl:flex-row h-auto min-h-[calc(100vh-3.5rem)] xl:h-[calc(100vh-3.5rem)] xl:min-h-0 bg-[#F5F6FA] dark:bg-background -m-3 sm:-m-4 md:-m-6 w-[calc(100%+1.5rem)] sm:w-[calc(100%+2rem)] md:w-[calc(100%+3rem)] min-w-0 overflow-visible xl:overflow-hidden">
@@ -1118,6 +1158,14 @@ export default function POSPage() {
             >
               <RotateCcw size={15} /> Return Product
             </button>
+            {/* A new tab while a bill is being made, so its items aren't lost. */}
+            <Link
+              href="/pos/invoices"
+              target={cart.length ? "_blank" : undefined}
+              className="p-2.5 border border-gray-200 dark:border-white/10 rounded-xl text-gray-500 dark:text-slate-300 hover:text-[#f58220] hover:bg-gray-50 dark:hover:bg-white/5 transition-colors flex items-center gap-1.5 font-bold text-xs shrink-0"
+            >
+              <History size={15} /> Bill History
+            </Link>
             <button onClick={fetchProducts} className="p-2.5 border border-gray-200 dark:border-white/10 rounded-xl text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors shrink-0">
               <RefreshCw size={15} className={productsLoading ? "animate-spin" : ""} />
             </button>
@@ -1161,7 +1209,7 @@ export default function POSPage() {
                   return (
                     <tr key={item.id} onClick={() => setSelectedRowIndex(idx)} className={clsx("border-b border-gray-100 dark:border-white/5 hover:bg-orange-50/50 dark:hover:bg-white/5 transition-colors cursor-pointer group", selectedRowIndex === idx && "bg-orange-100/60 dark:bg-orange-500/20")}>
                       <td className="px-3 py-2.5 font-medium text-gray-500">{idx + 1}</td>
-                      <td className="px-3 py-2.5 font-mono text-gray-600 dark:text-slate-300">{item.id.substring(0,6).toUpperCase()}</td>
+                      <td className="px-3 py-2.5 font-mono text-gray-600 dark:text-slate-300">{item.sku || "—"}</td>
                       <td className="px-3 py-2.5 font-bold text-gray-800 dark:text-white max-w-[220px]">
                         <span className="block truncate">{item.name}</span>
                         {partyType !== "FRANCHISE" && (
@@ -1231,13 +1279,13 @@ export default function POSPage() {
         {/* Party type tabs */}
         <div className="border-b border-gray-100 dark:border-white/5 px-3 pt-3 pb-0 shrink-0">
           <div className="flex gap-1 bg-gray-100 dark:bg-white/5 p-1 rounded-xl">
-            {PARTY_TABS.map(tab => {
+            {PARTY_TABS.filter(tab => tab.type !== "WHITE_LABEL" || authUser?.role === "SUPER_ADMIN").map(tab => {
               const Icon = tab.icon;
-              const active = partyType === tab.type;
+              const active = partyOption === tab.type;
               return (
                 <button
                   key={tab.type}
-                  onClick={() => { setPartyType(tab.type); setSelectedParty(null); setPartySearch(""); setPartyResults([]); setCart([]); }}
+                  onClick={() => { setPartyType(basePartyType(tab.type)); setPickedOption(tab.type); setSelectedParty(null); setPartySearch(""); setPartyResults([]); setCart([]); }}
                   style={active ? { background: BRAND_ORANGE } : {}}
                   className={clsx(
                     "flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11px] font-semibold transition-all",
@@ -1268,6 +1316,8 @@ export default function POSPage() {
               </button>
             </div>
           ) : (
+            <div className="flex gap-2">
+            <div className="flex-1 min-w-0">
             <SearchAutocomplete<any>
               id="pos-party-search"
               label={`Search ${activeTab.label}`}
@@ -1313,34 +1363,20 @@ export default function POSPage() {
                 </button>
               )}
             />
+            </div>
+            <button
+              type="button"
+              onClick={openAddParty}
+              className="shrink-0 flex items-center gap-1 px-3 rounded-xl text-xs font-bold text-[#f58220] border border-orange-300 dark:border-orange-500/30 bg-orange-50 dark:bg-orange-500/10 hover:bg-orange-100 dark:hover:bg-orange-500/20"
+            >
+              <Plus size={14} /> New {activeTab.label}
+            </button>
+            </div>
           )}
         </div>
 
         {/* Billing panel */}
-        <div className="border-t border-gray-100 dark:border-white/5 px-4 py-3 space-y-3 bg-gray-50/60 dark:bg-white/[0.02] shrink-0">
-
-          {/* Paid & Change */}
-          <div className="flex gap-3">
-            <div className="flex-1">
-              <p className="text-[10px] font-medium text-gray-400 dark:text-slate-500 mb-1">PAID AMOUNT</p>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500 text-sm font-semibold">₹</span>
-                <input
-                  type="number"
-                  placeholder="0"
-                  value={paidAmount}
-                  onChange={e => setPaidAmount(e.target.value)}
-                  className="w-full bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg pl-7 pr-2 py-2 text-sm font-bold outline-none focus:border-blue-500 transition-colors text-gray-800 dark:text-white"
-                />
-              </div>
-            </div>
-            <div className="text-right shrink-0">
-              <p className="text-[10px] font-medium text-red-400 mb-1">CHANGE DUE</p>
-              <p className={clsx("text-xl font-black mt-1", changeDue >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500")}>
-                ₹{Math.max(0, changeDue).toLocaleString()}
-              </p>
-            </div>
-          </div>
+        <div className="border-t border-gray-100 dark:border-white/5 px-4 py-3 space-y-3 bg-gray-50/60 dark:bg-white/[0.02] xl:flex-1 xl:min-h-0 xl:overflow-y-auto">
 
           {/* Totals */}
           <div className="bg-white dark:bg-[#13151f] border border-gray-100 dark:border-white/10 rounded-xl px-3 py-2.5 space-y-1.5">
@@ -1389,8 +1425,8 @@ export default function POSPage() {
               </div>
             )}
             <div className="flex justify-between items-center pt-2 border-t border-gray-100 dark:border-white/10">
-              <span className="text-xs font-medium text-gray-500 dark:text-slate-400">PAYABLE TOTAL</span>
-              <span className="text-xl font-black text-gray-900 dark:text-white">{fmt(total)}</span>
+              <span className="text-sm font-bold text-gray-700 dark:text-slate-200">TOTAL</span>
+              <span className="text-3xl font-black text-gray-900 dark:text-white">{fmt(total)}</span>
             </div>
             {showProfit && cart.length > 0 && (
               <div className="pt-1.5">
@@ -1417,10 +1453,69 @@ export default function POSPage() {
             )}
           </div>
 
-          {/* Account */}
+          {/* Payment modes */}
+          <div className="grid grid-cols-3 gap-2">
+            {(["CASH", "UPI", "CARD"] as const).map(mode => {
+              const Icon = mode === "CASH" ? Banknote : mode === "UPI" ? QrCode : CreditCard;
+              const active = payMode === mode;
+              return (
+                <button
+                  key={mode}
+                  onClick={() => setPayMode(mode)}
+                  className={clsx(
+                    "flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-semibold transition-all",
+                    active
+                      ? mode === "CASH" ? "bg-green-500 text-white border-green-500"
+                        : mode === "UPI" ? "bg-blue-500 text-white border-blue-500"
+                          : "bg-violet-500 text-white border-violet-500"
+                      : "bg-white dark:bg-white/5 text-gray-500 dark:text-slate-300 border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20"
+                  )}
+                >
+                  <Icon size={16} />
+                  {mode}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Amount received → change to return, or balance receivable */}
+          {partyType !== "FRANCHISE" && (
+            <div className="space-y-2">
+              <label htmlFor="pos-received" className="block text-xs font-semibold text-gray-600 dark:text-slate-300">
+                {payMode === "CASH" ? "Cash received" : `Received by ${payMode}`}
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500 text-lg font-semibold">₹</span>
+                <input
+                  id="pos-received"
+                  type="number"
+                  min="0"
+                  placeholder="0"
+                  value={paidAmount}
+                  onChange={e => setPaidAmount(e.target.value)}
+                  className="w-full bg-white dark:bg-[#13151f] border border-gray-300 dark:border-white/10 rounded-xl pl-8 pr-3 py-2.5 text-xl font-bold outline-none focus:border-blue-500 transition-colors text-gray-800 dark:text-white"
+                />
+              </div>
+              <div className="flex gap-1.5">
+                <button type="button" onClick={() => setPaidExact(true)} disabled={!cart.length} aria-pressed={paidExact} className={clsx(quickCash, paidExact && "!bg-blue-600 !text-white !border-blue-600")}>Exact</button>
+                {payMode === "CASH" && [100, 200, 500].map(note => (
+                  <button key={note} type="button" disabled={!cart.length} onClick={() => setPaidAmount(String((paidExact ? 0 : received) + note))} className={quickCash}>+₹{note}</button>
+                ))}
+                <button type="button" onClick={() => setPaidAmount("")} disabled={!paidAmount} className={quickCash}>Clear</button>
+              </div>
+            </div>
+          )}
+
+          {/* Account the money goes into: picked by the payment mode, one line unless changed */}
+          {accountId && !accountOpen ? (
+            <div className="flex items-center justify-between gap-2 text-[11px] text-gray-500 dark:text-slate-400">
+              <span className="truncate">Money goes to <b className="text-gray-700 dark:text-slate-200">{accounts.find(a => a.id === accountId)?.name || "—"}</b></span>
+              <button type="button" onClick={() => setAccountOpen(true)} className="shrink-0 font-semibold text-blue-600 dark:text-blue-400">Change</button>
+            </div>
+          ) : (
           <div>
             <div className="flex items-center justify-between mb-1">
-              <p className="text-[10px] font-medium text-gray-400 dark:text-slate-500">SOURCE ACCOUNT</p>
+              <p className="text-[10px] font-medium text-gray-400 dark:text-slate-500">MONEY GOES TO</p>
               <button
                 onClick={() => fetchAccounts()}
                 className="text-[10px] text-blue-600 dark:text-blue-400 hover:text-blue-700 font-medium cursor-pointer"
@@ -1433,6 +1528,7 @@ export default function POSPage() {
                 value={accountId}
                 onChange={e => {
                   setAccountId(e.target.value);
+                  setAccountOpen(false);
                   const acc = accounts.find(a => a.id === e.target.value);
                   if (acc?.type === "CASH") setPayMode("CASH");
                   else if (acc?.type === "UPI") setPayMode("UPI");
@@ -1458,59 +1554,56 @@ export default function POSPage() {
               </button>
             </div>
           </div>
+          )}
 
-          {/* Payment modes */}
-          <div className="grid grid-cols-3 gap-2">
-            {(["CASH", "UPI", "CARD"] as const).map(mode => {
-              const Icon = mode === "CASH" ? Banknote : mode === "UPI" ? QrCode : CreditCard;
-              const active = payMode === mode;
-              return (
-                <button
-                  key={mode}
-                  onClick={() => setPayMode(mode)}
-                  className={clsx(
-                    "flex flex-col items-center gap-1 py-2.5 rounded-xl border text-xs font-semibold transition-all",
-                    active
-                      ? mode === "CASH" ? "bg-green-500 text-white border-green-500"
-                        : mode === "UPI" ? "bg-blue-500 text-white border-blue-500"
-                          : "bg-violet-500 text-white border-violet-500"
-                      : "bg-white dark:bg-white/5 text-gray-500 dark:text-slate-300 border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20"
-                  )}
-                >
-                  <Icon size={16} />
-                  {mode}
-                </button>
-              );
-            })}
-          </div>
+        </div>
 
-          {/* Confirm button */}
-          <div className="flex gap-2">
-            <button
-              onClick={() => handleCheckout()}
-              disabled={cart.length === 0 || loading || !accountId}
-              className="flex-1 bg-emerald-200 dark:bg-emerald-600 hover:bg-emerald-300 dark:hover:bg-emerald-500 text-emerald-950 dark:text-emerald-50 disabled:opacity-50 py-3 rounded-lg text-sm font-bold transition-all shadow-sm flex flex-col items-center justify-center"
-            >
-              <span>Save & Print Bill</span>
-            </button>
-          </div>
+        {/* Balance and Save stay in view while the panel above scrolls */}
+        <div className="border-t border-gray-200 dark:border-white/10 px-4 py-3 space-y-2 shrink-0">
+          {partyType !== "FRANCHISE" && cart.length > 0 && received > 0 && (
+            <div role="status" className={clsx(
+              "rounded-xl px-3 py-2 border",
+              receivable > 0 ? "bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-400"
+                : "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-400"
+            )}>
+              <div className="flex justify-between items-center">
+                <span className="text-sm font-semibold">{receivable > 0 ? "Receivable" : changeDue > 0 ? "Return to customer" : "Fully paid"}</span>
+                <span className="text-2xl font-black">{fmt(receivable > 0 ? receivable : changeDue)}</span>
+              </div>
+              {receivable > 0 && (
+                <p className="text-[11px] mt-0.5">
+                  {selectedParty ? `Will be saved as due from ${selectedParty.name}.` : "Select or add the customer to save this balance."}
+                </p>
+              )}
+            </div>
+          )}
           <button
-              onClick={openCreditModal}
-              disabled={cart.length === 0 || loading}
-              className="w-full bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 text-gray-700 dark:text-slate-300 disabled:opacity-50 py-2 rounded-lg text-[11px] font-bold transition-all mt-2"
-            >
-              Other/Credit Payments
+            onClick={() => handleCheckout()}
+            disabled={cart.length === 0 || loading || !accountId}
+            className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50 py-3 pr-12 pl-4 rounded-xl text-base font-bold transition-colors"
+          >
+            {loading ? <Loader2 size={18} className="animate-spin" /> : <Printer size={18} />}
+            <span>Save & Print Bill</span>
+          </button>
+          <button
+            onClick={openCreditModal}
+            disabled={cart.length === 0 || loading}
+            className="w-full bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 text-gray-700 dark:text-slate-300 disabled:opacity-50 py-2 rounded-lg text-xs font-semibold transition-colors"
+          >
+            Pay Later / Credit
           </button>
         </div>
       </div>
 
       {/* ── Quick-add Customer / Dealer ── */}
-      <AddPartyModal
+      <QuickPartyModal
         isOpen={showAddParty}
         onClose={() => { setShowAddParty(false); setAddPartySeed(undefined); }}
-        partyType="customer"
-        title={partyType === "DEALER" ? "ADD DEALER" : "ADD CUSTOMER"}
-        initialData={addPartySeed}
+        label={activeTab.label}
+        seed={addPartySeed}
+        findByPhone={findPartyByPhone}
+        cannotUse={cannotUseParty}
+        onUseExisting={pickParty}
         onSave={saveNewParty}
       />
 
@@ -2009,7 +2102,7 @@ export default function POSPage() {
           onClose={() => setLotPicker(null)}
           productId={lotPicker.product.id}
           productName={lotPicker.product.name}
-          price={getPrice(lotPicker.product, partyType)}
+          price={getPrice(lotPicker.product, partyOption)}
           franchiseId={(authUser as any)?.franchiseId || undefined}
           quantity={Math.max(1, cart.filter(i => productIdOf(i) === lotPicker.product.id).reduce((s, i) => s + i.quantity, 0))}
           initial={Object.fromEntries(cart.filter(i => productIdOf(i) === lotPicker.product.id && i.lotId).map(i => [i.lotId as string, i.quantity]))}

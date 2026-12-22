@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { accountsApi } from '@/lib/api';
 import {
   Plus,
+  Pencil,
   Trash2,
   Wallet,
   Building2,
@@ -18,17 +19,17 @@ import clsx from 'clsx';
 
 const MAX_ACCOUNT_BALANCE = 1_000_000_000_000; // ₹1 trillion — matches backend guard
 
+const EMPTY_FORM = { name: '', type: 'CASH', balance: '' };
+
 export default function AccountsPage() {
   const router = useRouter();
   const { showToast } = useToast();
   const [accounts, setAccounts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [formData, setFormData] = useState({
-    name: '',
-    type: 'CASH',
-    balance: ''
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [editing, setEditing] = useState<any>(null); // the account being edited; null while creating
+  const [saving, setSaving] = useState(false);
 
   const fetchAccounts = async () => {
     setLoading(true);
@@ -46,27 +47,40 @@ export default function AccountsPage() {
     fetchAccounts();
   }, []);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openForm = (account: any = null) => {
+    setEditing(account);
+    setFormData(account ? { name: account.name, type: account.type, balance: String(account.balance) } : EMPTY_FORM);
+    setShowAddForm(true);
+  };
+
+  // Once money has moved, the type and balance come from the transactions.
+  const nameOnly = !!editing?.hasHistory;
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name) return showToast("Account name is required", "error");
+    if (saving) return;
+    const name = formData.name.trim();
+    if (!name) return showToast("Account name is required", "error");
 
     const balance = Number(formData.balance) || 0;
     if (Math.abs(balance) > MAX_ACCOUNT_BALANCE) {
       return showToast(`Opening balance looks too large — please check for extra digits (max ₹${MAX_ACCOUNT_BALANCE.toLocaleString("en-IN")})`, "error");
     }
 
+    setSaving(true);
     try {
-      await accountsApi.create({
-        name: formData.name,
-        type: formData.type as any,
-        balance
-      });
-      showToast("Financial account active", "success");
+      if (editing) {
+        await accountsApi.update(editing.id, nameOnly ? { name } : { name, type: formData.type as any, balance });
+      } else {
+        await accountsApi.create({ name, type: formData.type as any, balance });
+      }
+      showToast(editing ? "Account updated" : "Financial account active", "success");
       setShowAddForm(false);
-      setFormData({ name: '', type: 'CASH', balance: '' });
       fetchAccounts();
     } catch (e: any) {
-      showToast(e.response?.data?.error || "Failed to create account", "error");
+      showToast(e.response?.data?.error || `Failed to ${editing ? 'update' : 'create'} account`, "error");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -90,7 +104,7 @@ export default function AccountsPage() {
       {/* Page Header Toolbar */}
       <div className="bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-4 sm:px-6 py-3 flex items-center justify-end w-full min-w-0">
         <button
-          onClick={() => setShowAddForm(true)}
+          onClick={() => openForm()}
           className="flex items-center gap-1.5 bg-[#f58220] hover:bg-[#e8740e] text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition-colors"
         >
           <Plus className="h-4 w-4" /> Create Account
@@ -155,6 +169,16 @@ export default function AccountsPage() {
                       {acc.status}
                     </span>
                     <button
+                      onClick={(e) => { e.stopPropagation(); openForm(acc); }}
+                      title="Edit account"
+                      aria-label={`Edit ${acc.name}`}
+                      className="p-1.5 text-gray-400 dark:text-slate-400 hover:text-[#f58220] hover:bg-orange-50 dark:hover:bg-orange-500/10 rounded-md transition-colors"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      title="Delete account"
+                      aria-label={`Delete ${acc.name}`}
                       onClick={(e) => { e.stopPropagation(); handleDelete(acc.id); }}
                       className="p-1.5 text-gray-300 dark:text-slate-500 hover:text-rose-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-md transition-colors"
                     >
@@ -201,19 +225,24 @@ export default function AccountsPage() {
         )}
       </div>
 
-      {/* Add Account Slide-over */}
+      {/* Add / Edit Account Slide-over */}
       <SlideOver
         isOpen={showAddForm}
         onClose={() => setShowAddForm(false)}
-        title="Create Financial Account"
+        title={editing ? 'Edit Account' : 'Create Financial Account'}
       >
         <div className="space-y-6">
-          <p className="text-sm text-gray-500 dark:text-slate-400">Define a new money container for your business.</p>
+          <p className="text-sm text-gray-500 dark:text-slate-400">
+            {!editing ? 'Define a new money container for your business.'
+              : nameOnly ? 'This account already has transactions, so only its name can be changed.'
+              : 'This account is not used yet, so everything can be corrected.'}
+          </p>
 
-          <form onSubmit={handleCreate} className="space-y-5">
+          <form onSubmit={handleSave} className="space-y-5">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-gray-500 dark:text-slate-400">Account Name</label>
+              <label className="text-xs font-medium text-gray-500 dark:text-slate-400" htmlFor="account-name">Account Name</label>
               <input
+                id="account-name"
                 value={formData.name}
                 onChange={e => setFormData({ ...formData, name: e.target.value })}
                 placeholder="e.g., Main Operating Bank, Office Petty Cash"
@@ -222,11 +251,13 @@ export default function AccountsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-gray-500 dark:text-slate-400">Account Type</label>
+              <label className="text-xs font-medium text-gray-500 dark:text-slate-400" htmlFor="account-type">Account Type</label>
               <select
+                id="account-type"
+                disabled={nameOnly}
                 value={formData.type}
                 onChange={e => setFormData({ ...formData, type: e.target.value })}
-                className="w-full px-3 py-2.5 bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg text-sm font-medium text-gray-800 dark:text-white outline-none focus:border-[#f58220] appearance-none"
+                className="w-full px-3 py-2.5 bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg text-sm font-medium text-gray-800 dark:text-white outline-none focus:border-[#f58220] appearance-none disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <option value="BANK" className="dark:bg-card">Bank Account</option>
                 <option value="CASH" className="dark:bg-card">Cash Drawer</option>
@@ -235,15 +266,18 @@ export default function AccountsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-gray-500 dark:text-slate-400">Opening Balance</label>
+              <label className="text-xs font-medium text-gray-500 dark:text-slate-400" htmlFor="account-balance">{nameOnly ? 'Current Balance' : 'Opening Balance'}</label>
               <input
+                id="account-balance"
+                disabled={nameOnly}
+                step="any"
                 type="number"
                 value={formData.balance}
                 onChange={e => setFormData({ ...formData, balance: e.target.value })}
                 placeholder="0.00"
                 min={-MAX_ACCOUNT_BALANCE}
                 max={MAX_ACCOUNT_BALANCE}
-                className="w-full px-3 py-2.5 bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg text-sm font-medium text-gray-800 dark:text-white outline-none focus:border-[#f58220] transition-colors placeholder:text-gray-400 dark:placeholder:text-slate-500"
+                className="w-full px-3 py-2.5 bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg text-sm font-medium text-gray-800 dark:text-white outline-none focus:border-[#f58220] transition-colors disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-gray-400 dark:placeholder:text-slate-500"
               />
             </div>
 
@@ -257,9 +291,10 @@ export default function AccountsPage() {
               </button>
               <button
                 type="submit"
-                className="flex-1 py-2.5 bg-[#f58220] hover:bg-[#e8740e] text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+                disabled={saving}
+                className="disabled:opacity-60 flex-1 py-2.5 bg-[#f58220] hover:bg-[#e8740e] text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
               >
-                Create Account
+                {saving ? 'Saving…' : editing ? 'Save Changes' : 'Create Account'}
               </button>
             </div>
           </form>

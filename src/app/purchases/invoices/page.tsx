@@ -5,7 +5,7 @@ import {
   Receipt, Plus, Search, RefreshCw, X,
   Printer, ChevronDown, Trash2, Share2, Calendar,
   AlignLeft, FileText, ArrowLeft, Download,
-  Tag, Truck, Eye,
+  Tag, Truck, Eye, Paperclip,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { vendorsApi, vendorInvoicesApi, grnApi, purchaseOrdersApi, accountsApi, settingsApi } from "@/lib/api";
@@ -16,6 +16,11 @@ import AccountFormModal from "@/components/modals/AccountFormModal";
 import GSTInvoice from "@/components/documents/GSTInvoice";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeById, matchesSearch } from "@/lib/search";
+import { hsnError } from "@/lib/hsn-gst";
+import { GstLines, isInterState, knownState, placeOfSupplyOf, useSellerState } from "@/lib/place-of-supply";
+import { STATE_OPTIONS } from "@/lib/party-form";
+import { AttachmentList, useAttachments } from "@/components/common/Attachments";
+import { BillItemName, BillOrderFields, EMPTY_ORDER_DETAILS, orderDetailsOf, usePurchaseItems, type BillOrderDetails } from "@/components/modules/purchases/BillOrderFields";
 
 const FALLBACK_COMPANY = {
   name: "My Restaurant",
@@ -52,15 +57,6 @@ const TAX_OPTIONS = [
   { label: "IGST@12%", value: 12 },
   { label: "IGST@18%", value: 18 },
   { label: "IGST@28%", value: 28 },
-];
-
-const INDIAN_STATES = [
-  "Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chhattisgarh",
-  "Goa","Gujarat","Haryana","Himachal Pradesh","Jharkhand","Karnataka",
-  "Kerala","Madhya Pradesh","Maharashtra","Manipur","Meghalaya","Mizoram",
-  "Nagaland","Odisha","Punjab","Rajasthan","Sikkim","Tamil Nadu","Telangana",
-  "Tripura","Uttar Pradesh","Uttarakhand","West Bengal","Delhi",
-  "Jammu & Kashmir","Ladakh",
 ];
 
 const STATUS_STYLES: Record<string, { label: string; color: string; bg: string; border: string }> = {
@@ -144,7 +140,11 @@ interface LineItem {
   rate: number;
   taxPct: number;
   taxLabel: string;
+  hsnCode?: string;
+  /** Set when the line was picked from the item list. */
+  inventoryItemId?: string;
   productId?: string;
+  isBulk?: boolean;
   baseUnit?: any;
   conversions?: any[];
 }
@@ -165,6 +165,10 @@ function computeRow(item: LineItem, mode: "without_tax" | "with_tax" = "without_
     return { base, taxAmt, amount: parseFloat((base + taxAmt).toFixed(2)) };
   }
 }
+
+/** A line's price before tax, also when it was typed with tax. */
+const rateBeforeTax = (item: LineItem, mode: "without_tax" | "with_tax") =>
+  mode === "with_tax" && item.qty > 0 ? parseFloat((computeRow(item, mode).base / item.qty).toFixed(4)) : item.rate;
 
 // ── MiniCalendar ──────────────────────────────────────────────────────────────
 const MONTH_NAMES = ["January","February","March","April","May","June",
@@ -248,6 +252,25 @@ function MiniCalendar({ value, onChange, onClose }: {
   );
 }
 
+const notifyFile = (message: string, type: string) =>
+  type === "error" ? toast.error(message) : type === "success" ? toast.success(message) : toast(message);
+
+/** The files kept with a saved bill: open them, or attach more. */
+function BillFilesModal({ bill, onClose }: { bill: any; onClose: () => void }) {
+  const files = useAttachments("VENDOR_BILL", bill.id, notifyFile);
+  return (
+    <Modal isOpen onClose={onClose} title={`Attachments · ${bill.invoiceNumber}`} size="md">
+      {files.inputs}
+      {files.items.length === 0 && !files.busy && <p className="text-sm text-gray-500 dark:text-slate-400">No files attached to this bill.</p>}
+      <AttachmentList items={files.items} busy={files.busy} onOpen={files.open} onRemove={files.remove} />
+      <button type="button" onClick={files.pickDocument} disabled={files.busy}
+        className="mt-4 flex items-center gap-2 text-xs font-semibold text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-900/40 rounded-lg px-3 py-2 disabled:opacity-50">
+        <Paperclip size={13} /> Attach File
+      </button>
+    </Modal>
+  );
+}
+
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export default function PurchaseBillsPage() {
@@ -278,6 +301,7 @@ export default function PurchaseBillsPage() {
   const [billDate, setBillDate] = useState(new Date().toISOString().split("T")[0]);
   const [billNumber, setBillNumber] = useState("Auto");
   const [stateOfSupply, setStateOfSupply] = useState("");
+  const [orderDetails, setOrderDetails] = useState<BillOrderDetails>(EMPTY_ORDER_DETAILS);
   const [paymentType, setPaymentType] = useState<"CASH" | "CREDIT">("CASH");
   const [items, setItems] = useState<LineItem[]>([makeItem(), makeItem()]);
   const [priceMode, setPriceMode] = useState<"without_tax" | "with_tax">("without_tax");
@@ -295,9 +319,10 @@ export default function PurchaseBillsPage() {
   const [showCalendar, setShowCalendar] = useState(false);
   const [sourcePoId, setSourcePoId] = useState<string | null>(null);
   const [sourceGrnId, setSourceGrnId] = useState<string | null>(null);
-  const [attachedFiles, setAttachedFiles] = useState<{ id: string; name: string; size: string; type: string; url?: string }[]>([]);
+  // Files picked here are uploaded right after the bill is saved.
+  const files = useAttachments("VENDOR_BILL", null, notifyFile);
+  const [filesBill, setFilesBill] = useState<any>(null);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
   const shareDropRef = useRef<HTMLDivElement>(null);
   const priceDropRef = useRef<HTMLDivElement>(null);
@@ -369,15 +394,16 @@ export default function PurchaseBillsPage() {
               setSelectedVendor(v);
               setVendorSearch(v.name);
               setVendorPhone(v.contact || v.phone || "");
-              if (v.state) setStateOfSupply(v.state);
            }
            setSourcePoId(grn.poId);
+           setOrderDetails(orderDetailsOf(grn.procurementOrder));
            setSourceGrnId(grn.id);
            // Posting the GRN already made its bill: show that bill's number and date.
            vendorInvoicesApi.getAll({ vendorId: grn.procurementOrder?.vendorId || grn.vendorId }).then(r => {
              const own = (Array.isArray(r.data) ? r.data : []).find((b: any) => b.grnId === grn.id);
              if (!own) return;
              setBillNumber(own.invoiceNumber);
+             setStateOfSupply(own.stateOfSupply || "");
              // Its amounts are posted; sending others would be refused.
              setDiscount(Number(own.discountAmount) || 0);
              setFreight(Number(own.freightCost) || 0);
@@ -409,6 +435,7 @@ export default function PurchaseBillsPage() {
                   return {
                      id: Math.random().toString(36).slice(2),
                      name: item.inventoryItem?.name || item.itemName || "Material",
+                     hsnCode: poItem?.hsnCode || item.inventoryItem?.hsnCode || "",
                      qty: Number(item.acceptedQty ?? item.quantity) || 0,
                      unit: item.inventoryItem?.unit || item.unit || "KGS",
                      rate: Number(item.price) || 0,
@@ -472,9 +499,9 @@ export default function PurchaseBillsPage() {
             setSelectedVendor(po.vendor);
             setVendorSearch(po.vendor.name);
             setVendorPhone(po.vendor.contact || po.vendor.phone || "");
-            if (po.vendor.state) setStateOfSupply(po.vendor.state);
           }
           setSourcePoId(po.id);
+          setOrderDetails(orderDetailsOf(po));
           const poItems = po.poItems || (typeof po.items === 'string' ? JSON.parse(po.items) : po.items) || [];
           if (poItems.length > 0) {
             const newItems = poItems.map((item: any) => {
@@ -482,6 +509,7 @@ export default function PurchaseBillsPage() {
               return {
                 id: Math.random().toString(36).slice(2),
                 name: item.itemName || item.inventoryItem?.name || "Material",
+                hsnCode: item.hsnCode || item.inventoryItem?.hsnCode || "",
                 qty: Number(item.quantity) || 1,
                 unit: item.unit || item.inventoryItem?.unit || "KGS",
                 rate: Number(item.price) || 0,
@@ -537,6 +565,14 @@ export default function PurchaseBillsPage() {
   // someone edit vendor/items/price here after the fact would desync the
   // bill from the GRN it's supposed to reconcile against.
   const isLockedFromGrn = Boolean(sourceGrnId);
+  // Order details, terms and notes of a bill made from an order are the order's own.
+  const isFromOrder = Boolean(sourcePoId);
+  // Goods bought are supplied to us, so the place of supply is our own state
+  // unless another is chosen. It is compared with the vendor's state.
+  const ourState = useSellerState(selectedVendor?.franchiseId);
+  const placeOfSupply = stateOfSupply || knownState(ourState);
+  const vendorState = placeOfSupplyOf(selectedVendor);
+  const purchaseItems = usePurchaseItems(orderDetails.purchaseType, orderDetails.isBulk, view === "create" && !isFromOrder);
 
   // Computed
   const rowData = items.map(item => ({ item, ...computeRow(item, priceMode) }));
@@ -557,6 +593,27 @@ export default function PurchaseBillsPage() {
   const updateItem = (idx: number, field: keyof LineItem, value: any) =>
     setItems(prev => prev.map((it, i) => i === idx ? { ...it, [field]: value } : it));
 
+  const pickItem = (idx: number, m: any) => {
+    const itemId = m.inventoryItemId || (orderDetails.isBulk ? undefined : m.id);
+    const gst = Number(m.gstRate) || 0;
+    const agreed = selectedVendor?.suppliedMaterials?.find((sm: any) => sm.materialId === itemId)?.price;
+    setItems(prev => prev.map((it, i) => i !== idx ? it : {
+      ...it,
+      name: m.name,
+      inventoryItemId: itemId,
+      productId: orderDetails.isBulk ? m.productId || m.id : undefined,
+      isBulk: orderDetails.isBulk || undefined,
+      hsnCode: m.hsnCode || "",
+      unit: normalizeUnit(m.unit),
+      rate: Number(agreed ?? m.price) || 0,
+      taxPct: gst,
+      taxLabel: gst > 0 ? `GST@${gst}%` : "NONE",
+    }));
+  };
+  // A name typed over a picked item is no longer that item.
+  const typeItemName = (idx: number, name: string) =>
+    setItems(prev => prev.map((it, i) => i === idx ? { ...it, name, inventoryItemId: undefined, productId: undefined, isBulk: undefined } : it));
+
   const addRow = () => setItems(prev => [...prev, makeItem()]);
   const removeRow = (idx: number) => { if (items.length > 1) setItems(prev => prev.filter((_, i) => i !== idx)); };
 
@@ -565,40 +622,12 @@ export default function PurchaseBillsPage() {
     setBillDate(new Date().toISOString().split("T")[0]); setBillNumber("Auto");
     setStateOfSupply(""); setPaymentType("CASH");
     setItems([makeItem(), makeItem()]); setPriceMode("without_tax");
+    setOrderDetails(EMPTY_ORDER_DETAILS);
     setDiscount(0); setFreight(0);
     setTermsText(""); setShowTerms(false); setDescription(""); setShowDesc(false);
-    setAttachedFiles([]);
+    files.clearPending();
     setRoundOffEnabled(true); setView("create");
     setSourcePoId(null); setSourceGrnId(null);
-  };
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    const newAttachments: { id: string; name: string; size: string; type: string; url?: string }[] = [];
-    Array.from(files).forEach((file) => {
-      const sizeStr = file.size > 1024 * 1024 
-        ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` 
-        : `${Math.round(file.size / 1024)} KB`;
-      
-      const newFileObj = {
-        id: Math.random().toString(36).slice(2),
-        name: file.name,
-        size: sizeStr,
-        type: file.type,
-        url: URL.createObjectURL(file),
-      };
-      newAttachments.push(newFileObj);
-    });
-
-    setAttachedFiles(prev => [...prev, ...newAttachments]);
-    toast.success(`Attached ${newAttachments.length} document${newAttachments.length > 1 ? "s" : ""}`);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
-
-  const removeAttachment = (id: string) => {
-    setAttachedFiles(prev => prev.filter(f => f.id !== id));
   };
 
   // Builds a synthetic bill object from the in-progress create/edit form
@@ -607,7 +636,8 @@ export default function PurchaseBillsPage() {
   // GSTInvoice preview modal.
   const buildDraftBillPreview = () => ({
     vendor: selectedVendor,
-    items: items.filter(i => i.name && i.qty > 0),
+    items: items.filter(i => i.name && i.qty > 0).map(i => ({ ...i, rate: rateBeforeTax(i, priceMode) })),
+    interState: isInterState(vendorState, placeOfSupply),
     invoiceNumber: billNumber !== "Auto" ? billNumber : "Draft",
     billDate: billDate || new Date().toISOString(),
     paymentType: paymentType,
@@ -651,9 +681,11 @@ export default function PurchaseBillsPage() {
         hsnCode: pi.hsnCode || undefined,
       }));
     }
-    if (bill.items?.length) {
-      return bill.items.map((it: any, idx: number) => ({
-        itemName: it.item || it.name || `Item #${idx + 1}`,
+    // A bill typed without an order keeps its lines on the order record behind it.
+    const typedLines = bill.items?.length ? bill.items : bill.procurementOrder?.items;
+    if (Array.isArray(typedLines) && typedLines.length) {
+      return typedLines.map((it: any, idx: number) => ({
+        itemName: it.item || it.name || it.itemName || `Item #${idx + 1}`,
         quantity: Number(it.qty ?? it.quantity) || 0,
         price: Number(it.price ?? it.pricePerUnit ?? it.rate) || 0,
         gstRate: Number(it.taxRate ?? it.tax ?? it.taxPct ?? 0),
@@ -708,16 +740,19 @@ export default function PurchaseBillsPage() {
     if (!billDate) { toast.error("Bill Date / Invoice Date is required"); return; }
     const validItems = items.filter(i => i.name && i.qty > 0);
     if (validItems.length === 0) { toast.error("Add at least one item"); return; }
+    if (!isFromOrder) {
+      const badHsn = validItems.find(i => i.hsnCode?.trim() && hsnError(i.hsnCode.trim()));
+      if (badHsn) { toast.error(`${badHsn.name}: ${hsnError(badHsn.hsnCode!.trim())}`); return; }
+    }
     setSaving(true);
     try {
-      await vendorInvoicesApi.create({
+      const saved = await vendorInvoicesApi.create({
         vendorId: selectedVendor.id,
         poId: sourcePoId || undefined,
         grnId: sourceGrnId || undefined,
         invoiceNumber: billNumber.trim() && billNumber !== "Auto" ? billNumber.trim() : undefined,
         billDate,
         confirmDuplicate: confirmDuplicate || undefined,
-        stateOfSupply: stateOfSupply || undefined,
         paymentType,
         amount: finalTotal,
         subtotal: subtotal,
@@ -728,14 +763,24 @@ export default function PurchaseBillsPage() {
           const row = computeRow(i, priceMode);
           return {
             name: i.name, qty: i.qty, unit: i.unit,
-            rate: i.rate, taxPct: i.taxPct, taxAmount: row.taxAmt, amount: row.amount,
+            hsnCode: i.hsnCode?.trim() || undefined,
+            inventoryItemId: i.inventoryItemId, productId: i.productId, isBulk: i.isBulk,
+            rate: rateBeforeTax(i, priceMode), taxPct: i.taxPct, taxAmount: row.taxAmt, amount: row.amount,
           };
         }),
-        termsAndConditions: termsText || undefined,
-        description: description || undefined,
-        attachments: attachedFiles.map(f => ({ name: f.name, size: f.size, type: f.type, url: f.url })),
-        roundOff,
+        ...(isFromOrder ? {} : {
+          purchaseType: orderDetails.purchaseType,
+          poDate: orderDetails.poDate || undefined,
+          expectedDeliveryDate: orderDetails.expectedDeliveryDate || undefined,
+          paymentTerms: orderDetails.paymentTerms,
+          warehouseId: orderDetails.warehouseId || undefined,
+          vendorNotes: termsText || undefined,
+          internalNotes: description || undefined,
+          stateOfSupply: placeOfSupply || undefined,
+          roundOff,
+        }),
       });
+      if (files.hasPending && saved.data?.id) await files.flush(saved.data.id);
       toast.success("Bill saved successfully");
       setView("list");
       fetchData();
@@ -900,7 +945,6 @@ export default function PurchaseBillsPage() {
                         setSelectedVendor(v);
                         setVendorSearch(v.name);
                         setVendorPhone(v.contact || v.phone || "");
-                        if (v.state) setStateOfSupply(v.state);
                       }}
                       renderOption={v => (
                         <div className="flex items-start justify-between gap-3">
@@ -987,12 +1031,14 @@ export default function PurchaseBillsPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-gray-500 dark:text-slate-400">State of Supply</span>
                   <select
-                    value={stateOfSupply}
+                    aria-label="State of Supply"
+                    value={placeOfSupply}
+                    disabled={isFromOrder}
                     onChange={e => setStateOfSupply(e.target.value)}
                     className="border border-gray-300 dark:border-white/10 rounded-lg px-3 py-1.5 bg-white dark:bg-white/5 text-sm text-gray-700 dark:text-white outline-none focus:border-orange-400 w-44 transition-colors"
                   >
                     <option value="" className="dark:bg-[#13151f]">Select</option>
-                    {INDIAN_STATES.map(s => <option key={s} value={s} className="dark:bg-[#13151f]">{s}</option>)}
+                    {STATE_OPTIONS.map(s => <option key={s} value={s} className="dark:bg-[#13151f]">{s}</option>)}
                   </select>
                 </div>
                 <div className="flex items-center justify-between">
@@ -1009,6 +1055,12 @@ export default function PurchaseBillsPage() {
                 </div>
               </div>
             </div>
+            <BillOrderFields
+              value={orderDetails}
+              billDate={billDate}
+              locked={isFromOrder}
+              onChange={patch => setOrderDetails(prev => ({ ...prev, ...patch }))}
+            />
           </div>
 
           {/* Items Table */}
@@ -1043,11 +1095,12 @@ export default function PurchaseBillsPage() {
             </div>
 
             <div className="overflow-x-auto custom-scrollbar w-full max-w-full">
-              <table className="w-full text-sm border-collapse min-w-[760px]">
+              <table className="w-full text-sm border-collapse min-w-[880px]">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-white/[0.02] border-b border-gray-200 dark:border-white/5 text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase">
                     <th className="w-8 px-3 py-2.5 text-center">#</th>
                     <th className="px-3 py-2.5 text-left">Item / Description</th>
+                    <th className="w-28 px-2 py-2.5 text-left">HSN Code</th>
                     <th className="w-16 px-2 py-2.5 text-center">Qty</th>
                     <th className="w-20 px-2 py-2.5 text-center">Unit</th>
                     <th className="w-28 px-3 py-2.5 text-right">Price/Unit</th>
@@ -1063,12 +1116,24 @@ export default function PurchaseBillsPage() {
                       <tr key={item.id} className="border-b border-gray-100 dark:border-white/5 hover:bg-orange-50/30 dark:hover:bg-white/[0.02] group">
                         <td className="px-3 py-2.5 text-center text-xs text-gray-400 dark:text-slate-500">{idx + 1}</td>
                         <td className="px-3 py-2">
-                          <input
-                            className="w-full text-sm text-gray-700 dark:text-white outline-none bg-transparent placeholder-gray-400 dark:placeholder-slate-500 disabled:cursor-not-allowed disabled:opacity-70"
-                            placeholder="Enter item name..."
+                          <BillItemName
                             value={item.name}
+                            options={purchaseItems}
                             disabled={isLockedFromGrn}
-                            onChange={e => updateItem(idx, "name", e.target.value)}
+                            onType={name => typeItemName(idx, name)}
+                            onPick={m => pickItem(idx, m)}
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            aria-label="HSN Code"
+                            inputMode="numeric"
+                            maxLength={8}
+                            placeholder="HSN"
+                            value={item.hsnCode || ""}
+                            disabled={isFromOrder}
+                            onChange={e => updateItem(idx, "hsnCode", e.target.value.replace(/\D/g, ""))}
+                            className="w-full text-sm text-gray-700 dark:text-white outline-none bg-transparent placeholder-gray-400 dark:placeholder-slate-500 disabled:cursor-not-allowed disabled:opacity-70"
                           />
                         </td>
                         <td className="px-2 py-2.5">
@@ -1136,6 +1201,7 @@ export default function PurchaseBillsPage() {
                             }}
                             className="w-full text-xs text-gray-700 dark:text-white outline-none bg-transparent cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                           >
+                            {!TAX_OPTIONS.some(t => t.label === item.taxLabel) && <option value={item.taxLabel} className="dark:bg-[#13151f]">{item.taxLabel}</option>}
                             {TAX_OPTIONS.map((t, i) => <option key={i} value={t.label} className="dark:bg-[#13151f]">{t.label}</option>)}
                           </select>
                         </td>
@@ -1190,52 +1256,24 @@ export default function PurchaseBillsPage() {
 
               {showTerms && (
                 <div className="relative">
-                  <textarea value={termsText} onChange={e => setTermsText(e.target.value)} rows={3} placeholder="Terms and conditions..." className="w-full text-xs text-gray-700 dark:text-white border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 rounded-lg px-3 py-2 outline-none resize-none" />
+                  <textarea readOnly={isFromOrder} value={termsText} onChange={e => setTermsText(e.target.value)} rows={3} placeholder="Terms and conditions..." className="w-full text-xs text-gray-700 dark:text-white border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 rounded-lg px-3 py-2 outline-none resize-none" />
                   <button type="button" onClick={() => { setTermsText(""); setShowTerms(false); }} className="absolute top-2 right-2 text-gray-400 hover:text-red-500"><X size={12} /></button>
                 </div>
               )}
 
               {showDesc && (
                 <div className="relative">
-                  <textarea value={description} onChange={e => setDescription(e.target.value)} rows={3} placeholder="Description..." className="w-full text-xs text-gray-700 dark:text-white border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 rounded-lg px-3 py-2 outline-none resize-none" />
+                  <textarea readOnly={isFromOrder} value={description} onChange={e => setDescription(e.target.value)} rows={3} placeholder="Description..." className="w-full text-xs text-gray-700 dark:text-white border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 rounded-lg px-3 py-2 outline-none resize-none" />
                   <button type="button" onClick={() => { setDescription(""); setShowDesc(false); }} className="absolute top-2 right-2 text-gray-400 hover:text-red-500"><X size={12} /></button>
                 </div>
               )}
 
               <div className="space-y-2">
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileSelect}
-                  multiple
-                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx"
-                  className="hidden"
-                />
-
-                {attachedFiles.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {attachedFiles.map((file) => (
-                      <div
-                        key={file.id}
-                        className="flex items-center gap-2 px-2.5 py-1.5 bg-orange-50/60 dark:bg-orange-950/20 border border-orange-200/80 dark:border-orange-900/40 rounded-lg text-xs text-gray-700 dark:text-slate-200 shadow-sm"
-                      >
-                        <FileText size={14} className="text-orange-500 shrink-0" />
-                        <div className="flex flex-col">
-                          <span className="font-medium max-w-[180px] truncate">{file.name}</span>
-                          <span className="text-[10px] text-gray-400 dark:text-slate-500">{file.size}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => removeAttachment(file.id)}
-                          className="ml-1 text-gray-400 hover:text-red-500 transition-colors p-0.5"
-                          title="Remove attachment"
-                        >
-                          <X size={13} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {files.inputs}
+                <button type="button" onClick={files.pickDocument} className="flex items-center gap-2 text-xs text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-white border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 rounded-lg px-3 py-2 transition-colors">
+                  <Paperclip size={13} /> Attach File (vendor&apos;s bill)
+                </button>
+                <AttachmentList items={files.items} busy={files.busy} onOpen={files.open} onRemove={files.remove} />
               </div>
             </div>
 
@@ -1253,12 +1291,7 @@ export default function PurchaseBillsPage() {
                 </div>
               )}
 
-              {totalTax > 0 && (
-                <div className="flex justify-between items-center text-sm text-gray-600 dark:text-slate-300">
-                  <span className="font-medium">Tax (GST)</span>
-                  <span className="font-semibold text-gray-900 dark:text-white">+ ₹ {totalTax.toFixed(2)}</span>
-                </div>
-              )}
+              <GstLines tax={totalTax} place={vendorState} seller={placeOfSupply} />
 
               {safeFreight > 0 && (
                 <div className="flex justify-between items-center text-sm">
@@ -1269,7 +1302,7 @@ export default function PurchaseBillsPage() {
 
               <div className="flex justify-between items-center text-sm text-gray-500 dark:text-slate-400 border-t border-gray-100 dark:border-white/5 pt-2">
                 <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" checked={roundOffEnabled} onChange={e => setRoundOffEnabled(e.target.checked)} className="w-3.5 h-3.5 accent-orange-500" />
+                  <input type="checkbox" checked={roundOffEnabled} disabled={isFromOrder} onChange={e => setRoundOffEnabled(e.target.checked)} className="w-3.5 h-3.5 accent-orange-500" />
                   <span className="text-xs font-medium">Round Off</span>
                 </label>
                 <span className="text-xs font-mono">{roundOff >= 0 ? "+" : ""}{roundOff.toFixed(2)}</span>
@@ -1344,6 +1377,8 @@ export default function PurchaseBillsPage() {
               freight: previewBill.freight || previewBill.freightCost || 0,
               freightCost: previewBill.freightCost || previewBill.freight || 0,
               items: mapBillToInvoiceItems(previewBill),
+            // The tax as it was saved, not worked out again from today's vendor record.
+            interState: previewBill.interState ?? (Number(previewBill.igst) > 0 ? true : Number(previewBill.cgst) > 0 ? false : undefined),
             }}
             terms={
               previewBill.procurementOrder?.vendorNotes
@@ -1366,6 +1401,7 @@ export default function PurchaseBillsPage() {
             vendor={previewBill.vendor || selectedVendor || { name: previewBill.vendorSearch || "Vendor" }}
             companyDetails={companyProfile || FALLBACK_COMPANY} sellerFranchiseId={previewBill.vendor?.franchiseId}
             documentType="PURCHASE_INVOICE"
+          savedGrandTotal={Number(previewBill.amount) || undefined}
             autoAction={previewAutoAction}
             onClose={() => { setPreviewBill(null); setPreviewAutoAction(undefined); }}
           />
@@ -1586,6 +1622,14 @@ export default function PurchaseBillsPage() {
                           >
                             <Eye className="h-4 w-4" />
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setFilesBill(b)}
+                            className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-white/5 rounded transition-colors"
+                            title="Attachments"
+                          >
+                            <Paperclip className="h-4 w-4" />
+                          </button>
                           <button 
                             type="button"
                             onClick={() => handleDownloadPdf(b)} 
@@ -1616,6 +1660,8 @@ export default function PurchaseBillsPage() {
             freight: previewBill.freight || previewBill.freightCost || 0,
             freightCost: previewBill.freightCost || previewBill.freight || 0,
             items: mapBillToInvoiceItems(previewBill),
+            // The tax as it was saved, not worked out again from today's vendor record.
+            interState: previewBill.interState ?? (Number(previewBill.igst) > 0 ? true : Number(previewBill.cgst) > 0 ? false : undefined),
           }}
           terms={
             previewBill.procurementOrder?.vendorNotes
@@ -1635,10 +1681,13 @@ export default function PurchaseBillsPage() {
           vendor={previewBill.vendor || selectedVendor || { name: previewBill.vendorSearch || "Vendor" }}
           companyDetails={companyProfile || FALLBACK_COMPANY} sellerFranchiseId={previewBill.vendor?.franchiseId}
           documentType="PURCHASE_INVOICE"
+          savedGrandTotal={Number(previewBill.amount) || undefined}
           autoAction={previewAutoAction}
           onClose={() => { setPreviewBill(null); setPreviewAutoAction(undefined); }}
         />
       )}
+
+      {filesBill && <BillFilesModal bill={filesBill} onClose={() => setFilesBill(null)} />}
 
       <Modal
         isOpen={showPaymentModal}

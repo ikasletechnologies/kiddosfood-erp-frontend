@@ -8,6 +8,8 @@ export interface SellerDetails {
   state: string;
   email: string;
   phone: string;
+  city?: string;
+  pincode?: string;
 }
 
 export function useSellerDetails<T extends SellerDetails>(
@@ -41,12 +43,14 @@ export function useSellerDetails<T extends SellerDetails>(
             resolvedFor: targetId,
             details: {
               ...fb,
-              name: d.name ?? d.companyName ?? fb.name,
+              name: d.name || d.companyName || fb.name,
               address: d.address ?? "",
               gstin: d.gstin ?? d.gstNumber ?? "",
               state: d.state ?? fb.state,
               email: d.email ?? "",
               phone: d.phone ?? "",
+              city: d.city ?? "",
+              pincode: d.pincode ?? "",
             } as T,
           });
         } else {

@@ -22,6 +22,7 @@ const HQ_ONLY_PREFIXES = [
   "/franchise/business-owners",
   "/setup",
   "/inventory/stock",
+  "/inventory/hsn-gst",
 ];
 
 function matchesPrefix(pathname: string, prefix: string): boolean {

@@ -116,3 +116,28 @@ it('shows cheque inputs when Cheque is selected, requires number and date, and s
     })
   );
 });
+
+it('a new category can be added from the form, and saved ones are offered again without repeats', async () => {
+  mocks.getExpenses.mockResolvedValue({ data: [{ id: 'e1', category: 'Rent', amount: 5, date: '2026-12-01' }, { id: 'e2', category: 'Pooja', amount: 5, date: '2026-12-01' }] } as never);
+  await openNewExpenseForm();
+  fireEvent.click(screen.getByRole('button', { name: 'OTHER' }));
+  await screen.findByRole('button', { name: 'POOJA' });
+  expect(screen.getAllByRole('button', { name: 'RENT' })).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add New' }));
+  const input = screen.getByLabelText('New category name');
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(mocks.toastError).toHaveBeenCalledWith('Enter a category name');
+  fireEvent.change(input, { target: { value: '  pest   control ' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+
+  // Chosen straight away, the list closed, and still listed when opened again.
+  expect(screen.queryByRole('button', { name: 'RENT' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'PEST CONTROL' }));
+  expect(screen.getAllByRole('button', { name: 'PEST CONTROL' })).toHaveLength(2);
+
+  const saveBtn = screen.getByRole('button', { name: /Save Expense/i });
+  await waitFor(() => expect(saveBtn).not.toBeDisabled());
+  fireEvent.click(saveBtn);
+  await waitFor(() => expect(mocks.recordExpense).toHaveBeenCalledWith(expect.objectContaining({ category: 'PEST CONTROL' })));
+});

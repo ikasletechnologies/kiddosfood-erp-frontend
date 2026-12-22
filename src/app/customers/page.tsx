@@ -589,6 +589,7 @@ export default function PartiesPage() {
                     <div className="min-w-0">
                       <p className={clsx("text-xs font-bold truncate", isActive ? "text-slate-900 dark:text-white" : "text-slate-800 dark:text-slate-200")}>
                         {c.name}
+                        {c.isWhiteLabel && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">White Label</span>}
                       </p>
                       {c.phone && (
                         <p className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
@@ -1300,6 +1301,7 @@ export default function PartiesPage() {
         title={isSuper ? "ADD HQ CUSTOMER" : "ADD CUSTOMER"}
         partyType="customer"
         scopeLabel={scopeLabel}
+        showWhiteLabel={isSuper}
       />
 
       <AddPartyModal
@@ -1323,6 +1325,7 @@ export default function PartiesPage() {
         title={isSuper ? "EDIT HQ CUSTOMER" : "EDIT CUSTOMER"}
         partyType="customer"
         scopeLabel={scopeLabel}
+        showWhiteLabel={isSuper}
       />
 
     </div>

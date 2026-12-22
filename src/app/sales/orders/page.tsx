@@ -16,10 +16,13 @@ import api from "@/lib/api/base";
 import { formatDate, calculateSalesDocumentTotals, roundMoney } from "@/lib/utils";
 import { MASTER_PRICE_HINT } from "@/lib/sales-invoice-calculations";
 import GSTInvoice from "@/components/documents/GSTInvoice";
+import { StateSelect } from "@/lib/party-form";
+import { GST_OPTIONS, GstLines, PLACE_OF_SUPPLY_REQUIRED, knownState, placeOfSupplyOf } from "@/lib/place-of-supply";
 import { useAuth } from "@/context/AuthContext";
 import { canViewCost, useProfitEstimate } from "@/lib/profit-estimate";
 import { LineProfit, LossWarning, ProfitSummaryPanel } from "@/components/sales/ProfitEstimate";
 import LotSelector, { LotLineControl } from "@/components/sales/LotSelector";
+import { optionOfParty, PARTY_OPTION_LABEL, PartyOption } from "@/lib/party-options";
 import { applyLotSelection, catalogPrice, currentLotQuantities, LotAllocation, partyPrice, PartyType } from "@/lib/lot-pricing";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeBy, dedupeById, matchesSearch, NO_MATCH_TEXT } from "@/lib/search";
@@ -60,29 +63,6 @@ const UNITS = [
   { label: "Square Feet (Sqf)", short: "Sqf",   code: "SQF" },
   { label: "Tons (Tne)",        short: "Tne",   code: "TNE" },
   { label: "Units (Unt)",       short: "Unt",   code: "UNT" },
-];
-
-const TAX_OPTIONS = [
-  { label: "NONE", value: 0 },
-  { label: "GST@0%", value: 0 },
-  { label: "IGST@0%", value: 0 },
-  { label: "GST@5%", value: 5 },
-  { label: "IGST@5%", value: 5 },
-  { label: "GST@12%", value: 12 },
-  { label: "IGST@12%", value: 12 },
-  { label: "GST@18%", value: 18 },
-  { label: "IGST@18%", value: 18 },
-  { label: "GST@28%", value: 28 },
-  { label: "IGST@28%", value: 28 },
-];
-
-const INDIAN_STATES = [
-  "Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chhattisgarh",
-  "Goa","Gujarat","Haryana","Himachal Pradesh","Jharkhand","Karnataka",
-  "Kerala","Madhya Pradesh","Maharashtra","Manipur","Meghalaya","Mizoram",
-  "Nagaland","Odisha","Punjab","Rajasthan","Sikkim","Tamil Nadu","Telangana",
-  "Tripura","Uttar Pradesh","Uttarakhand","West Bengal","Delhi",
-  "Jammu & Kashmir","Ladakh",
 ];
 
 // Matches the actual SalesOrderStatus enum (prisma/schema.prisma) — the
@@ -138,7 +118,7 @@ interface LineItem {
   autoRate?: number | null;
 }
 
-const PARTY_LABEL: Record<PartyType, string> = { CUSTOMER: "Customer", DEALER: "Dealer", FRANCHISE: "Franchise" };
+const PARTY_LABEL = PARTY_OPTION_LABEL;
 
 function makeItem(): LineItem {
   return {
@@ -191,13 +171,6 @@ function getUnitOptions(item: LineItem): { code: string; short: string; label: s
   return configured.length > 0 ? configured : UNITS;
 }
 
-// GST (same state) vs IGST (inter-state) determination against the company's home state.
-// "GST@..." and "IGST@..." labels are mutually exclusive prefixes, so a plain startsWith is enough.
-function taxOptionsFor(isSameState: boolean) {
-  const prefix = isSameState ? "GST" : "IGST";
-  return TAX_OPTIONS.filter(t => t.label === "NONE" || t.label.startsWith(prefix));
-}
-
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function SalesOrdersPage() {
@@ -220,7 +193,7 @@ export default function SalesOrdersPage() {
   const allParties = useMemo(() => [
     ...customers.map((c: any) => ({ ...c, _type: "CUSTOMER" as PartyType })),
     ...dealers.filter((d: any) => d.status !== "INACTIVE").map((d: any) => ({ id: d.id, name: d.name, phone: d.phone || "", state: d.state, _type: "DEALER" as PartyType })),
-    ...franchises.filter((fr: any) => !fr.isHQ).map((fr: any) => ({ id: fr.id, name: fr.name, phone: fr.contactNum || "", _type: "FRANCHISE" as PartyType })),
+    ...franchises.filter((fr: any) => !fr.isHQ).map((fr: any) => ({ id: fr.id, name: fr.name, phone: fr.contactNum || "", isUpcountry: fr.isUpcountry, _type: "FRANCHISE" as PartyType })),
   ], [customers, dealers, franchises]);
 
   // List view filters
@@ -249,6 +222,9 @@ export default function SalesOrdersPage() {
   // Party type comes from the party picked (Customer / Dealer / Franchise
   // master) and selects that tier's price for every line.
   const [partyType, setPartyType] = useState<PartyType>("CUSTOMER");
+  // Which price list the lines use: the party type, or the party's Upcountry
+  // Franchise / White Label mark.
+  const [priceOption, setPriceOption] = useState<PartyOption>("CUSTOMER");
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -489,12 +465,13 @@ export default function SalesOrdersPage() {
           // The order keeps the Estimate's party (and so its price tier).
           const estType: PartyType = est.partyType === "DEALER" || est.partyType === "FRANCHISE" ? est.partyType : "CUSTOMER";
           setPartyType(estType);
+          setPriceOption(optionOfParty(estType, est.customer));
           setSelectedCustomer(estType !== "CUSTOMER"
             ? { id: est.partyId || "", name: est.customerName || "", phone: est.customerPhone || "", _type: estType }
             : est.customer || (est.customerId ? { id: est.customerId, name: est.customerName, phone: est.customerPhone } : null));
           setCustomerSearch(est.customerName || est.customer?.name || "");
           setCustomerPhone(est.customerPhone || est.customer?.phone || "");
-          setStateOfSupply(est.stateOfSupply || "");
+          setStateOfSupply(est.stateOfSupply || placeOfSupplyOf(est.customer));
           
           if (est.items && est.items.length > 0) {
             setItems(est.items.map((it: any) => ({
@@ -531,8 +508,6 @@ export default function SalesOrdersPage() {
   // ── Auto Computations ────────────────────────────────────────────────────────
 
   const withTax = priceMode === "with_tax";
-  // Same-state supply -> GST, inter-state -> IGST. Unknown state defaults to GST (same-state).
-  const isSameState = !companyState || !stateOfSupply || companyState.trim().toLowerCase() === stateOfSupply.trim().toLowerCase();
   const calcResult = calculateSalesDocumentTotals(items, priceMode, roundOffEnabled);
   const rowData = items.map(item => ({ item, ...computeRow(item, withTax) }));
 
@@ -559,6 +534,7 @@ export default function SalesOrdersPage() {
       return { productId: it.productId || undefined, productName: it.itemSearch, quantity: it.qty, unit: it.unit, rate: it.rate, discountPercent: it.discountPct || 0, discountAmount: discAmt, inventoryBatchId: it.lotId || undefined };
     }),
     partyType,
+    partyId: selectedCustomer?.id || undefined,
   };
   const profitKey = profitRows.length ? JSON.stringify(profitPayload) : "";
   const profit = useProfitEstimate(() => salesApi.estimateOrderProfit(profitPayload), profitKey, showProfit && view !== "list");
@@ -578,18 +554,14 @@ export default function SalesOrdersPage() {
     }
   }, [view, orders, draftId]);
 
-  // Keep each row's GST/IGST label in sync with the state-of-supply comparison
-  // (the numeric tax % from the Item Master never changes, only the GST/IGST split).
-  useEffect(() => {
-    setItems(prev => prev.map(it => {
-      const opts = taxOptionsFor(isSameState);
-      const match = opts.find(o => o.value === it.taxPct);
-      return match && match.label !== it.taxLabel ? { ...it, taxLabel: match.label } : it;
-    }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSameState]);
-
   // ── Actions ──────────────────────────────────────────────────────────────────
+
+  // A party restored from a saved document gets its mark once the masters load.
+  // Its saved line prices are kept.
+  useEffect(() => {
+    const record = selectedCustomer?.id && allParties.find((p: any) => p._type === partyType && p.id === selectedCustomer.id);
+    if (record) setPriceOption(optionOfParty(partyType, record));
+  }, [allParties, partyType, selectedCustomer?.id]);
 
   // Picking a party sets its type (from the master it came from) and, when
   // the type changes, re-prices the lines to that type's prices.
@@ -598,9 +570,12 @@ export default function SalesOrdersPage() {
     setSelectedCustomer(c);
     setCustomerSearch(c.name);
     setCustomerPhone(c.phone || "");
-    if (nextType !== partyType) {
-      setPartyType(nextType);
-      repriceForParty(nextType);
+    setStateOfSupply(placeOfSupplyOf(c));
+    setPartyType(nextType);
+    const nextOption = optionOfParty(nextType, c);
+    if (nextOption !== priceOption) {
+      setPriceOption(nextOption);
+      repriceForParty(nextOption);
     }
   };
 
@@ -608,7 +583,7 @@ export default function SalesOrdersPage() {
   // only (Dealer/Franchise never receive it). This only auto-fills the line's
   // discount fields as a starting point — the operator can still freely edit
   // them via the existing manual discount inputs.
-  const getAutoDiscount = (p: any, price: number, type: PartyType = partyType) => {
+  const getAutoDiscount = (p: any, price: number, type: PartyOption = priceOption) => {
     if (type !== "CUSTOMER") return { discountPct: 0, discountAmount: 0 };
     const val = Number(p.discountValue) || 0;
     if (val <= 0 || price <= 0) return { discountPct: 0, discountAmount: 0 };
@@ -619,13 +594,13 @@ export default function SalesOrdersPage() {
 
   const selectProduct = (idx: number, p: any) => {
     const taxPct = p.taxPercent || 0;
-    const taxLabel = taxOptionsFor(isSameState).find(o => o.value === taxPct)?.label || "NONE";
+    const taxLabel = GST_OPTIONS.find(o => o.value === taxPct)?.label || "NONE";
     const baseUnit = p.baseUnit;
     const conversions = p.conversions || [];
     const unitOptions = getUnitOptions({ baseUnit, conversions } as LineItem);
     const defaultUnit = unitOptions === UNITS ? (p.unit || "NONE") : unitOptions[0].code;
     // The selected party's price (Set Price: Customer / Dealer / Franchise).
-    const rate = partyPrice(p, partyType) ?? 0;
+    const rate = partyPrice(p, priceOption) ?? 0;
     const { discountPct, discountAmount } = getAutoDiscount(p, rate);
 
     setItems(prev => prev.map((it, i) =>
@@ -653,12 +628,12 @@ export default function SalesOrdersPage() {
   // Party type changed with items already on the order: every line moves to
   // the new type's price. Lines whose price was edited by hand are only
   // replaced after confirming; otherwise they keep the negotiated price.
-  const repriceForParty = (next: PartyType) => {
+  const repriceForParty = (next: PartyOption) => {
     const priced = items.filter(it => it.productId && products.some((pr: any) => pr.id === it.productId));
     if (!priced.length) return;
     const listPrice = (it: LineItem) => {
       const p = products.find((pr: any) => pr.id === it.productId);
-      return it.autoRate ?? (p ? partyPrice(p, partyType) : null);
+      return it.autoRate ?? (p ? partyPrice(p, priceOption) : null);
     };
     const edited = priced.filter(it => { const a = listPrice(it); return a != null && Math.abs((it.rate || 0) - a) > 0.001; });
     const replaceEdited = edited.length > 0 && window.confirm(
@@ -668,7 +643,7 @@ export default function SalesOrdersPage() {
       if (!it.productId) return it;
       const p = products.find((pr: any) => pr.id === it.productId);
       if (!p) return it;
-      const a = it.autoRate ?? partyPrice(p, partyType);
+      const a = it.autoRate ?? partyPrice(p, priceOption);
       const isEdited = a != null && Math.abs((it.rate || 0) - a) > 0.001;
       const rate = partyPrice(p, next) ?? 0;
       if (isEdited && !replaceEdited) return { ...it, autoRate: rate };
@@ -719,6 +694,7 @@ export default function SalesOrdersPage() {
     setViewOrderRef(null);
     setSourceQuotationId(null);
     setPartyType("CUSTOMER");
+    setPriceOption("CUSTOMER");
     setSelectedCustomer(null);
     setCustomerSearch("");
     setCustomerPhone("");
@@ -743,6 +719,10 @@ export default function SalesOrdersPage() {
     }
     if (customerPhone && customerPhone.length !== 10 && status !== "DRAFT") {
       showToast("Enter a valid 10-digit phone number", "error");
+      return;
+    }
+    if (!knownState(stateOfSupply) && status !== "DRAFT") {
+      showToast(PLACE_OF_SUPPLY_REQUIRED, "error");
       return;
     }
     const validItems = items.filter(it => it.itemSearch.trim() !== "" && it.qty > 0);
@@ -858,6 +838,7 @@ export default function SalesOrdersPage() {
     } : null);
     const loadedType: PartyType = order.partyType === "DEALER" || order.partyType === "FRANCHISE" ? order.partyType : "CUSTOMER";
     setPartyType(loadedType);
+    setPriceOption(optionOfParty(loadedType, order.customer));
     setSelectedCustomer(loadedType === "CUSTOMER"
       ? finalCust
       : allParties.find((p: any) => p._type === loadedType && p.id === order.partyId)
@@ -867,7 +848,7 @@ export default function SalesOrdersPage() {
     setCustomerPhone(raw.customerPhone || order.customerPhone || finalCust?.phone || "");
     setOrderDate(raw.orderDate || (order.orderDate ? new Date(order.orderDate).toISOString().split("T")[0] : order.invoiceDate));
     setDueDate(raw.dueDate || (order.dueDate ? new Date(order.dueDate).toISOString().split("T")[0] : ""));
-    setStateOfSupply(raw.stateOfSupply || order.stateOfSupply || "");
+    setStateOfSupply(raw.stateOfSupply || order.stateOfSupply || placeOfSupplyOf(order.customer));
     setPriceMode(raw.priceMode || "without_tax");
     setPaymentType(raw.paymentType || order.paymentType || "Cash");
     setTermsText(raw.termsText || "");
@@ -914,7 +895,7 @@ export default function SalesOrdersPage() {
           discountPct: discPct,
           discountAmount: calculatedDiscAmt,
           taxPct: Number(it.taxPercent ?? it.taxPct ?? 0),
-          taxLabel: TAX_OPTIONS.find(o => o.value === Number(it.taxPercent ?? it.taxPct ?? 0))?.label || "NONE",
+          taxLabel: GST_OPTIONS.find(o => o.value === Number(it.taxPercent ?? it.taxPct ?? 0))?.label || "NONE",
           remarks: it.remarks || "",
           lotId: it.inventoryBatchId || null,
           lotNumber: it.lotNumber || null,
@@ -1184,7 +1165,7 @@ export default function SalesOrdersPage() {
                     <span>Party / Customer <span className="text-rose-500">*</span></span>
                     {selectedCustomer && (
                       <span className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-500/10 text-[10px] font-bold text-orange-700 dark:text-orange-400">
-                        {PARTY_LABEL[partyType]} prices
+                        {PARTY_LABEL[priceOption]} prices
                       </span>
                     )}
                   </label>
@@ -1199,9 +1180,9 @@ export default function SalesOrdersPage() {
                       setCustomerSearch(text);
                       // A typed name that differs from the selected party is a new
                       // (walk-in) name: drop the old party id so it isn't saved.
-                      if (selectedCustomer && text !== selectedCustomer.name) setSelectedCustomer(null);
+                      if (selectedCustomer && text !== selectedCustomer.name) { setSelectedCustomer(null); setStateOfSupply(""); }
                     }}
-                    onClear={() => { setCustomerSearch(""); setSelectedCustomer(null); }}
+                    onClear={() => { setCustomerSearch(""); setSelectedCustomer(null); setStateOfSupply(""); }}
                     options={filteredCustomers}
                     getOptionKey={(c: any) => `${c._type || "CUSTOMER"}-${c.id}`}
                     inputClassName="border-gray-300 text-sm"
@@ -1217,7 +1198,7 @@ export default function SalesOrdersPage() {
                           c._type === "DEALER" ? "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"
                             : c._type === "FRANCHISE" ? "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300"
                             : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-slate-300"
-                        )}>{PARTY_LABEL[c._type as PartyType] || "Customer"}</span>
+                        )}>{PARTY_LABEL[optionOfParty(c._type || "CUSTOMER", c)]}</span>
                       </div>
                     )}
                   />
@@ -1262,15 +1243,8 @@ export default function SalesOrdersPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 mb-1.5">State of Supply</label>
-                  <select
-                    value={stateOfSupply}
-                    onChange={e => setStateOfSupply(e.target.value)}
-                    className="w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-700 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-[#13151f]"
-                  >
-                    <option value="">Select state</option>
-                    {INDIAN_STATES.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 mb-1.5">Place of Supply (State) *</label>
+                  <StateSelect value={stateOfSupply} onChange={setStateOfSupply} className="w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-700 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-[#13151f]" />
                 </div>
               </div>
             </div>
@@ -1381,7 +1355,7 @@ export default function SalesOrdersPage() {
                                     <strong className="text-gray-800 dark:text-white">{p.name}</strong>
                                     <div className="text-gray-400 dark:text-slate-500">SKU: {p.sku || "—"}</div>
                                   </div>
-                                  <span className="text-[#f58220] font-mono font-bold">{catalogPrice(partyPrice(p, partyType)).label}</span>
+                                  <span className="text-[#f58220] font-mono font-bold">{catalogPrice(partyPrice(p, priceOption)).label}</span>
                                 </button>
                               ))
                             )}
@@ -1451,7 +1425,7 @@ export default function SalesOrdersPage() {
                           value={it.taxPct}
                           onChange={e => {
                             const val = Number(e.target.value);
-                            const opt = taxOptionsFor(isSameState).find(x => x.value === val);
+                            const opt = GST_OPTIONS.find(x => x.value === val);
                             updateItem(idx, "taxPct", val);
                             updateItem(idx, "taxLabel", opt?.label || "NONE");
                           }}
@@ -1459,7 +1433,7 @@ export default function SalesOrdersPage() {
                           title={it.productId ? MASTER_PRICE_HINT : undefined}
                           className="w-full px-2 py-1.5 border border-gray-200 dark:border-white/10 rounded-md text-sm bg-white dark:bg-[#13151f] text-gray-800 dark:text-white outline-none focus:border-orange-400 cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-50 dark:disabled:bg-white/5"
                         >
-                          {taxOptionsFor(isSameState).map(t => <option key={t.label} value={t.value}>{t.label}</option>)}
+                          {GST_OPTIONS.map(t => <option key={t.label} value={t.value}>{t.label}</option>)}
                         </select>
                         <div className="text-[10px] text-right text-gray-400 dark:text-slate-500 mt-0.5 font-mono">₹{comp.taxAmt.toFixed(2)}</div>
                       </td>
@@ -1552,7 +1526,7 @@ export default function SalesOrdersPage() {
                                   <strong className="text-gray-800 dark:text-white truncate block">{p.name}</strong>
                                   <div className="text-gray-400 dark:text-slate-500 text-[10px]">SKU: {p.sku || "—"}</div>
                                 </div>
-                                <span className="text-[#f58220] font-mono font-bold shrink-0">{catalogPrice(partyPrice(p, partyType)).label}</span>
+                                <span className="text-[#f58220] font-mono font-bold shrink-0">{catalogPrice(partyPrice(p, priceOption)).label}</span>
                               </button>
                             ))
                           )}
@@ -1615,7 +1589,7 @@ export default function SalesOrdersPage() {
                           value={it.taxPct}
                           onChange={e => {
                             const val = Number(e.target.value);
-                            const opt = taxOptionsFor(isSameState).find(x => x.value === val);
+                            const opt = GST_OPTIONS.find(x => x.value === val);
                             updateItem(idx, "taxPct", val);
                             updateItem(idx, "taxLabel", opt?.label || "NONE");
                           }}
@@ -1623,7 +1597,7 @@ export default function SalesOrdersPage() {
                           title={it.productId ? MASTER_PRICE_HINT : undefined}
                           className="w-full py-2 px-2 bg-white dark:bg-[#13151f] rounded-xl outline-none text-xs font-bold text-gray-700 dark:text-slate-300 text-center border border-gray-200 dark:border-white/10 focus:border-orange-400 cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                         >
-                          {taxOptionsFor(isSameState).map(t => <option key={t.label} value={t.value}>{t.label}</option>)}
+                          {GST_OPTIONS.map(t => <option key={t.label} value={t.value}>{t.label}</option>)}
                         </select>
                       </div>
                     </div>
@@ -1773,12 +1747,7 @@ export default function SalesOrdersPage() {
                 <span className="text-gray-500 dark:text-slate-400">Subtotal</span>
                 <span className="font-mono font-semibold text-gray-700 dark:text-slate-200">₹{subTotal.toFixed(2)}</span>
               </div>
-              {totalTax > 0 && (
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-500 dark:text-slate-400">Tax</span>
-                  <span className="font-mono text-gray-600 dark:text-slate-300">₹{totalTax.toFixed(2)}</span>
-                </div>
-              )}
+              <GstLines tax={totalTax} place={stateOfSupply} seller={companyState} />
               <div className="flex items-center justify-between text-sm">
                 <label htmlFor="so_roundoff" className="flex items-center gap-1.5 text-gray-500 dark:text-slate-400 cursor-pointer">
                   <input
@@ -2057,7 +2026,7 @@ export default function SalesOrdersPage() {
                               <div className="font-medium text-gray-800 dark:text-white text-sm">{o.customerName}</div>
                               {o.customerPhone && <div className="text-xs text-gray-400 dark:text-slate-500">{o.customerPhone}</div>}
                               <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-slate-400 border border-gray-200 dark:border-white/10">
-                                {o.partyType || (o.customerId ? "CUSTOMER" : "CUSTOMER")}
+                                {PARTY_LABEL[optionOfParty(o.partyType || "CUSTOMER", o.partyType === "FRANCHISE" ? franchises.find((f: any) => f.id === o.partyId) : o.customer)].toUpperCase()}
                               </span>
                             </div>
                           </td>
@@ -2178,6 +2147,7 @@ export default function SalesOrdersPage() {
         <GSTInvoice
           order={{
             poNumber: previewingOrder.orderNo,
+            stateOfSupply: previewingOrder.stateOfSupply,
             createdAt: previewingOrder.invoiceDate,
             items: (previewingOrder.items || []).map((it: any) => ({
               itemName: it.description || it.productName || "Item",

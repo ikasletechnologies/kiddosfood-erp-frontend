@@ -5,6 +5,7 @@
 // Vendor). All figures come from /api/reports/party-ledger, which reads the
 // posted ledgers and keeps every party's running balance separate; combined
 // views show receivable and payable totals apart, never one netted balance.
+import { PARTY_OPTION_LABEL, type PartyOption } from "@/lib/party-options";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { ChevronDown, Download, Eye, Loader2, Printer, RefreshCw, Search, X } from "lucide-react";
@@ -25,6 +26,8 @@ const TYPE_TABS: Array<{ id: TypeFilter; label: string; plural: string }> = [
   { id: "VENDOR", label: "Vendor", plural: "All Vendors" },
 ];
 const TYPE_LABEL: Record<string, string> = { FRANCHISE: "Franchise", CUSTOMER: "Customer", DEALER: "Dealer", VENDOR: "Vendor" };
+/** The type, or the party's Upcountry Franchise / White Label mark. */
+const typeLabel = (p: { partyType: string; partyMark?: string | null }) => (p.partyMark && PARTY_OPTION_LABEL[p.partyMark as PartyOption]) || TYPE_LABEL[p.partyType];
 const TYPE_STYLE: Record<string, string> = {
   FRANCHISE: "text-purple-700 bg-purple-50 dark:bg-purple-500/10",
   CUSTOMER: "text-blue-700 bg-blue-50 dark:bg-blue-500/10",
@@ -55,7 +58,7 @@ const inr = (n: number | null | undefined) =>
 const withSide = (n: number, label?: string) => (Math.abs(n) < 0.005 ? inr(0) : `${inr(n)} ${label || ""}`.trim());
 const day = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 
-interface PartyRow { id: string; name: string; partyType: PartyType; phone?: string | null }
+interface PartyRow { id: string; name: string; partyType: PartyType; partyMark?: string | null; phone?: string | null }
 
 export default function PartyStatementReport({ initialPartyId, initialPartyType }: { initialPartyId?: string; initialPartyType?: string }) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(() => {
@@ -122,7 +125,7 @@ export default function PartyStatementReport({ initialPartyId, initialPartyType 
   const choosePartyType = (t: TypeFilter) => { setTypeFilter(t); setPartyId(""); };
   const viewParty = (p: { partyId: string; partyType: PartyType }) => { setTypeFilter(p.partyType); setPartyId(p.partyId); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
-  const scopeLabel = single ? `${data.party.name} (${TYPE_LABEL[data.party.partyType]})` : tab.plural;
+  const scopeLabel = single ? `${data.party.name} (${typeLabel(data.party)})` : tab.plural;
 
   const exportExcel = () => {
     if (!data) return;
@@ -139,11 +142,11 @@ export default function PartyStatementReport({ initialPartyId, initialPartyType 
       const c = data.combined;
       rows.push(["Total Debits", c.totalDebit], ["Total Credits", c.totalCredit], ["Total Receivable", c.totalReceivable], ["Total Payable", c.totalPayable], [],
         ["Party", "Party Type", "Opening", "Debits", "Credits", "Closing", "Dr/Cr"],
-        ...summaries.map((p) => [p.partyName, TYPE_LABEL[p.partyType], p.openingBalance, p.totalDebit, p.totalCredit, Math.abs(p.closingBalance), p.closingLabel]),
+        ...summaries.map((p) => [p.partyName, typeLabel(p), p.openingBalance, p.totalDebit, p.totalCredit, Math.abs(p.closingBalance), p.closingLabel]),
         []);
     }
     rows.push(["Date", "Party Name", "Party Type", "Voucher No", "Transaction", "Particulars", "Debit", "Credit", "Balance", "Dr/Cr"]);
-    for (const t of txns) rows.push([day(t.date), t.partyName, TYPE_LABEL[t.partyType], t.voucherNo, t.txnType, t.particular, t.debit, t.credit, Math.abs(t.balance), t.balanceLabel]);
+    for (const t of txns) rows.push([day(t.date), t.partyName, typeLabel(t), t.voucherNo, t.txnType, t.particular, t.debit, t.credit, Math.abs(t.balance), t.balanceLabel]);
     const ws = XLSX.utils.aoa_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Party Statement");
@@ -177,7 +180,7 @@ export default function PartyStatementReport({ initialPartyId, initialPartyType 
               className="w-full flex items-center justify-between gap-2 px-3 py-2 bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-lg text-sm text-left text-gray-800 dark:text-white"
             >
               <span className="truncate">
-                {selectedParty ? <>{selectedParty.name} <span className="text-[10px] text-gray-400">· {TYPE_LABEL[selectedParty.partyType]}</span></> : tab.plural}
+                {selectedParty ? <>{selectedParty.name} <span className="text-[10px] text-gray-400">· {typeLabel(selectedParty)}</span></> : tab.plural}
               </span>
               <ChevronDown size={14} className="text-gray-400 shrink-0" />
             </button>
@@ -193,7 +196,7 @@ export default function PartyStatementReport({ initialPartyId, initialPartyType 
                   {pickable.map((p) => (
                     <button key={`${p.partyType}-${p.id}`} type="button" onClick={() => { setPartyId(p.id); setPickerOpen(false); }} className={clsx("w-full flex items-center justify-between gap-2 text-left px-3 py-2 text-xs hover:bg-orange-50 dark:hover:bg-white/5", p.id === partyId && "bg-orange-50/60 dark:bg-white/5")}>
                       <span className="truncate text-gray-800 dark:text-white">{p.name}{p.phone ? <span className="text-gray-400"> · {p.phone}</span> : null}</span>
-                      <span className={clsx("shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded", TYPE_STYLE[p.partyType])}>{TYPE_LABEL[p.partyType]}</span>
+                      <span className={clsx("shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded", TYPE_STYLE[p.partyType])}>{typeLabel(p)}</span>
                     </button>
                   ))}
                   {pickable.length === 0 && <p role="status" className="px-3 py-3 text-xs text-gray-400">{NO_MATCH_TEXT}</p>}
@@ -251,7 +254,7 @@ export default function PartyStatementReport({ initialPartyId, initialPartyType 
           {single && (
             <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-3 sm:p-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs">
               <div className="text-sm font-bold text-gray-900 dark:text-white">{data.party.name}</div>
-              <span className={clsx("text-[10px] font-bold px-2 py-0.5 rounded", TYPE_STYLE[data.party.partyType])}>{TYPE_LABEL[data.party.partyType]}</span>
+              <span className={clsx("text-[10px] font-bold px-2 py-0.5 rounded", TYPE_STYLE[data.party.partyType])}>{typeLabel(data.party)}</span>
               {data.party.phone && <span className="text-gray-500">📞 {data.party.phone}</span>}
               {data.party.email && <span className="text-gray-500">{data.party.email}</span>}
               {data.party.gstNumber && <span className="text-gray-500">GSTIN {data.party.gstNumber}</span>}
@@ -297,7 +300,7 @@ export default function PartyStatementReport({ initialPartyId, initialPartyType 
                     {summaries.map((p) => (
                       <tr key={`${p.partyType}-${p.partyId}`}>
                         <td className="px-4 py-2 font-semibold text-gray-900 dark:text-white">{p.partyName}</td>
-                        <td className="px-4 py-2"><span className={clsx("text-[9px] font-bold px-1.5 py-0.5 rounded", TYPE_STYLE[p.partyType])}>{TYPE_LABEL[p.partyType]}</span></td>
+                        <td className="px-4 py-2"><span className={clsx("text-[9px] font-bold px-1.5 py-0.5 rounded", TYPE_STYLE[p.partyType])}>{typeLabel(p)}</span></td>
                         <td className="px-4 py-2 text-right font-mono">{withSide(p.openingBalance, sideOf(p.partyType, p.openingBalance))}</td>
                         <td className="px-4 py-2 text-right font-mono">{inr(p.totalDebit)}</td>
                         <td className="px-4 py-2 text-right font-mono">{inr(p.totalCredit)}</td>
@@ -350,7 +353,7 @@ export default function PartyStatementReport({ initialPartyId, initialPartyType 
                     <tr key={i} className="hover:bg-gray-50/60 dark:hover:bg-white/[0.02]">
                       <td className="px-4 py-2 whitespace-nowrap">{day(t.date)}</td>
                       {!single && <td className="px-4 py-2 font-semibold text-gray-900 dark:text-white">{t.partyName}</td>}
-                      {!single && <td className="px-4 py-2"><span className={clsx("text-[9px] font-bold px-1.5 py-0.5 rounded", TYPE_STYLE[t.partyType])}>{TYPE_LABEL[t.partyType]}</span></td>}
+                      {!single && <td className="px-4 py-2"><span className={clsx("text-[9px] font-bold px-1.5 py-0.5 rounded", TYPE_STYLE[t.partyType])}>{typeLabel(t)}</span></td>}
                       <td className="px-4 py-2"><div className="font-semibold text-gray-800 dark:text-slate-200">{t.txnType}</div>{t.particular !== t.txnType && <div className="text-[10px] text-gray-400">{t.particular}</div>}</td>
                       <td className="px-4 py-2 font-mono whitespace-nowrap">{t.voucherNo}</td>
                       <td className="px-4 py-2 text-right font-mono">{t.debit ? inr(t.debit) : "—"}</td>

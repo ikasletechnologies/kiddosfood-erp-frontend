@@ -6,6 +6,8 @@
 // cost and stock check; these helpers only total and format what it returns
 // (money in whole paise, averages for display only).
 
+import { markedPrice, type PartyOption } from "@/lib/party-options";
+
 /** Set Price status of a product: all three prices set, or not yet. */
 export const PRODUCT_FULLY_PRICED = "FULLY_PRICED";
 export const PRODUCT_PRICING_PENDING = "PRICING_PENDING";
@@ -43,8 +45,10 @@ export function productPricingStatus(prices: { customerPrice?: number | null; de
  * otherwise the master base price, matching the server's resolver; otherwise
  * null — never ₹0.
  */
-export function partyPrice(p: { customerPrice?: number | null; dealerPrice?: number | null; franchisePrice?: number | null; basePrice?: number | null; price?: number | null } | null | undefined, party: PartyType): number | null {
+export function partyPrice(p: { customerPrice?: number | null; dealerPrice?: number | null; franchisePrice?: number | null; basePrice?: number | null; price?: number | null } | null | undefined, party: PartyOption): number | null {
   if (!p) return null;
+  const marked = markedPrice(p, party);
+  if (marked !== null) return marked || null;
   const tier = party === "DEALER" ? p.dealerPrice : party === "FRANCHISE" ? p.franchisePrice : p.customerPrice;
   const pos = (v: unknown) => (Number(v) > 0 ? Number(v) : null);
   return pos(tier) ?? pos(p.basePrice) ?? pos(p.price);

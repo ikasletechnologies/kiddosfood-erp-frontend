@@ -18,7 +18,9 @@ export default function CompanySettingsPage() {
     address: "",
     phone: "",
     email: "",
-    state: ""
+    state: "",
+    city: "",
+    pincode: ""
   });
 
   useEffect(() => {
@@ -31,12 +33,14 @@ export default function CompanySettingsPage() {
       const res = await settingsApi.getCompanyProfile();
       if (res.data) {
         setProfile({
-          name: res.data.companyName || res.data.name || "",
-          gstin: res.data.gstNumber || res.data.gstin || "",
+          name: res.data.name || res.data.companyName || "",
+          gstin: res.data.gstin || res.data.gstNumber || "",
           address: res.data.address || "",
           phone: res.data.phone || "",
           email: res.data.email || "",
           state: res.data.state || "",
+          city: res.data.city || "",
+          pincode: res.data.pincode || "",
         });
       }
     } catch (e) {
@@ -64,6 +68,7 @@ export default function CompanySettingsPage() {
       newErrors.phone = "Phone must be exactly 10 digits.";
     }
     if (!profile.state?.trim()) newErrors.state = "State is required.";
+    if (profile.pincode.trim() && !/^[1-9]\d{5}$/.test(profile.pincode.trim())) newErrors.pincode = "Pincode must be 6 digits.";
     if (profile.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email.trim())) {
       newErrors.email = "Enter a valid email address.";
     }
@@ -86,6 +91,8 @@ export default function CompanySettingsPage() {
         phone: profile.phone.trim(),
         email: profile.email?.trim() || null,
         state: profile.state.trim(),
+        city: profile.city.trim(),
+        pincode: profile.pincode.trim(),
       });
       toast.success("Company settings updated successfully");
     } catch (e: any) {
@@ -208,6 +215,27 @@ export default function CompanySettingsPage() {
                   />
                   {errors.email && <p className="text-xs text-red-500 font-medium">{errors.email}</p>}
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {([["city", "City", "Chennai", 60], ["pincode", "Pincode", "600001", 6]] as const).map(([key, label, placeholder, maxLength]) => (
+                  <div key={key} className="space-y-2">
+                    <label htmlFor={`company_${key}`} className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{label}</label>
+                    <input
+                      id={`company_${key}`}
+                      type="text"
+                      value={profile[key]}
+                      placeholder={placeholder}
+                      maxLength={maxLength}
+                      onChange={(e) => { setProfile({ ...profile, [key]: key === "pincode" ? e.target.value.replace(/\D/g, "") : e.target.value }); setErrors({ ...errors, [key]: "" }); }}
+                      className={clsx(
+                        "w-full h-12 bg-slate-50 dark:bg-slate-900/50 px-4 rounded-xl font-medium text-sm border outline-none transition-colors",
+                        errors[key] ? "border-red-400 focus:ring-red-200" : "border-slate-200 dark:border-slate-700 focus:border-orange-500"
+                      )}
+                    />
+                    {errors[key] && <p className="text-xs text-red-500 font-medium">{errors[key]}</p>}
+                  </div>
+                ))}
               </div>
 
               <div className="space-y-2">

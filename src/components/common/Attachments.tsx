@@ -100,7 +100,7 @@ export function useAttachments(entityType: string, entityId: string | null | und
       try { await uploadOne(newEntityId, p.file, p.kind); } catch { failed++; }
     }
     setPending([]);
-    if (failed) notify(`${failed} attachment(s) could not be uploaded — open the order and attach them again`, "error");
+    if (failed) notify(`${failed} attachment(s) could not be uploaded — open the saved record and attach them again`, "error");
     return failed;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, entityType, notify]);

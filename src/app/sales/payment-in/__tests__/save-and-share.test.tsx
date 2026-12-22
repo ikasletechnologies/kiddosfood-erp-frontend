@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 // ERP-10: Share only said "coming soon" and Print did nothing.
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), toast: vi.fn(), receipt: vi.fn(), params: new URLSearchParams('invoiceId=i1&partyType=CUSTOMER&partyId=c1') }));
 vi.mock('@/context/ToastContext', () => ({ useToast: () => ({ showToast: mocks.toast }) }));
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { role: 'SUPER_ADMIN' } }) }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => mocks.params, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/lib/api/base', () => ({ default: { get: mocks.get, post: mocks.post } }));
 vi.mock('@/lib/api', () => {

@@ -339,7 +339,12 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
         href: "/inventory/stock",
         roles: SUPER_ONLY,
       },
-
+      {
+        icon: FileCheck2,
+        label: "HSN & GST Rates",
+        href: "/inventory/hsn-gst",
+        roles: SUPER_ONLY,
+      },
 
       {
         icon: Clock,
