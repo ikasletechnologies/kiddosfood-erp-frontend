@@ -1,4 +1,5 @@
 "use client";
+import { ShipmentLink, useShipments } from "@/components/shipping/ShipmentLink";
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
@@ -209,6 +210,7 @@ const isValidPhone = (v: string) => v === "" || /^\d{10}$/.test(v);
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function DeliveryChallanPage() {
+  const shipping = useShipments("DELIVERY_CHALLAN");
   const { user } = useAuth();
   const isFranchiseUser = user?.role === "FRANCHISE_ADMIN" || Boolean(user?.franchiseId);
   const franchiseBranchId = user?.franchiseId || "";
@@ -2330,6 +2332,7 @@ export default function DeliveryChallanPage() {
                               Resume
                             </button>
                           )}
+                          {dc.status === "IN_TRANSIT" && <ShipmentLink {...shipping} sourceId={dc.id} />}
                           {dc.status === "IN_TRANSIT" && (
                             <button
                               onClick={() => setDeliveringChallan(dc)}

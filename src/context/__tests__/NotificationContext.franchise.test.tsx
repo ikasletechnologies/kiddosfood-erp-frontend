@@ -87,3 +87,38 @@ it('names the products HQ rejected when the rest of the request is approved', ()
   say('product-request:approved', { id: 'r1', requestNumber: 'FPR-1', franchiseId: 'b1', products: [{ productName: 'Ragi Mix', itemStatus: 'APPROVED' }, { productName: 'Kambu', itemStatus: 'REJECTED' }] });
   expect(seen[0]).toMatchObject({ title: 'Product Request Partly Approved by HQ', message: 'HQ approved FPR-1 without: Kambu.' });
 });
+
+it.each([
+  "DELIVERED",
+  "DELIVERY_FAILED",
+  "RTO_INITIATED",
+  "RTO_DELIVERED",
+  "LOST",
+  "DAMAGED",
+  "NEEDS_CHECK",
+  "FAILED",
+])("tells HQ once for shipment %s", (status) => {
+  start(HQ);
+  const shipment = { id: "s", shipmentNumber: "SHP-1", status };
+  say("shipment-updated", shipment);
+  say("shipment-updated", shipment);
+  expect(seen.map((n) => n.link)).toEqual(["/shipping/s"]);
+});
+
+it("only prompts the receiving branch to count incoming shipments", () => {
+  start(BRANCH);
+  const shipment = { id: "s", shipmentNumber: "SHP-1", receiverFranchiseId: "b1" };
+  say("shipment-updated", { ...shipment, status: "OUT_FOR_DELIVERY" });
+  say("shipment-updated", { ...shipment, status: "DELIVERED" });
+  say("shipment-updated", { ...shipment, id: "other", receiverFranchiseId: "b2", status: "DELIVERED" });
+  expect(seen).toHaveLength(2);
+  for (const n of seen) expect(n.message).toContain("press Confirm Receipt after counting");
+});
+
+it("alerts HQ once per failed delivery attempt", () => {
+  start(HQ);
+  for (const ndrAttempts of [1, 1, 2, 2]) {
+    say("shipment-updated", { id: "s", shipmentNumber: "SHP-1", status: "DELIVERY_FAILED", ndrAttempts });
+  }
+  expect(seen.map((n) => n.link)).toEqual(["/shipping/s", "/shipping/s"]);
+});

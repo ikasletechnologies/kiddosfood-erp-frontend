@@ -15,3 +15,4 @@ export * from './ewaybill.api';
 export * from './attachments.api';
 export * from './assistant.api';
 export * from './chat.api';
+export * from "./shipping.api";

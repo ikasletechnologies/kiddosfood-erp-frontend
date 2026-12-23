@@ -1,5 +1,6 @@
 "use client";
 
+import { shipmentStatusText } from "@/lib/shipment-status";
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { io } from "socket.io-client";
 import { useAuth } from "./AuthContext";
@@ -421,6 +422,21 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         });
       }
       window.dispatchEvent(new CustomEvent("erp:refresh-product-requests"));
+    });
+
+    newSocket.on("shipment-updated", (s) => {
+      const receiver = !isSuperAdmin && !!userFranchiseId && userFranchiseId === s.receiverFranchiseId;
+      const receipt = receiver && ["OUT_FOR_DELIVERY", "DELIVERED"].includes(s.status);
+      const alertStatuses = ["DELIVERED", "DELIVERY_FAILED", "RTO_INITIATED", "RTO_DELIVERED", "LOST", "DAMAGED", "NEEDS_CHECK", "FAILED"];
+      if (!receipt && !alertStatuses.includes(s.status)) return;
+      const title = shipmentStatusText(s.status);
+      const failure = s.status === "DELIVERY_FAILED" && s.ndrAttempts != null ? "Attempt " + s.ndrAttempts : undefined;
+      const message = [s.shipmentNumber, s.sourceNumber, s.awb, failure].filter(Boolean).join(" · ");
+      const attempt = s.ndrAttempts == null ? "" : `-${s.ndrAttempts}`;
+      tellStep(`shipment-${s.id}-${s.status}${attempt}`, {
+        type: s.status === "DELIVERED" ? "success" : "warning", hq: [title, message],
+        branch: [title, receipt ? message + ". In Incoming Stock, press Confirm Receipt after counting." : message],
+      }, receiver ? s.receiverFranchiseId : s.franchiseId, `/shipping/${s.id}`);
     });
 
     // ─── Supply Order (FO) Lifecycle (Strict Scoping) ───────────

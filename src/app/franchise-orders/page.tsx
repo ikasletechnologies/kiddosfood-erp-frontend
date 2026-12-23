@@ -1,4 +1,5 @@
 "use client";
+import { ShipmentLink, useShipments } from "@/components/shipping/ShipmentLink";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -241,6 +242,7 @@ function getNextStatus(order: any): string | undefined {
 }
 
 export default function FranchiseOrdersPage() {
+  const shipping = useShipments("FRANCHISE_ORDER");
   const router = useRouter();
   const { user } = useAuth();
   const userRole = String((user as any)?.role?.name || user?.role || "").toUpperCase();
@@ -904,6 +906,7 @@ export default function FranchiseOrdersPage() {
                         <span className={clsx("w-1.5 h-1.5 rounded-full shrink-0", conf.dot)} />
                         {conf.label}
                       </span>
+                      {order.status === "DISPATCHED" && <ShipmentLink {...shipping} sourceId={order.id} />}
                       {isStockOrder ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-950/30 dark:text-teal-400 dark:border-teal-800 text-[10px] font-bold uppercase tracking-wider">
                           <Warehouse size={10} /> Check Stock &amp; Order

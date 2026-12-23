@@ -459,6 +459,12 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
     ],
   },
   {
+    title: "SHIPPING", items: [
+      { icon: Truck, label: "Shipments", href: "/shipping", roles: SUPER_ONLY },
+      { icon: PackageCheck, label: "Shipping Settings", href: "/shipping/settings", roles: SUPER_ONLY },
+    ],
+  },
+  {
     title: "FRANCHISE",
     items: [
       {
@@ -687,6 +693,9 @@ export const franchiseMenuSections: MenuSection[] = [
       { icon: PackageCheck, label: "Transit Stock", href: "/dispatch/transit-stock", roles: FRANCHISE_ONLY },
       { icon: MapPin, label: "Dispatch Tracking", href: "/delivery", roles: FRANCHISE_ONLY },
     ],
+  },
+  {
+    title: "SHIPPING", items: [{ icon: Truck, label: "Shipments", href: "/shipping", roles: FRANCHISE_ONLY }],
   },
   {
     title: "HEAD OFFICE",

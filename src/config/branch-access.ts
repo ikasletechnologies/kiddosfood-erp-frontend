@@ -1,4 +1,5 @@
 const HQ_ONLY_PREFIXES = [
+  "/shipping/settings",
   "/production",
   "/packaging",
   "/recipes",

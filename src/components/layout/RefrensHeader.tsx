@@ -120,6 +120,9 @@ export default function RefrensHeader() {
     }
 
     if (pathname === "/") return "Executive Dashboard";
+    if (pathname === "/shipping/settings") return "Shipping Settings";
+    if (pathname === "/shipping/new") return "Create Shipment";
+    if (pathname.startsWith("/shipping/")) return "Shipment Details";
     return "";
   };
 
