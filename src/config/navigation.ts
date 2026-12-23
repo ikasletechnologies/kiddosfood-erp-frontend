@@ -44,7 +44,7 @@ export interface MenuItem {
   isHot?: boolean;
   isComingSoon?: boolean;
   // Live count shown next to the label (rendered by Sidebar).
-  badge?: "chat" | "website-orders";
+  badge?: "chat" | "website-orders" | "franchise-requests" | "franchise-orders";
   children?: {
     label: string;
     href: string;
@@ -485,12 +485,14 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
         label: "Product Requests",
         href: "/franchise/requests",
         roles: SUPER_ONLY,
+        badge: "franchise-requests",
       },
       {
         icon: ShoppingCart,
         label: "Franchise Orders",
         href: "/franchise-orders",
         roles: SUPER_ONLY,
+        badge: "franchise-orders",
       },
       {
         icon: CreditCard,

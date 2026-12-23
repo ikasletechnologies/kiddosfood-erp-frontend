@@ -41,6 +41,8 @@ const pick = async (typed: string, box: HTMLElement) => {
 const partyBox = () => screen.getAllByPlaceholderText(/search/i).find(e => !e.closest('table'))!;
 const itemBox = () => document.querySelector('.invoice-items-table input[type="text"], .invoice-items-table input:not([type])') as HTMLElement;
 const place = () => Array.from(document.querySelectorAll("select")).find(s => Array.from(s.options).some(o => o.value === 'Puducherry'))!;
+/** The tax the item line shows as chosen. */
+const lineTax = () => Array.from(document.querySelectorAll<HTMLSelectElement>('.invoice-items-table select')).find(s => Array.from(s.options).some(o => o.value === 'GST@5%'))!.selectedOptions[0].text;
 
 it('a franchise in Chennai is billed CGST + SGST, not IGST', async () => {
   render(<SalesInvoicesClient initialView="create" />);
@@ -51,9 +53,14 @@ it('a franchise in Chennai is billed CGST + SGST, not IGST', async () => {
   expect(await screen.findByText('CGST')).toBeVisible();
   expect(screen.getByText('SGST')).toBeVisible();
   expect(screen.queryByText('IGST')).toBeNull();
+  expect(lineTax()).toBe('GST@5%');
   fireEvent.change(place(), { target: { value: 'Kerala' } });
   expect(await screen.findByText('IGST')).toBeVisible();
   expect(screen.queryByText('CGST')).toBeNull();
+  expect(lineTax()).toBe('IGST@5%');
+  fireEvent.change(place(), { target: { value: 'Tamil Nadu' } });
+  expect(await screen.findByText('CGST')).toBeVisible();
+  expect(lineTax()).toBe('GST@5%');
 });
 
 it('uses the customer GSTIN state, and will not save without a place of supply', async () => {

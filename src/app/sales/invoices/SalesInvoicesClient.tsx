@@ -3,6 +3,7 @@ import { InvoiceCards, InvoiceViewSwitcher, useInvoiceListView } from "@/compone
 import InvoiceLotAllocation from "@/components/sales/InvoiceLotAllocation";
 import InvoiceEWayBills from "@/components/sales/InvoiceEWayBills";
 import InvoiceInventoryStatus from "@/components/sales/InvoiceInventoryStatus";
+import EditInvoiceModal from "@/components/sales/EditInvoiceModal";
 
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
@@ -11,7 +12,7 @@ import {
   Printer, ChevronDown, Trash2, Check, Share2, Calendar,
   AlignLeft, FileText, ArrowLeft, Truck, MoreVertical,
   Eye, Pencil, CreditCard, FileCheck, RotateCcw, Copy,
-  FileSpreadsheet, Slash, AlertTriangle
+  FileSpreadsheet, Slash, AlertTriangle, Upload
 } from "lucide-react";
 import { clsx } from "clsx";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -32,6 +33,9 @@ import { applyLotSelection, catalogPrice, currentLotQuantities, LotAllocation } 
 import { canViewCost } from "@/lib/profit-estimate";
 import { calculateSalesInvoiceLine, displayPrice, MASTER_PRICE_HINT, rateWithoutTax, savedLineTaxRate } from "@/lib/sales-invoice-calculations";
 import AnchoredDropdown from "@/components/ui/AnchoredDropdown";
+import BulkImportModal from "@/components/common/BulkImportModal";
+import { SALES_INVOICE_IMPORT } from "@/lib/bulk-import";
+import { purchaseBusinessDate } from "@/lib/purchase-dates";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeById, matchesSearch, NO_MATCH_TEXT } from "@/lib/search";
 import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
@@ -202,8 +206,11 @@ const MONTH_NAMES = ["January","February","March","April","May","June",
   "July","August","September","October","November","December"];
 const DAY_NAMES = ["Su","Mo","Tu","We","Th","Fr","Sa"];
 
-function MiniCalendar({ value, onChange, onClose }: {
+function MiniCalendar({ value, onChange, onClose, min, max }: {
   value: string;
+  /** First and last day that can be picked (yyyy-mm-dd). */
+  min?: string;
+  max?: string;
   onChange: (v: string) => void;
   onClose: () => void;
 }) {
@@ -223,6 +230,8 @@ function MiniCalendar({ value, onChange, onClose }: {
   const prevMonth = () => { if (viewMonth === 0) { setViewMonth(11); setViewYear(y => y - 1); } else setViewMonth(m => m - 1); };
   const nextMonth = () => { if (viewMonth === 11) { setViewMonth(0); setViewYear(y => y + 1); } else setViewMonth(m => m + 1); };
   const isSelected = (d: number) => selected.getFullYear() === viewYear && selected.getMonth() === viewMonth && selected.getDate() === d;
+  const isoOf = (d: number) => `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const isBlocked = (d: number) => (!!min && isoOf(d) < min) || (!!max && isoOf(d) > max);
   const isToday = (d: number) => today.getFullYear() === viewYear && today.getMonth() === viewMonth && today.getDate() === d;
 
   return (
@@ -250,13 +259,13 @@ function MiniCalendar({ value, onChange, onClose }: {
         ) : (
           <button
             key={i}
+            disabled={isBlocked(d)}
             onClick={() => {
-              const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-              onChange(iso);
+              onChange(isoOf(d));
               onClose();
             }}
             className={clsx(
-              "w-full aspect-square flex items-center justify-center text-xs rounded-lg font-medium transition-colors",
+              "w-full aspect-square flex items-center justify-center text-xs rounded-lg font-medium transition-colors disabled:opacity-30 disabled:pointer-events-none",
               isSelected(d) && "bg-[#f58220] text-white",
               !isSelected(d) && isToday(d) && "bg-orange-100 dark:bg-orange-500/20 text-[#f58220]",
               !isSelected(d) && !isToday(d) && "text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-white/5"
@@ -314,6 +323,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   const { user } = useAuth();
   const [listView, setListView] = useInvoiceListView(user?.id);
   const isFranchiseUser = user?.role?.toUpperCase() === "FRANCHISE_ADMIN" || user?.role?.toUpperCase() === "FRANCHISE_STAFF" || Boolean(user?.franchiseId);
+  // The server saves a branch bill with today's date.
+  const canBackdate = user?.role?.toUpperCase() === "SUPER_ADMIN";
 
   const [franchises, setFranchises] = useState<any[]>([]);
   const [dealers, setDealers] = useState<any[]>([]);
@@ -323,6 +334,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
 
   // shared
   const [view, setView] = useState<"list" | "create">(initialView);
+  const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [viewInvoice, setViewInvoice] = useState<any>(null); // Tax Invoice deep-link view
   const searchParams = useSearchParams();
   const [invoices, setInvoices] = useState<any[]>([]);
@@ -367,7 +379,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   // The party type shown and priced: adds Upcountry Franchise / White Label to partyType.
   const [partyOption, setPickedOption] = usePartyOption(partyType, selectedCustomer, partyType === "FRANCHISE" ? franchises : customers);
   const [customerPhone, setCustomerPhone] = useState("");
-  const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split("T")[0]);
+  const [invoiceDate, setInvoiceDate] = useState(purchaseBusinessDate());
   const [stateOfSupply, setStateOfSupply] = useState("");
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [items, setItems] = useState<LineItem[]>([makeItem(), makeItem()]);
@@ -391,6 +403,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   // Cash received with a new invoice; null follows the grand total until it is typed.
   const [receivedInput, setReceivedInput] = useState<string | null>(null);
   const [showShareDrop, setShowShareDrop] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false); // blocks a second click before React re-renders
   const submission = useSubmissionKey();
@@ -987,7 +1000,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     setSelectedCustomer(null);
     setCustomerSearch("");
     setCustomerPhone("");
-    setInvoiceDate(new Date().toISOString().split("T")[0]);
+    setInvoiceDate(purchaseBusinessDate());
     setStateOfSupply("");
     setInvoiceNumber("");
     setItems([makeItem(), makeItem()]);
@@ -1261,7 +1274,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
         customerName: selectedCustomer ? selectedCustomer.name : (customerSearch.trim() || undefined),
         customerPhone,
         invoiceNum: invoiceNumber.trim() || undefined,
-        invoiceDate,
+        // Today is left out, so a draft finished on a later day gets that day's date.
+        invoiceDate: canBackdate && invoiceDate !== purchaseBusinessDate() ? invoiceDate : undefined,
         stateOfSupply: stateOfSupply || undefined,
         paymentType,
         ...(collectsCash && !isDraft ? { receivedAmount: receivedNow, paymentMode: "CASH" } : {}),
@@ -1407,7 +1421,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     setSelectedCustomer(rawState.selectedCustomer || raw.customer || null);
     setCustomerSearch(rawState.customerSearch || raw.customer?.name || raw.customerName || "");
     setCustomerPhone(rawState.customerPhone || raw.customerPhone || raw.customer?.phone || "");
-    setInvoiceDate(rawState.invoiceDate || raw.invoiceDate || new Date().toISOString().split("T")[0]);
+    setInvoiceDate(rawState.invoiceDate || raw.invoiceDate || purchaseBusinessDate());
     setStateOfSupply(rawState.stateOfSupply || raw.stateOfSupply || "");
     // handleSave stores the typed number as `invoiceNum` (the API payload key).
     setInvoiceNumber(rawState.invoiceNumber || rawState.invoiceNum || raw.invoiceNum || "");
@@ -1637,6 +1651,19 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   // ══════════════════════════════════════════════════════════════════════════
   // TAX INVOICE DEEP-LINK VIEW (read-only, populated from ?id= param)
   // ══════════════════════════════════════════════════════════════════════════
+  const editInvoiceModal = (
+        <EditInvoiceModal
+          invoiceId={editingInvoiceId}
+          products={products}
+          onClose={() => setEditingInvoiceId(null)}
+          onSaved={async (id) => {
+            setEditingInvoiceId(null);
+            void fetchData();
+            if (viewInvoice) setViewInvoice((await api.get(`/api/sales/invoices/${id}`)).data);
+          }}
+        />
+  );
+
   if (viewInvoice) {
     const inv = viewInvoice;
     const order = inv.order || {};
@@ -1678,6 +1705,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
 
     return (
       <div className="flex flex-col bg-gray-50 dark:bg-background text-gray-800 dark:text-slate-100 min-h-screen w-full min-w-0">
+        {editInvoiceModal}
         {/* Top bar */}
         <div className="bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-4 sm:px-6 py-3.5 sm:py-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4 shrink-0 shadow-2xs w-full min-w-0">
           <div className="flex flex-1 items-center gap-3 min-w-0">
@@ -1722,6 +1750,15 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                 className="h-9 px-3.5 text-xs font-semibold text-white bg-[#f58220] hover:bg-[#e8740e] rounded-xl transition-all shadow-sm active:scale-95 cursor-pointer inline-flex items-center justify-center whitespace-nowrap"
               >
                 Record Payment
+              </button>
+            )}
+            {invoice.id && figs.status !== "DRAFT" && figs.status !== "CANCELLED" && (
+              <button
+                onClick={() => setEditingInvoiceId(invoice.id)}
+                className="h-9 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-card border border-slate-300 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shadow-2xs"
+              >
+                <Pencil size={14} />
+                <span>Edit Invoice</span>
               </button>
             )}
             {figs.status === "DRAFT" ? (
@@ -2166,16 +2203,18 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                   <div className="relative" ref={calendarRef}>
                     <button
                       type="button"
+                      disabled={!canBackdate}
+                      title={canBackdate ? undefined : "Branch bills are saved with today's date"}
                       onClick={() => setShowCalendar(v => !v)}
-                      className="w-full flex items-center justify-between text-xs sm:text-sm text-gray-700 dark:text-slate-200 border border-gray-300 dark:border-white/10 rounded-xl px-3 py-2 bg-white dark:bg-[#13151f] hover:border-orange-400 transition-colors"
+                      className="w-full flex items-center justify-between disabled:opacity-70 disabled:cursor-not-allowed text-xs sm:text-sm text-gray-700 dark:text-slate-200 border border-gray-300 dark:border-white/10 rounded-xl px-3 py-2 bg-white dark:bg-[#13151f] hover:border-orange-400 transition-colors"
                     >
-                      <span className="truncate">{invoiceDate ? formatDate(invoiceDate + "T00:00:00") : "Pick date"}</span>
+                      <span className="truncate">{formatDate((canBackdate && invoiceDate ? invoiceDate : purchaseBusinessDate()) + "T00:00:00")}</span>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {invoiceDate && (
+                        {canBackdate && invoiceDate && invoiceDate !== purchaseBusinessDate() && (
                           <X
                             size={14}
                             className="text-slate-600 dark:text-slate-300 hover:text-red-500 dark:hover:text-red-400 transition-colors"
-                            onClick={(e) => { e.stopPropagation(); setInvoiceDate(""); }}
+                            onClick={(e) => { e.stopPropagation(); setInvoiceDate(purchaseBusinessDate()); }}
                           />
                         )}
                         <Calendar size={14} className="text-[#f58220]" />
@@ -2183,7 +2222,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                     </button>
                     {showCalendar && (
                       <div className="absolute right-0 top-full mt-1.5 z-[200]">
-                        <MiniCalendar value={invoiceDate} onChange={setInvoiceDate} onClose={() => setShowCalendar(false)} />
+                        <MiniCalendar value={invoiceDate} min={purchaseBusinessDate(new Date(Date.now() - 31 * 86_400_000))} max={purchaseBusinessDate()} onChange={setInvoiceDate} onClose={() => setShowCalendar(false)} />
                       </div>
                     )}
                   </div>
@@ -2446,7 +2485,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                             title={item.productId ? MASTER_PRICE_HINT : undefined}
                             className="w-full text-xs text-gray-700 dark:text-slate-200 outline-none bg-transparent cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                           >
-                            {GST_OPTIONS.map((t, index) => <option key={index} value={t.label} className="dark:bg-card">{t.label}</option>)}
+                            {/* Named like the tax line in the summary; the place of supply decides which. */}
+                            {GST_OPTIONS.map((t, index) => <option key={index} value={t.label} className="dark:bg-card">{isInterState(stateOfSupply, sellerState) ? t.label.replace(/^GST/, "IGST") : t.label}</option>)}
                           </select>
                         </td>
 
@@ -2981,25 +3021,24 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                                       <span>View Invoice</span>
                                     </button>
 
-                                    {/* Only drafts are editable — there is no API to change a
-                                        posted tax invoice (it has already moved stock/ledger).
-                                        Previously this opened a blank form claiming it had loaded. */}
+                                    {/* Every invoice except a cancelled one can be edited. */}
                                     <button
-                                      disabled={!isDraft}
-                                      title={isDraft ? "Edit this draft" : "Posted invoices can't be edited. Use Duplicate Invoice to re-issue, then Cancel this one."}
+                                      disabled={figs.status === "CANCELLED"}
+                                      title={figs.status === "CANCELLED" ? "A cancelled invoice cannot be edited" : undefined}
                                       onClick={() => {
                                         setOpenActionMenu(null);
                                         if (isDraft) loadDraft(inv);
+                                        else setEditingInvoiceId(inv.id);
                                       }}
                                       className={clsx(
                                         "w-full text-left px-3 py-2 text-xs font-medium rounded-xl flex items-center gap-2.5 transition-colors",
-                                        !isDraft
+                                        figs.status === "CANCELLED"
                                           ? "opacity-40 cursor-not-allowed text-slate-400"
                                           : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
                                       )}
                                     >
                                       <Pencil size={14} className="text-slate-400" />
-                                      <span>{isDraft ? "Edit Invoice" : "Edit (drafts only)"}</span>
+                                      <span>Edit Invoice</span>
                                     </button>
 
                                     {/* Receive Payment (Prominent when balance > 0) */}
@@ -3198,6 +3237,15 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             <FileSpreadsheet className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>Excel Report</span>
           </button>
+          {user?.role === "SUPER_ADMIN" && (
+            <button
+              onClick={() => setShowImport(true)}
+              className="flex items-center justify-center gap-1.5 border border-gray-200 dark:border-white/10 bg-white dark:bg-card text-gray-700 dark:text-slate-200 text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl shadow-2xs hover:bg-gray-50 dark:hover:bg-white/5 transition-all whitespace-nowrap active:scale-95 shrink-0 cursor-pointer"
+            >
+              <Upload className="h-4 w-4 text-[#f58220] shrink-0" />
+              <span>Import</span>
+            </button>
+          )}
           <button
             onClick={openCreate}
             className="flex items-center justify-center gap-1.5 bg-[#f58220] hover:bg-[#e8740e] text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-all whitespace-nowrap active:scale-95 shrink-0 cursor-pointer"
@@ -3206,6 +3254,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
           </button>
         </div>
       </div>
+
+      {showImport && <BulkImportModal spec={SALES_INVOICE_IMPORT} onClose={() => setShowImport(false)} onImported={fetchData} />}
 
       <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-5 w-full min-w-0">
 
@@ -3599,6 +3649,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             </div>
           </div>
         )}
+        {editInvoiceModal}
       </div>
     </div>
   );

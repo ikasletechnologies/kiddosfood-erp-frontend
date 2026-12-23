@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -31,51 +31,61 @@ type ReqStatus =
 
 const STATUS_CONFIG: Record<
   ReqStatus,
-  { label: string; badge: string; text: string; dot: string }
+  { label: string; badge: string; text: string; dot: string; edge: string }
 > = {
   PENDING: {
-    label: "Pending Review",
+    label: "Pending",
     badge: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 border-amber-200 dark:border-amber-700/50",
     text: "text-amber-600 dark:text-amber-400",
     dot: "bg-amber-500",
+    edge: "border-l-amber-500",
   },
   APPROVED: {
     label: "Approved",
     badge: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 border-blue-200 dark:border-blue-700/50",
     text: "text-blue-600 dark:text-blue-400",
     dot: "bg-blue-500",
+    edge: "border-l-blue-500",
   },
   PROCESSING: {
-    label: "Processing & Reserved",
+    label: "Processing",
     badge: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300 border-purple-200 dark:border-purple-700/50",
     text: "text-purple-600 dark:text-purple-400",
     dot: "bg-purple-500",
+    edge: "border-l-purple-500",
   },
   DISPATCHED: {
-    label: "In Transit / Dispatched",
+    label: "Dispatched",
     badge: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300 border-indigo-200 dark:border-indigo-700/50",
     text: "text-indigo-600 dark:text-indigo-400",
     dot: "bg-indigo-500",
+    edge: "border-l-indigo-500",
   },
   DELIVERED: {
-    label: "Delivered & Inwarded",
+    label: "Delivered",
     badge: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700/50",
     text: "text-emerald-600 dark:text-emerald-400",
     dot: "bg-emerald-500",
+    edge: "border-l-emerald-500",
   },
   REJECTED: {
     label: "Rejected",
     badge: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 border-red-200 dark:border-red-700/50",
     text: "text-red-600 dark:text-red-400",
     dot: "bg-red-500",
+    edge: "border-l-red-500",
   },
   CANCELLED: {
     label: "Cancelled",
     badge: "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300 border-gray-200 dark:border-gray-700",
     text: "text-gray-500 dark:text-gray-400",
     dot: "bg-gray-400",
+    edge: "border-l-gray-400",
   },
 };
+
+// Pending first: it is the tab the page opens on.
+const TABS = ["PENDING", "APPROVED", "PROCESSING", "DISPATCHED", "DELIVERED", "REJECTED", "CANCELLED", "ALL"] as const;
 
 interface ProductItem {
   productId: string;
@@ -107,7 +117,7 @@ function FranchiseRequestsContent() {
   const [loading, setLoading] = useState(true);
 
   // Filter States
-  const [statusFilter, setStatusFilter] = useState<"ALL" | ReqStatus>("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | ReqStatus>("PENDING");
   const [franchiseFilter, setFranchiseFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [fromDate, setFromDate] = useState("");
@@ -193,6 +203,16 @@ function FranchiseRequestsContent() {
     window.addEventListener("erp:refresh-product-requests", handleRefresh);
     return () => window.removeEventListener("erp:refresh-product-requests", handleRefresh);
   }, [fetchAll]);
+
+  // A link to one request opens the tab that request is in.
+  const openedId = useRef<string | null>(null);
+  useEffect(() => {
+    const linked = highlightedId ? requests.find((r) => r.id === highlightedId) : null;
+    if (!linked || openedId.current === linked.id) return;
+    openedId.current = linked.id;
+    setStatusFilter(linked.status);
+    setTimeout(() => document.getElementById(`request-${linked.id}`)?.scrollIntoView?.({ block: "center" }), 0);
+  }, [highlightedId, requests]);
 
   // Create Form Helpers
   const addItem = () => {
@@ -284,6 +304,7 @@ function FranchiseRequestsContent() {
 
       toast.success(reqNum ? `Product request ${reqNum} submitted to Central HQ!` : "Product request submitted to Central HQ!");
       setShowCreateModal(false);
+      setStatusFilter("PENDING");
       setRequestNotes("");
       setItems([{ productId: "", productName: "", requestedQuantity: 1, unit: "kg" }]);
       await fetchAll();
@@ -295,9 +316,29 @@ function FranchiseRequestsContent() {
     }
   };
 
+  const isLineRejected = (it: ProductItem) => it.approvedQuantity === 0;
+  const allLinesRejected = !!approveModal?.items.length && approveModal.items.every(isLineRejected);
+
+  /** What HQ holds of a product now, or null when the product list does not show it. */
+  const hqStockOf = (productId: string): number | null => {
+    const stock = products.find((p: any) => p.id === productId)?.currentStock;
+    return stock === undefined || stock === null ? null : Number(stock);
+  };
+
+  const changeApproveLine = (index: number, change: Partial<ProductItem>) =>
+    setApproveModal(prev => prev ? { ...prev, items: prev.items.map((it, i) => i === index ? { ...it, ...change } : it) } : null);
+
   // Super Admin: Approve with Item Quantities
   const handleConfirmApproval = async () => {
     if (!isAdmin || !approveModal) return;
+    // Nothing left to supply: this is a rejection of the request, which needs a reason.
+    if (allLinesRejected) {
+      const reasons = approveModal.items.filter(it => it.adminNote?.trim()).map(it => `${it.productName}: ${it.adminNote!.trim()}`);
+      setRejectModal({ id: approveModal.id, reason: reasons.join(", ") || approveModal.note.trim() });
+      setApproveModal(null);
+      return;
+    }
+    const rejected = approveModal.items.filter(isLineRejected).length;
     setSaving(true);
     try {
       await franchiseProductRequestsApi.approve(approveModal.id, {
@@ -310,10 +351,10 @@ function FranchiseRequestsContent() {
             : (it.approvedQuantity ?? it.requestedQuantity) < it.requestedQuantity
             ? "PARTIALLY_APPROVED"
             : "APPROVED",
-          adminNote: it.adminNote,
+          adminNote: isLineRejected(it) ? it.adminNote?.trim() || undefined : undefined,
         })),
       });
-      toast.success("Request approved successfully");
+      toast.success(rejected ? `Approved ${approveModal.items.length - rejected}, rejected ${rejected}` : "Request approved successfully");
       setApproveModal(null);
       await fetchAll();
     } catch (e: any) {
@@ -410,59 +451,10 @@ function FranchiseRequestsContent() {
   }
 
   return (
-    <div className="w-full space-y-6 pb-12">
-      {/* ── Page Header ────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-end gap-4 bg-white dark:bg-card p-4 rounded-3xl border border-gray-100 dark:border-white/5 shadow-sm">
-
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={fetchAll}
-            disabled={loading}
-            className="p-2.5 rounded-2xl border border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5 transition-all text-gray-500 dark:text-slate-400 hover:text-orange-500"
-            title="Refresh requests"
-          >
-            <RefreshCw size={18} className={clsx(loading && "animate-spin text-orange-500")} />
-          </button>
-
-          {/* New Request Button - ONLY FOR FRANCHISE ADMIN */}
-          {isFranchiseAdmin && (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-5 py-2.5 rounded-2xl text-sm font-bold shadow-lg shadow-orange-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
-            >
-              <Plus size={18} strokeWidth={2.5} /> + New Product Request
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* ── Status Stat Counters ─────────────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-        {(["ALL", "PENDING", "APPROVED", "PROCESSING", "DISPATCHED", "DELIVERED", "REJECTED", "CANCELLED"] as const).map((s) => {
-          const count = s === "ALL" ? requests.length : requests.filter((r) => r.status === s).length;
-          return (
-            <button
-              key={s}
-              onClick={() => setStatusFilter(s)}
-              className={clsx(
-                "p-3 rounded-2xl border text-left transition-all relative",
-                statusFilter === s
-                  ? "bg-white dark:bg-card border-orange-500 ring-2 ring-orange-500/20 shadow-sm"
-                  : "bg-white dark:bg-card border-gray-100 dark:border-white/5 hover:border-gray-200"
-              )}
-            >
-              <p className="text-[9px] font-black text-gray-400 uppercase tracking-wider truncate">
-                {s === "ALL" ? "Total" : s}
-              </p>
-              <p className="text-xl font-black text-gray-900 dark:text-white mt-0.5">{count}</p>
-            </button>
-          );
-        })}
-      </div>
-
+    <div className="w-full space-y-4 pb-12">
       {/* ── Pending Alert Banner for HQ ──────────────────────── */}
-      {isAdmin && pendingCount > 0 && (
-        <div className="flex items-center justify-between px-5 py-3.5 bg-amber-500/10 border border-amber-500/30 rounded-3xl text-amber-700 dark:text-amber-300">
+      {isAdmin && pendingCount > 0 && statusFilter !== "PENDING" && (
+        <div className="flex items-center justify-between px-4 py-2.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-700 dark:text-amber-300">
           <div className="flex items-center gap-3">
             <div className="w-3 h-3 rounded-full bg-amber-500 animate-ping shrink-0" />
             <span className="text-sm font-bold">
@@ -480,22 +472,52 @@ function FranchiseRequestsContent() {
 
       {/* ── Filter Controls & Search Bar ─────────────────────── */}
       <div className="bg-white dark:bg-card rounded-3xl border border-gray-100 dark:border-white/5 p-4 space-y-3">
-        {/* Status Tabs */}
-        <div className="flex items-center gap-1.5 flex-wrap overflow-x-auto pb-1">
-          {(["ALL", "PENDING", "APPROVED", "PROCESSING", "DISPATCHED", "DELIVERED", "REJECTED", "CANCELLED"] as const).map((s) => (
+        <div className="flex flex-col-reverse lg:flex-row lg:items-start justify-between gap-3">
+          {/* Status Tabs */}
+          <div role="tablist" aria-label="Request status" className="flex items-center gap-1.5 flex-wrap">
+            {TABS.map((s) => {
+              const count = s === "ALL" ? requests.length : requests.filter((r) => r.status === s).length;
+              const active = statusFilter === s;
+              return (
+                <button
+                  key={s}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStatusFilter(s)}
+                  className={clsx(
+                    "flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-bold transition-colors",
+                    active
+                      ? "bg-orange-500 text-white shadow-sm"
+                      : "bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-slate-300 hover:bg-orange-50 hover:text-orange-600"
+                  )}
+                >
+                  {s !== "ALL" && <span className={clsx("w-2 h-2 rounded-full", active ? "bg-white" : STATUS_CONFIG[s].dot)} />}
+                  {s === "ALL" ? "All" : STATUS_CONFIG[s].label}
+                  <span className={clsx("min-w-[1.5rem] text-center px-1.5 rounded-md text-xs", active ? "bg-white/25" : "bg-white dark:bg-white/10")}>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              key={s}
-              onClick={() => setStatusFilter(s)}
-              className={clsx(
-                "px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0",
-                statusFilter === s
-                  ? "bg-orange-500 text-white shadow-sm"
-                  : "bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-slate-400 hover:bg-orange-50 hover:text-orange-600"
-              )}
+              onClick={fetchAll}
+              disabled={loading}
+              className="p-2.5 rounded-xl border border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5 text-gray-500 dark:text-slate-400 hover:text-orange-500"
+              title="Refresh requests"
             >
-              {s === "ALL" ? "All Requests" : STATUS_CONFIG[s]?.label ?? s}
+              <RefreshCw size={16} className={clsx(loading && "animate-spin text-orange-500")} />
             </button>
-          ))}
+            {/* New Request Button - ONLY FOR FRANCHISE ADMIN */}
+            {isFranchiseAdmin && (
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="flex items-center gap-1.5 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-sm"
+              >
+                <Plus size={16} strokeWidth={2.5} /> New Product Request
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-col md:flex-row gap-3 items-center justify-between pt-2 border-t border-gray-100 dark:border-white/5">
@@ -580,20 +602,33 @@ function FranchiseRequestsContent() {
           <div className="w-14 h-14 bg-gray-100 dark:bg-white/5 rounded-full flex items-center justify-center mx-auto text-gray-400">
             <CheckCircle2 size={28} />
           </div>
-          <p className="text-base font-bold text-gray-800 dark:text-slate-200">No requests found</p>
+          <p className="text-base font-bold text-gray-800 dark:text-slate-200">
+            {statusFilter === "ALL" ? "No requests found" : `No ${STATUS_CONFIG[statusFilter].label.toLowerCase()} requests`}
+          </p>
           <p className="text-xs text-gray-400 max-w-sm mx-auto">
-            {searchQuery || statusFilter !== "ALL" || fromDate
+            {searchQuery || fromDate || toDate || franchiseFilter !== "ALL"
               ? "Try adjusting your filters or search keywords."
+              : requests.length > 0
+              ? isAdmin ? "Requests already handled are under the tabs above." : "Your other requests are under the tabs above."
               : isFranchiseAdmin
-              ? "You haven't placed any product requests yet. Click '+ New Product Request' to start."
+              ? "You haven't placed any product requests yet. Click 'New Product Request' to start."
               : "No product requests found in the system."}
           </p>
+          {statusFilter !== "ALL" && requests.length > 0 && (
+            <button onClick={() => setStatusFilter("ALL")} className="px-4 py-2 rounded-xl border border-gray-200 dark:border-white/10 text-sm font-bold text-gray-700 dark:text-slate-300 hover:border-orange-300 hover:text-orange-600">
+              View all requests
+            </button>
+          )}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {filteredRequests.map((req) => {
             const prods: ProductItem[] = req.products ?? (req.details as any)?.products ?? [];
             const isHighlighted = highlightedId === req.id;
+            // Until HQ decides there is nothing to show per product but the quantity asked for.
+            const showDecision = prods.some(p => p.approvedQuantity !== undefined);
+            const showDispatched = prods.some(p => p.dispatchedQuantity !== undefined);
+            const showReceived = prods.some(p => p.receivedQuantity !== undefined);
             const statusStyle = STATUS_CONFIG[req.status as ReqStatus] ?? STATUS_CONFIG.PENDING;
             const reqNumber = req.requestNumber || `FPR-${new Date(req.createdAt).getFullYear()}-${String(req.id).slice(0, 4).toUpperCase()}`;
 
@@ -602,88 +637,47 @@ function FranchiseRequestsContent() {
                 key={req.id}
                 id={`request-${req.id}`}
                 className={clsx(
-                  "bg-white dark:bg-card rounded-3xl border p-6 transition-all space-y-5",
+                  "bg-white dark:bg-card rounded-2xl border border-l-4 px-4 py-3.5 transition-shadow space-y-3",
+                  statusStyle.edge,
                   isHighlighted
-                    ? "border-orange-500 ring-4 ring-orange-500/20 shadow-lg"
-                    : "border-gray-100 dark:border-white/5 hover:shadow-md"
+                    ? "border-y-orange-500 border-r-orange-500 ring-2 ring-orange-500/20"
+                    : "border-y-gray-200 border-r-gray-200 dark:border-y-white/10 dark:border-r-white/10 hover:shadow-md"
                 )}
               >
                 {/* Header Row */}
-                <div className="flex items-start justify-between gap-4 flex-wrap pb-4 border-b border-gray-100 dark:border-white/5">
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-12 h-12 rounded-2xl bg-orange-500/10 dark:bg-orange-500/20 flex items-center justify-center text-orange-500 shrink-0">
-                      <Building2 size={22} />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <h3 className="text-base font-black text-gray-900 dark:text-white">
-                          {req.franchise?.name ?? "Franchise Branch"}
-                        </h3>
-                        <span className="text-[11px] font-black px-2.5 py-0.5 rounded-lg bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-900/30">
-                          {reqNumber}
-                        </span>
-                      </div>
-                      <p className="text-xs text-gray-400 mt-1 flex items-center gap-2 font-medium">
-                        <Clock size={12} />
-                        Requested: {formatDateTime(req.createdAt)}
-                        {req.requestedBy && <span>· by {req.requestedBy}</span>}
-                      </p>
-                    </div>
+                <div className="flex items-center justify-between gap-x-3 gap-y-1 flex-wrap">
+                  <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap min-w-0">
+                    <h3 className="text-base font-black text-gray-900 dark:text-white flex items-center gap-1.5">
+                      <Building2 size={15} className="text-orange-500 shrink-0" />
+                      {req.franchise?.name ?? "Franchise Branch"}
+                    </h3>
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-900/30">
+                      {reqNumber}
+                    </span>
+                    <span className="text-xs text-gray-500 dark:text-slate-400 font-medium">
+                      {formatDateTime(req.createdAt)}
+                      {req.requestedBy && ` · by ${req.requestedBy}`}
+                    </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className={clsx("px-3 py-1 rounded-xl text-xs font-black tracking-wider uppercase border", statusStyle.badge)}>
+                  <div className="flex items-center gap-1.5">
+                    <span className={clsx("px-3 py-1 rounded-lg text-xs font-bold border", statusStyle.badge)}>
                       {statusStyle.label}
                     </span>
                     <button
                       onClick={() => setHistoryModal({ request: req })}
-                      className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 rounded-xl text-gray-400 hover:text-gray-600 transition-colors"
+                      className="p-1 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg text-gray-400 hover:text-gray-600 transition-colors"
                       title="View Audit History"
                     >
-                      <History size={16} />
+                      <History size={14} />
                     </button>
-                  </div>
-                </div>
-
-                {/* ── Status Lifecycle Stepper Visualizer ──────── */}
-                <div className="py-2 px-3 bg-gray-50/70 dark:bg-white/[0.02] rounded-2xl border border-gray-100 dark:border-white/5">
-                  <div className="flex items-center justify-between text-xs font-bold gap-2 overflow-x-auto">
-                    {[
-                      { step: "Requested", done: true },
-                      { step: "Approved", done: ["APPROVED", "PROCESSING", "DISPATCHED", "DELIVERED"].includes(req.status) },
-                      { step: "Processing", done: ["PROCESSING", "DISPATCHED", "DELIVERED"].includes(req.status) },
-                      { step: "Dispatched", done: ["DISPATCHED", "DELIVERED"].includes(req.status) },
-                      { step: "Delivered", done: req.status === "DELIVERED" },
-                    ].map((st, i, arr) => (
-                      <div key={st.step} className="flex items-center gap-2 shrink-0">
-                        <div className={clsx(
-                          "w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black",
-                          st.done
-                            ? "bg-emerald-500 text-white"
-                            : "bg-gray-200 dark:bg-gray-700 text-gray-400"
-                        )}>
-                          {st.done ? <Check size={11} strokeWidth={3} /> : i + 1}
-                        </div>
-                        <span className={clsx(
-                          "text-[11px]",
-                          st.done
-                            ? "text-gray-900 dark:text-white font-bold"
-                            : "text-gray-400"
-                        )}>
-                          {st.step}
-                        </span>
-                        {i < arr.length - 1 && (
-                          <ChevronRight size={13} className="text-gray-300 dark:text-gray-600 ml-1" />
-                        )}
-                      </div>
-                    ))}
                   </div>
                 </div>
 
                 {/* Branch Note */}
                 {(req.notes || req.requestNotes) && (
-                  <div className="p-3 bg-amber-50/60 dark:bg-amber-900/10 border border-amber-200/60 dark:border-amber-800/20 rounded-2xl text-xs text-amber-900 dark:text-amber-300 flex items-start gap-2.5">
-                    <MessageSquare size={15} className="shrink-0 mt-0.5 text-amber-600" />
+                  <div className="px-3 py-1.5 bg-amber-50/60 dark:bg-amber-900/10 border border-amber-200/60 dark:border-amber-800/20 rounded-lg text-xs text-amber-900 dark:text-amber-300 flex items-start gap-2">
+                    <MessageSquare size={14} className="shrink-0 mt-0.5 text-amber-600" />
                     <div>
                       <span className="font-black">Branch Request Note:</span> {req.notes || req.requestNotes}
                     </div>
@@ -691,9 +685,9 @@ function FranchiseRequestsContent() {
                 )}
 
                 {/* HQ Admin Response / Rejection Reason */}
-                {req.adminResponse && (
-                  <div className="p-3 bg-blue-50/60 dark:bg-blue-900/10 border border-blue-200/60 dark:border-blue-800/30 rounded-2xl text-xs text-blue-900 dark:text-blue-300 flex items-start gap-2.5">
-                    <ShieldCheck size={16} className="shrink-0 mt-0.5 text-blue-500" />
+                {req.adminResponse && !req.rejectionReason && (
+                  <div className="px-3 py-1.5 bg-blue-50/60 dark:bg-blue-900/10 border border-blue-200/60 dark:border-blue-800/30 rounded-lg text-xs text-blue-900 dark:text-blue-300 flex items-start gap-2">
+                    <ShieldCheck size={14} className="shrink-0 mt-0.5 text-blue-500" />
                     <div>
                       <span className="font-black">Central HQ Response:</span> {req.adminResponse}
                     </div>
@@ -701,8 +695,8 @@ function FranchiseRequestsContent() {
                 )}
 
                 {req.rejectionReason && (
-                  <div className="p-3 bg-red-50/60 dark:bg-red-900/10 border border-red-200/60 dark:border-red-800/30 rounded-2xl text-xs text-red-900 dark:text-red-300 flex items-start gap-2.5">
-                    <XCircle size={16} className="shrink-0 mt-0.5 text-red-500" />
+                  <div className="px-3 py-1.5 bg-red-50/60 dark:bg-red-900/10 border border-red-200/60 dark:border-red-800/30 rounded-lg text-xs text-red-900 dark:text-red-300 flex items-start gap-2">
+                    <XCircle size={14} className="shrink-0 mt-0.5 text-red-500" />
                     <div>
                       <span className="font-black">Rejection Reason:</span> {req.rejectionReason}
                     </div>
@@ -710,71 +704,95 @@ function FranchiseRequestsContent() {
                 )}
 
                 {/* ── Product Items Matrix ────────────────────── */}
-                <div className="space-y-2">
-                  <p className="text-[11px] font-black uppercase tracking-wider text-gray-400">
-                    Product Demand & Inventory Matrix ({prods.length})
-                  </p>
-                  <div className="overflow-x-auto rounded-2xl border border-gray-100 dark:border-white/5">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-gray-50 dark:bg-white/5 text-gray-400 font-bold uppercase text-[10px] border-b border-gray-100 dark:border-white/5">
-                        <tr>
-                          <th className="py-2.5 px-3.5">Product</th>
-                          <th className="py-2.5 px-3 text-center">Unit</th>
-                          <th className="py-2.5 px-3 text-center">Requested</th>
-                          <th className="py-2.5 px-3 text-center">Approved</th>
-                          <th className="py-2.5 px-3 text-center">Dispatched</th>
-                          <th className="py-2.5 px-3 text-center">Received</th>
-                          <th className="py-2.5 px-3 text-right">Line Status</th>
+                <div className="overflow-x-auto rounded-xl border border-gray-100 dark:border-white/5">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-gray-50 dark:bg-white/5 text-gray-500 dark:text-slate-400 font-semibold text-xs border-b border-gray-100 dark:border-white/5">
+                      <tr>
+                        <th className="py-2 px-3">Product</th>
+                        <th className="py-2 px-3 text-center">Unit</th>
+                        <th className="py-2 px-3 text-center">Requested</th>
+                        {showDecision && <th className="py-2 px-3 text-center">Approved</th>}
+                        {showDispatched && <th className="py-2 px-3 text-center">Dispatched</th>}
+                        {showReceived && <th className="py-2 px-3 text-center">Received</th>}
+                        {showDecision && <th className="py-2 px-3 text-right">Status</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-white/5 font-medium">
+                      {prods.map((item, idx) => (
+                        <tr key={idx} className="hover:bg-gray-50/50 dark:hover:bg-white/[0.02]">
+                          <td className="py-2 px-3 font-bold text-gray-900 dark:text-white">
+                            {item.productName}
+                            {item.itemStatus === "REJECTED" && item.adminNote && (
+                              <p className="text-[11px] font-medium text-red-500">{item.adminNote}</p>
+                            )}
+                          </td>
+                          <td className="py-2 px-3 text-center text-gray-500">{item.unit}</td>
+                          <td className="py-2 px-3 text-center font-bold text-gray-800 dark:text-slate-200">
+                            {item.requestedQuantity}
+                          </td>
+                          {showDecision && <td className="py-2 px-3 text-center font-bold text-blue-600 dark:text-blue-400">
+                            {item.approvedQuantity !== undefined ? item.approvedQuantity : "-"}
+                          </td>}
+                          {showDispatched && (
+                            <td className="py-2 px-3 text-center font-bold text-indigo-600 dark:text-indigo-400">
+                              {item.dispatchedQuantity ?? "-"}
+                            </td>
+                          )}
+                          {showReceived && (
+                            <td className="py-2 px-3 text-center font-bold text-emerald-600 dark:text-emerald-400">
+                              {item.receivedQuantity ?? "-"}
+                            </td>
+                          )}
+                          {showDecision && <td className="py-2 px-3 text-right">
+                            <span className={clsx(
+                              "text-xs font-bold capitalize px-2 py-0.5 rounded-md whitespace-nowrap",
+                              item.itemStatus === "REJECTED"
+                                ? "bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400"
+                                : "bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-slate-300"
+                            )}>
+                              {(item.itemStatus || req.status).replace(/_/g, " ").toLowerCase()}
+                            </span>
+                          </td>}
                         </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 dark:divide-white/5 font-medium">
-                        {prods.map((item, idx) => (
-                          <tr key={idx} className="hover:bg-gray-50/50 dark:hover:bg-white/[0.02]">
-                            <td className="py-2.5 px-3.5 font-bold text-gray-900 dark:text-white">
-                              {item.productName}
-                            </td>
-                            <td className="py-2.5 px-3 text-center text-gray-500">{item.unit}</td>
-                            <td className="py-2.5 px-3 text-center font-bold text-gray-800 dark:text-slate-200">
-                              {item.requestedQuantity}
-                            </td>
-                            <td className="py-2.5 px-3 text-center font-bold text-blue-600 dark:text-blue-400">
-                              {item.approvedQuantity !== undefined ? item.approvedQuantity : "-"}
-                            </td>
-                            <td className="py-2.5 px-3 text-center font-bold text-indigo-600 dark:text-indigo-400">
-                              {item.dispatchedQuantity !== undefined ? item.dispatchedQuantity : "-"}
-                            </td>
-                            <td className="py-2.5 px-3 text-center font-bold text-emerald-600 dark:text-emerald-400">
-                              {item.receivedQuantity !== undefined ? item.receivedQuantity : "-"}
-                            </td>
-                            <td className="py-2.5 px-3 text-right">
-                              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-slate-300">
-                                {item.itemStatus || req.status}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
 
                 {/* ── Action Buttons Footer ──────────────────── */}
-                <div className="pt-4 border-t border-gray-100 dark:border-white/5 flex items-center justify-between flex-wrap gap-3">
-                  <div className="text-xs text-gray-400 font-medium">
-                    {req.status === "PENDING" && "Awaiting HQ approval"}
+                <div className="flex items-center justify-between flex-wrap gap-x-4 gap-y-2">
+                  <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-xs text-gray-500 dark:text-slate-400 font-medium">
+                    {!["REJECTED", "CANCELLED"].includes(req.status) && (
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {[
+                          { step: "Requested", done: true },
+                          { step: "Approved", done: ["APPROVED", "PROCESSING", "DISPATCHED", "DELIVERED"].includes(req.status) },
+                          { step: "Processing", done: ["PROCESSING", "DISPATCHED", "DELIVERED"].includes(req.status) },
+                          { step: "Dispatched", done: ["DISPATCHED", "DELIVERED"].includes(req.status) },
+                          { step: "Delivered", done: req.status === "DELIVERED" },
+                        ].map((st, i) => (
+                          <span key={st.step} className={clsx("flex items-center gap-1", st.done && "text-emerald-600 dark:text-emerald-400 font-bold")}>
+                            {i > 0 && <ChevronRight size={11} className="text-gray-300 dark:text-gray-600" />}
+                            {st.done && <Check size={11} strokeWidth={3} />}
+                            {st.step}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <span>
                     {req.status === "APPROVED" && (req.orderNumber ? `Approved. Order ${req.orderNumber} placed with HQ.` : "Approved. Order placed with HQ.")}
                     {req.status === "PROCESSING" && "HQ is preparing the order."}
                     {req.status === "DISPATCHED" && "Goods in transit. Confirm the receipt on the order."}
-                    {req.status === "DELIVERED" && "Delivered."}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap">
                     {req.orderNumber && (
                       <Link
                         href={`/franchise-orders?search=${encodeURIComponent(req.orderNumber)}`}
-                        className="flex items-center gap-1.5 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-bold shadow-sm transition-all"
                       >
-                        Open Order {req.orderNumber} <ArrowUpRight size={14} />
+                        Open Order {req.orderNumber} <ArrowUpRight size={13} />
                       </Link>
                     )}
 
@@ -787,15 +805,15 @@ function FranchiseRequestsContent() {
                             items: prods.map(p => ({ ...p, approvedQuantity: p.requestedQuantity, itemStatus: "APPROVED" })),
                             note: ""
                           })}
-                          className="flex items-center gap-1.5 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-xs font-bold shadow-sm transition-all"
                         >
-                          <CheckCircle2 size={14} /> Review & Approve
+                          <CheckCircle2 size={13} /> Review & Approve
                         </button>
                         <button
                           onClick={() => setRejectModal({ id: req.id, reason: "" })}
-                          className="flex items-center gap-1.5 px-4 py-2 border border-red-200 dark:border-red-800/40 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-xl text-xs font-bold transition-all"
+                          className="flex items-center gap-1.5 px-3 py-1.5 border border-red-200 dark:border-red-800/40 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-lg text-xs font-bold transition-all"
                         >
-                          <XCircle size={14} /> Reject Request
+                          <XCircle size={13} /> Reject Request
                         </button>
                       </>
                     )}
@@ -804,9 +822,9 @@ function FranchiseRequestsContent() {
                     {isFranchiseAdmin && req.status === "PENDING" && (
                       <button
                         onClick={() => setCancelModal({ id: req.id, reason: "" })}
-                        className="flex items-center gap-1.5 px-3.5 py-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-xl text-xs font-bold transition-all"
+                        className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 dark:border-white/10 text-gray-600 dark:text-slate-300 hover:text-red-500 hover:border-red-200 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-lg text-xs font-bold transition-all"
                       >
-                        <Trash2 size={14} /> Cancel Request
+                        <Trash2 size={13} /> Cancel Request
                       </button>
                     )}
                   </div>
@@ -941,36 +959,78 @@ function FranchiseRequestsContent() {
             </div>
 
             <p className="text-xs text-gray-500">
-              You can approve the full requested quantity, adjust to a lower quantity, or reject individual lines.
+              Lower the quantity, or press Reject on a product HQ cannot send. The rest is still approved.
             </p>
 
-            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-              {approveModal.items.map((item, idx) => (
-                <div key={idx} className="p-3 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-100 dark:border-white/5 flex items-center justify-between gap-3 text-xs">
-                  <div>
-                    <p className="font-bold text-gray-900 dark:text-white">{item.productName}</p>
-                    <p className="text-[10px] text-gray-400">Requested: {item.requestedQuantity} {item.unit}</p>
+            <div className="space-y-2 max-h-[45vh] overflow-y-auto pr-1">
+              {approveModal.items.map((item, idx) => {
+                const rejected = isLineRejected(item);
+                const stock = hqStockOf(item.productId);
+                const short = stock !== null && stock < item.requestedQuantity;
+                return (
+                  <div key={item.productId} className={clsx(
+                    "p-3 rounded-2xl border text-xs space-y-2",
+                    rejected ? "bg-red-50/60 dark:bg-red-900/10 border-red-200 dark:border-red-800/40" : "bg-gray-50 dark:bg-white/5 border-gray-100 dark:border-white/5"
+                  )}>
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <div className="min-w-0">
+                        <p className={clsx("font-bold", rejected ? "text-gray-400 line-through" : "text-gray-900 dark:text-white")}>{item.productName}</p>
+                        <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                          Requested: {item.requestedQuantity} {item.unit}
+                          {stock !== null && (
+                            <span className={clsx("ml-2 font-bold", short ? "text-red-500" : "text-emerald-600 dark:text-emerald-400")}>HQ stock: {stock}</span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {rejected ? (
+                          <>
+                            <span className="font-bold text-red-600 dark:text-red-400">Rejected</span>
+                            <button
+                              type="button"
+                              aria-label={`Undo reject ${item.productName}`}
+                              onClick={() => changeApproveLine(idx, { approvedQuantity: item.requestedQuantity, adminNote: undefined })}
+                              className="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-card font-bold text-gray-600 dark:text-slate-300"
+                            >
+                              Undo
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <input
+                              type="number"
+                              min={1}
+                              max={item.requestedQuantity}
+                              aria-label={`Approve quantity of ${item.productName}`}
+                              value={item.approvedQuantity ?? ""}
+                              onChange={(e) => changeApproveLine(idx, { approvedQuantity: e.target.value === "" ? undefined : Number(e.target.value) })}
+                              className="w-20 bg-white dark:bg-card border border-gray-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-bold text-center"
+                            />
+                            <button
+                              type="button"
+                              aria-label={`Reject ${item.productName}`}
+                              onClick={() => changeApproveLine(idx, { approvedQuantity: 0, adminNote: short ? "Not enough stock at HQ" : "" })}
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-red-200 dark:border-red-800/40 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 font-bold"
+                            >
+                              <XCircle size={13} /> Reject
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {rejected && (
+                      <input
+                        type="text"
+                        aria-label={`Reason for rejecting ${item.productName}`}
+                        value={item.adminNote ?? ""}
+                        onChange={(e) => changeApproveLine(idx, { adminNote: e.target.value })}
+                        placeholder="Reason the branch will see (optional)"
+                        className="w-full bg-white dark:bg-card border border-red-200 dark:border-red-800/40 rounded-xl px-3 py-1.5 text-xs"
+                      />
+                    )}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-gray-400">Approve:</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={item.requestedQuantity}
-                      value={item.approvedQuantity ?? item.requestedQuantity}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        setApproveModal(prev => prev ? {
-                          ...prev,
-                          items: prev.items.map((it, i) => i === idx ? { ...it, approvedQuantity: val } : it)
-                        } : null);
-                      }}
-                      className="w-20 bg-white dark:bg-card border border-gray-200 dark:border-white/10 rounded-xl px-2.5 py-1 text-xs font-bold text-center"
-                    />
-                    <span className="text-[10px] text-gray-400">{item.unit}</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div>
@@ -990,8 +1050,12 @@ function FranchiseRequestsContent() {
               <button onClick={() => setApproveModal(null)} className="px-4 py-2 rounded-xl border border-gray-200 dark:border-white/10 text-xs font-bold text-gray-600">
                 Cancel
               </button>
-              <button onClick={handleConfirmApproval} disabled={saving} className="px-5 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold">
-                {saving ? "Approving..." : "Confirm Approval"}
+              <button
+                onClick={handleConfirmApproval}
+                disabled={saving || approveModal.items.some(it => it.approvedQuantity === undefined)}
+                className={clsx("px-5 py-2 text-white rounded-xl text-xs font-bold disabled:opacity-50", allLinesRejected ? "bg-red-500 hover:bg-red-600" : "bg-emerald-500 hover:bg-emerald-600")}
+              >
+                {saving ? "Approving..." : allLinesRejected ? "Reject Whole Request" : "Confirm Approval"}
               </button>
             </div>
           </div>

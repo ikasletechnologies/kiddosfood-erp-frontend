@@ -18,7 +18,7 @@ import {
   MoreVertical as MoreVerticalIcon,
   History as HistoryIcon
 } from "lucide-react";
-import api from "@/lib/api";
+import api, { salesApi } from "@/lib/api";
 import toast from "react-hot-toast";
 import { clsx } from "clsx";
 import { useAuth } from "@/context/AuthContext";
@@ -33,6 +33,10 @@ interface DispatchedOrder {
   totalAmount: number;
   expectedDispatchDate?: string;
   actualDispatchDate?: string;
+  updatedAt?: string;
+  /** Set when the goods come on a sale invoice's delivery challan, not on a franchise order. */
+  challan?: boolean;
+  invoiceNum?: string | null;
   items: any[];
 }
 
@@ -53,15 +57,24 @@ export default function IncomingStockPage() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [ordersRes] = await Promise.all([
-        api.get("/api/franchise-orders")
+      const [ordersRes, challansRes] = await Promise.all([
+        api.get("/api/franchise-orders"),
+        salesApi.getIncomingChallans(),
       ]);
 
-      const allOrders = ordersRes.data || [];
-      // Orders waiting to be received
-      setDispatchedOrders(allOrders.filter((o: any) => o.status === 'DISPATCHED'));
-      // Recently received orders
-      setRecentInwards(allOrders.filter((o: any) => o.status === 'DELIVERED').slice(0, 10));
+      const orders: any[] = ordersRes.data || [];
+      const challans: any[] = (challansRes.data || []).map((c: any) => ({
+        ...c,
+        challan: true,
+        orderNumber: c.challanNumber,
+        actualDispatchDate: c.challanDate,
+        items: c.items.map((i: any) => ({ quantity: i.quantity, product: { name: i.productName } })),
+      }));
+      const latest = (a: any, b: any) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+      // Waiting to be received
+      setDispatchedOrders([...orders.filter((o) => o.status === "DISPATCHED"), ...challans.filter((c) => c.status === "IN_TRANSIT")].sort(latest));
+      // Recently received
+      setRecentInwards([...orders.filter((o) => o.status === "DELIVERED"), ...challans.filter((c) => c.status === "CLOSED")].sort(latest).slice(0, 10));
 
     } catch (error) {
       toast.error("Failed to fetch incoming stock data");
@@ -80,14 +93,15 @@ export default function IncomingStockPage() {
     return () => window.removeEventListener("erp:refresh-franchise-orders", handler);
   }, [fetchData]);
 
-  const handleReceiveStock = async (orderId: string) => {
+  const handleReceiveStock = async (order: DispatchedOrder) => {
     try {
-      setReceivingOrderId(orderId);
-      await api.patch(`/api/franchise-orders/${orderId}/status`, { status: 'DELIVERED' });
+      setReceivingOrderId(order.id);
+      if (order.challan) await salesApi.markDeliveryChallanDelivered(order.id, {});
+      else await api.patch(`/api/franchise-orders/${order.id}/status`, { status: 'DELIVERED' });
       toast.success("Stock Received! Inventory updated.");
       fetchData();
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to receive stock");
+      toast.error(error.response?.data?.message || error.response?.data?.error || "Failed to receive stock");
     } finally {
       setReceivingOrderId(null);
     }
@@ -160,6 +174,7 @@ export default function IncomingStockPage() {
                         <span className="flex items-center gap-1.5"><CalendarIcon size={12} /> Dispatched: {formatDate(order.actualDispatchDate || order.expectedDispatchDate)}</span>
                         <span className="flex items-center gap-1.5"><Building2Icon size={12} /> Destination: {order.franchise?.name || "Independent Branch"}</span>
                         <span className="flex items-center gap-1.5"><PackageIcon size={12} /> {order.items?.length || 0} Product Lines</span>
+                        {order.invoiceNum && <span className="flex items-center gap-1.5"><FileTextIcon size={12} /> Invoice: {order.invoiceNum}</span>}
                       </div>
 
                       <div className="flex gap-2">
@@ -176,7 +191,7 @@ export default function IncomingStockPage() {
                       <p className="text-2xl font-black text-slate-900 dark:text-white tracking-tighter">₹{order.totalAmount.toLocaleString()}</p>
                       <button
                         disabled={receivingOrderId === order.id}
-                        onClick={() => handleReceiveStock(order.id)}
+                        onClick={() => handleReceiveStock(order)}
                         className="flex items-center gap-2 bg-slate-900 dark:bg-orange-500 text-white px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg disabled:opacity-50"
                       >
                         {receivingOrderId === order.id ? <RefreshCwIcon size={14} className="animate-spin" /> : <CheckCircle2Icon size={14} />}
@@ -420,7 +435,7 @@ export default function IncomingStockPage() {
                 <button
                   disabled={receivingOrderId === scannedOrder.id}
                   onClick={async () => {
-                    await handleReceiveStock(scannedOrder.id);
+                    await handleReceiveStock(scannedOrder);
                     setShowScanner(false);
                   }}
                   className="flex-1 py-3 bg-orange-500 hover:bg-orange-600 rounded-2xl text-[10px] font-black uppercase tracking-widest text-white transition-colors shadow-lg shadow-orange-500/20 flex items-center justify-center gap-2"

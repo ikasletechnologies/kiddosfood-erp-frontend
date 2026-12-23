@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   Play,
   Download,
+  Upload,
   ChevronDown,
   Eye,
 } from "lucide-react";
@@ -23,6 +24,8 @@ import { SlideOver } from "@/components/ui/SlideOver";
 import { clsx } from "clsx";
 import { recipesApi, rawMaterialsApi, productsApi, productsFullApi, productionApi, recipeImportsApi } from "@/lib/api";
 import RecipeExpensesEditor from "./RecipeExpensesEditor";
+import BulkImportModal from "@/components/common/BulkImportModal";
+import { RECIPE_IMPORT } from "@/lib/bulk-import";
 import RecipeFormulationView from "./RecipeFormulationView";
 import { RECIPE_FILTERS, RecipeFilter, matchesRecipeFilter, matchesRecipeSearch } from "@/lib/recipe-master-filter";
 import { DEFAULT_CATEGORIES, DEFAULT_RECIPE_EXPENSES, ExpenseCategory, RecipeExpenseDraft, draftsFrom, expenseSummary, expensesPayloadFrom } from "@/lib/recipe-expenses";
@@ -125,6 +128,7 @@ export default function RecipeMasterTab() {
   const [importsLoading, setImportsLoading] = useState(true);
   const [importsError, setImportsError] = useState(false);
   const [importHistoryRecipe, setImportHistoryRecipe] = useState<any | null>(null);
+  const [showExcelImport, setShowExcelImport] = useState(false);
 
   const [isAddingMaterial, setIsAddingMaterial] = useState(false);
   const [materialRowIdx, setMaterialRowIdx] = useState<number | null>(null);
@@ -533,6 +537,13 @@ export default function RecipeMasterTab() {
               <RefreshCw size={14} className={clsx(loading && "animate-spin")} />
             </button>
             <button
+              onClick={() => setShowExcelImport(true)}
+              className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-gray-50 dark:hover:bg-white/10 text-gray-700 dark:text-slate-200 px-3.5 py-2 rounded-lg font-semibold text-xs transition-colors whitespace-nowrap"
+            >
+              <Upload size={14} />
+              <span>Import Excel</span>
+            </button>
+            <button
               onClick={openCreate}
               className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 bg-[#f58220] hover:bg-[#e8740e] text-white px-3.5 py-2 rounded-lg font-semibold text-xs transition-colors shadow-sm whitespace-nowrap"
             >
@@ -542,6 +553,8 @@ export default function RecipeMasterTab() {
           </div>
         </div>
       </div>
+
+      {showExcelImport && <BulkImportModal spec={RECIPE_IMPORT} onClose={() => setShowExcelImport(false)} onImported={fetchAll} />}
 
       {/* ── Recipe List ── */}
       {loading ? (

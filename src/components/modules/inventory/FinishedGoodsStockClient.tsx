@@ -6,19 +6,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
 import {
-  Package, Search, RefreshCw, Send, Building2,
-  Clock, Truck, CheckCircle2, AlertTriangle, ExternalLink,
-  Layers, Filter, Eye, LayoutGrid, List, ArrowRight, ShieldCheck,
-  Upload, Download, Edit2, UploadCloud, Loader2, Maximize2, X, PackageX, ChevronRight
+  Package, Search, RefreshCw, Send, Building2, CheckCircle2, Filter, Upload, Download, Edit2, UploadCloud, Loader2, X, ChevronRight
 } from "lucide-react";
 import { clsx } from "clsx";
-import api, {
+import {
   productsFullApi, franchiseProductRequestsApi,
   franchiseOrdersApi, franchiseApi, rawMaterialsApi, InventoryDemandItem, recallApi, lotPricingApi
 } from "@/lib/api";
 import { formatINR, SKU_PRICE_FIELDS } from "@/lib/lot-pricing";
 import { toast } from "react-hot-toast";
-import InventoryMetricCard from "./InventoryMetricCard";
+import FinishedGoodsSummary, { StockFilter } from "./FinishedGoodsSummary";
 import ProductDemandDrawer from "./ProductDemandDrawer";
 import BranchStockDrawer from "./BranchStockDrawer";
 import MinimizedImportWidget from "./MinimizedImportWidget";
@@ -94,6 +91,16 @@ function summarizeStock(matchedItems: any[], franchises: any[]) {
     hqMinimumStock: hqItems[0]?.minimumStock as number | undefined,
   };
 }
+
+type SortKey = "STOCK_HIGH" | "STOCK_LOW" | "NAME" | "DEMAND";
+const PAGE_SIZE = 25;
+const PRICE_LABELS: Record<string, string> = {
+  customerPrice: "Customer", dealerPrice: "Dealer", franchisePrice: "Local Franchise", upcountryFranchisePrice: "Upcountry Franchise",
+};
+/** Cells stack as "label … value" on a phone and become normal columns from md up. */
+const CELL = "flex items-center justify-between gap-4 px-4 py-1.5 md:table-cell md:px-3 md:py-3 md:align-middle";
+const CELL_LABEL = "text-xs text-slate-500 md:hidden";
+const ROW_BUTTON = "inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-transparent dark:text-slate-200";
 
 export default function FinishedGoodsStockClient() {
   const router = useRouter();
@@ -183,54 +190,6 @@ export default function FinishedGoodsStockClient() {
     router.push(`/products/add?${params.toString()}`);
   };
 
-  const [linkItem, setLinkItem] = useState<InventoryDemandItem | null>(null);
-  const [productListForLink, setProductListForLink] = useState<any[]>([]);
-  const [selectedLinkProductId, setSelectedLinkProductId] = useState<string>("");
-  const [linking, setLinking] = useState(false);
-
-  const openLinkModal = async (item: InventoryDemandItem) => {
-    setLinkItem(item);
-    setSelectedLinkProductId("");
-    try {
-      const res = await productsFullApi.getAll();
-      const list = Array.isArray(res?.data) ? res.data : [];
-      setProductListForLink(list);
-    } catch (e) {
-      toast.error("Failed to load catalog products");
-    }
-  };
-
-  const handleConfirmLink = async () => {
-    if (!linkItem || !selectedLinkProductId) {
-      toast.error("Please select a Product to link");
-      return;
-    }
-    const prod = productListForLink.find(p => p.id === selectedLinkProductId);
-    if (prod && prod.sku && linkItem.sku && prod.sku.toUpperCase() !== linkItem.sku.toUpperCase()) {
-      toast.error(`Cannot link these products because their SKUs are different.\nInventory SKU: ${linkItem.sku}\nProduct SKU: ${prod.sku}\nCreate a Product using the existing inventory SKU (${linkItem.sku}) instead, or select a Product with the same SKU.`, { duration: 6000 });
-      return;
-    }
-    const hqItemId = linkItem.hqInventoryItemId;
-    if (!hqItemId) {
-      toast.error("HQ inventory record not found for this item");
-      return;
-    }
-    setLinking(true);
-    try {
-      await api.post("/api/products/link", {
-        inventoryItemId: hqItemId,
-        productId: selectedLinkProductId,
-      });
-      toast.success("Successfully linked Product to Inventory Item!");
-      setLinkItem(null);
-      fetchDemandData();
-    } catch (e: any) {
-      toast.error(e?.response?.data?.error || "Failed to link product");
-    } finally {
-      setLinking(false);
-    }
-  };
-
   const [demandItems, setDemandItems] = useState<InventoryDemandItem[]>([]);
   // Recall-quarantined HQ stock per SKU. HQ Available is physical stock, so
   // it still includes these units — they're shown separately as not saleable.
@@ -268,11 +227,10 @@ export default function FinishedGoodsStockClient() {
   const pricingOf = (sku?: string) => (sku ? pricingBySku[sku.toUpperCase()] || null : null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
-  const [demandFilter, setDemandFilter] = useState<
-    "ALL" | "IN_STOCK" | "OUT_OF_STOCK" | "LOW_STOCK" | "RESERVED" | "IN_TRANSIT" | "PENDING_DEMAND"
-  >("ALL");
-  const [catalogFilter, setCatalogFilter] = useState<"ALL" | "SELLABLE">("ALL");
-  const [viewMode, setViewMode] = useState<"GRID" | "TABLE">("TABLE");
+  const [demandFilter, setDemandFilter] = useState<StockFilter>("ALL");
+  const [sortBy, setSortBy] = useState<SortKey>("STOCK_HIGH");
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [searchTerm, demandFilter, sortBy]);
 
   // Drawer States
   const [selectedDemandProduct, setSelectedDemandProduct] = useState<InventoryDemandItem | null>(null);
@@ -308,7 +266,7 @@ export default function FinishedGoodsStockClient() {
   const bulkImportButton = (
     <button
               onClick={() => setShowImportModal(true)}
-              className="flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-orange-600 text-white text-xs font-bold shadow-sm hover:bg-orange-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="flex h-10 items-center justify-center gap-2 px-4 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 transition-colors cursor-pointer whitespace-nowrap dark:border-white/10 dark:bg-card dark:text-slate-200"
             >
               <Upload size={14} className="shrink-0" />
               <span className="hidden sm:inline">Bulk Import (Excel)</span>
@@ -658,20 +616,26 @@ export default function FinishedGoodsStockClient() {
       matchDemand = item.inTransitStock > 0;
     } else if (demandFilter === "PENDING_DEMAND") {
       matchDemand = item.pendingDemandQuantity > 0;
+    } else if (demandFilter === "APPROVED") {
+      matchDemand = item.approvedDemandQuantity > 0;
     }
 
-    const matchCatalog = catalogFilter === "SELLABLE" ? !isUncatalogued(item) : true;
-
-    return matchSearch && matchDemand && matchCatalog;
+    return matchSearch && matchDemand;
   });
 
-  // Aggregated Stats for Strip — different finished goods are tracked in
-  // different units (KG, PACKET, ...), so a plain sum across all products
-  // (e.g. "97 KG" + "10 PACKET" = a meaningless "107") is wrong, and even
-  // joining them into one string ("97 KG + 10 PACKET") reads as a single
-  // combined value. Each total is kept as a per-unit breakdown and rendered
-  // as separate stacked lines instead.
-  const sumByUnit = (getQty: (item: InventoryDemandItem) => number): Map<string, number> => {
+  const sorted = [...filtered].sort((a, b) =>
+    (sortBy === "STOCK_HIGH" ? b.hqAvailableStock - a.hqAvailableStock
+      : sortBy === "STOCK_LOW" ? a.hqAvailableStock - b.hqAvailableStock
+      : sortBy === "DEMAND" ? b.pendingDemandQuantity - a.pendingDemandQuantity
+      : 0) || a.productName.localeCompare(b.productName) || a.sku.localeCompare(b.sku, undefined, { numeric: true }));
+  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const visible = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const isFiltered = !!searchTerm.trim() || demandFilter !== "ALL";
+
+  // Products are counted in different units (KG, PC, ...), so totals are kept
+  // per unit ("97 KG, 10 PC") and never added together.
+  const totalByUnit = (getQty: (item: InventoryDemandItem) => number): string => {
     const map = new Map<string, number>();
     demandItems.forEach((item) => {
       const qty = getQty(item);
@@ -679,564 +643,232 @@ export default function FinishedGoodsStockClient() {
       const unit = (item.unit || "UNIT").toUpperCase();
       map.set(unit, (map.get(unit) || 0) + qty);
     });
-    return map;
+    return Array.from(map.entries()).map(([unit, qty]) => `${qty.toLocaleString("en-IN")} ${unit}`).join(", ") || "0";
   };
-  const renderByUnit = (map: Map<string, number>): React.ReactNode => {
-    if (map.size === 0) return "0";
-    const stacked = map.size > 1;
-    return (
-      <div className="space-y-0.5">
-        {Array.from(map.entries()).map(([unit, qty]) => (
-          <div key={unit} className={stacked ? "text-lg leading-tight" : undefined}>
-            {qty.toLocaleString()}{" "}
-            <span className="text-xs font-semibold opacity-70">{unit}</span>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
-  const hqAvailableByUnit = sumByUnit((i) => i.hqAvailableStock);
-  const pendingByUnit = sumByUnit((i) => i.pendingDemandQuantity);
-  const readySkuCount = demandItems.filter((i) => i.hqAvailableStock > 0).length;
 
   // There are no branches yet — Stock Hub stays HQ-focused until a real
   // branch/stock-transfer scenario actually produces branch stock. Keyed off
   // real data (not a franchise count or a manual flag) so this self-reveals
   // the moment a transfer lands, with no further code change needed.
   const hasAnyBranchHoldings = demandItems.some((i) => i.totalFranchiseAvailableStock > 0);
-  const stats = {
-    totalProducts: demandItems.length,
-    hqAvailableNode: renderByUnit(hqAvailableByUnit),
-    reservedNode: renderByUnit(sumByUnit((i) => i.hqReservedStock)),
-    inTransitNode: renderByUnit(sumByUnit((i) => i.inTransitStock)),
-    pendingNode: renderByUnit(pendingByUnit),
-    approvedNode: renderByUnit(sumByUnit((i) => i.approvedDemandQuantity)),
-    hasPendingDemand: pendingByUnit.size > 0,
-    readySkuCount,
-    outOfStockCount: demandItems.filter(isOutOfStock).length,
-    lowStockCount: demandItems.filter(isLowStock).length,
-  };
+  const columnCount = 5 + (pricingShowCost ? 1 : 0) + (hasAnyBranchHoldings ? 1 : 0);
 
   return (
-    <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-500 w-full min-w-0">
+    <div className="space-y-4 sm:space-y-5 animate-in fade-in duration-500 w-full min-w-0">
       <FinishedGoodsLowStockNotice />
-      {/* Top Metric Cards Strip */}
-      {/* 8 cards → two rows of 4 on desktop (was 6 across). */}
-      <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 w-full min-w-0">
-        <InventoryMetricCard
-          label="Total Finished Goods"
-          value={`${stats.totalProducts} SKU${stats.totalProducts === 1 ? "" : "s"}`}
-          subtext="Catalog + packaged variants"
-          icon={Package}
-          colorTheme="slate"
-          onClick={() => setDemandFilter("ALL")}
-        />
-        <InventoryMetricCard
-          label="HQ Available Stock"
-          value={stats.hqAvailableNode}
-          subtext={`${stats.readySkuCount} SKU${stats.readySkuCount === 1 ? "" : "s"} ready`}
-          icon={Layers}
-          colorTheme="emerald"
-          onClick={() => setDemandFilter("IN_STOCK")}
-        />
-        <InventoryMetricCard
-          label="Out of Stock"
-          value={`${stats.outOfStockCount} SKU${stats.outOfStockCount === 1 ? "" : "s"}`}
-          subtext="Nothing available at HQ"
-          icon={PackageX}
-          colorTheme="rose"
-          onClick={() => setDemandFilter("OUT_OF_STOCK")}
-        />
-        <InventoryMetricCard
-          label="Low Stock"
-          value={threshold === null ? '—' : `${stats.lowStockCount} SKU${stats.lowStockCount === 1 ? "" : "s"}`}
-          subtext={threshold === null ? 'Loading global stock setting...' : `Low Stock Alert: ≤ ${threshold} PC`}
-          icon={AlertTriangle}
-          colorTheme="amber"
-          badge={stats.lowStockCount > 0 ? "Reorder" : undefined}
-          onClick={() => { if (threshold !== null) setDemandFilter("LOW_STOCK"); }}
-        />
-        <InventoryMetricCard
-          label="HQ Reserved Stock"
-          value={stats.reservedNode}
-          subtext="Locked for processing"
-          icon={Clock}
-          colorTheme="purple"
-        />
-        <InventoryMetricCard
-          label="In-Transit Stock"
-          value={stats.inTransitNode}
-          subtext="On road to branches"
-          icon={Truck}
-          colorTheme="indigo"
-        />
-        <InventoryMetricCard
-          label="Pending Demand"
-          value={stats.pendingNode}
-          subtext="Awaiting HQ approval"
-          icon={Send}
-          colorTheme="amber"
-          badge={stats.hasPendingDemand ? "Active Demand" : undefined}
-        />
-        <InventoryMetricCard
-          label="Approved Orders"
-          value={stats.approvedNode}
-          subtext="Ready for processing"
-          icon={CheckCircle2}
-          colorTheme="blue"
-        />
-      </div>
+      <FinishedGoodsSummary
+        filter={demandFilter}
+        onFilter={setDemandFilter}
+        threshold={threshold}
+        loading={loading}
+        counts={{
+          all: demandItems.length,
+          inStock: threshold === null ? 0 : demandItems.filter((i) => finishedGoodsStockStatus(i.hqAvailableStock, threshold) === "IN_STOCK").length,
+          low: demandItems.filter(isLowStock).length,
+          out: demandItems.filter(isOutOfStock).length,
+        }}
+        hqStock={totalByUnit((i) => i.hqAvailableStock)}
+        reserved={totalByUnit((i) => i.hqReservedStock)}
+        inTransit={totalByUnit((i) => i.inTransitStock)}
+        pending={totalByUnit((i) => i.pendingDemandQuantity)}
+        approved={totalByUnit((i) => i.approvedDemandQuantity)}
+      />
 
-      {/* ── Toolbar: Search, Filters & View Toggle ── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-[#0A0D14] p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm w-full min-w-0">
-        {/* Search */}
-        <div className="flex items-center gap-2.5 px-3.5 sm:px-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-full lg:w-80 shadow-sm">
-          <Search size={15} className="text-slate-400 shrink-0" />
-          <input aria-label="Search by Product Name or SKU"
+      {/* ── Search, sort and refresh ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full min-w-0">
+        <div className="relative flex-1 min-w-0">
+          <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          <input
+            aria-label="Search by Product Name or SKU"
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by Product Name or SKU..."
-            className="bg-transparent text-xs font-medium text-slate-700 dark:text-zinc-300 outline-none w-full placeholder:text-slate-400"
+            placeholder="Search product name or SKU"
+            className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-10 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-orange-500 dark:border-white/10 dark:bg-card dark:text-slate-100"
           />
           {searchTerm && (
-            <X
-              size={14}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 cursor-pointer hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-              onClick={() => setSearchTerm("")}
-            />
+            <button type="button" aria-label="Clear search" onClick={() => setSearchTerm("")} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
+              <X size={16} />
+            </button>
           )}
         </div>
-
-        {/* Demand Filter Buttons & View Switcher */}
-        <div className="flex items-center gap-2 flex-wrap justify-between lg:justify-end w-full lg:w-auto min-w-0">
-          {/* <div className="flex bg-slate-50 dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 shrink-0">
-            {[
-              { id: "ALL", label: "All" },
-              { id: "SELLABLE", label: "Sellable" },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setCatalogFilter(f.id as any)}
-                className={clsx(
-                  "px-3 sm:px-4 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold uppercase tracking-wider transition-all whitespace-nowrap",
-                  catalogFilter === f.id
-                    ? "bg-white dark:bg-card text-orange-500 shadow-sm font-black"
-                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                )}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div> */}
-
-          <div className="flex bg-slate-50 dark:bg-slate-900 p-1 rounded-lg border border-slate-200 dark:border-slate-800 overflow-x-auto custom-scrollbar max-w-full">
-            {[
-              { id: "ALL", label: "All Finished Goods" },
-              { id: "IN_STOCK", label: "In Stock" },
-              { id: "OUT_OF_STOCK", label: "Out of Stock" },
-              { id: "LOW_STOCK", label: "Low Stock" },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setDemandFilter(f.id as any)}
-                className={clsx(
-                  "px-3 sm:px-4 py-1.5 rounded-md text-xs font-semibold uppercase tracking-wider transition-all whitespace-nowrap shrink-0",
-                  demandFilter === f.id
-                    ? "bg-white dark:bg-card text-orange-500 shadow-sm"
-                    : "text-slate-450 hover:text-slate-805 dark:hover:text-slate-200"
-                )}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {/* View Mode Switcher */}
-            {/* <div className="flex bg-slate-50 dark:bg-slate-900 p-1 rounded-lg border border-slate-200 dark:border-slate-800">
-              {/* {/* <button
-                onClick={() => setViewMode("GRID")}
-                className={clsx(
-                  "p-2 rounded-md text-slate-400 transition-all",
-                  viewMode === "GRID" ? "bg-white dark:bg-card text-orange-500 shadow-sm" : "hover:text-slate-650"
-                )}
-                title="Grid Cards View"
-              > 
-              <LayoutGrid size={16} />
-            </button> 
-              <button
-                onClick={() => setViewMode("TABLE")}
-                className={clsx(
-                  "p-2 rounded-md text-slate-400 transition-all",
-                  viewMode === "TABLE" ? "bg-white dark:bg-card text-orange-500 shadow-sm" : "hover:text-slate-650"
-                )}
-                title="Dense Ledger Table View"
-              >
-                <List size={16} />
-              </button>
-            </div> */}
-
-            {/* Bulk Import */}
-            <input ref={importFileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleImportFileSelect} />
-            {importActionTarget ? createPortal(bulkImportButton, importActionTarget) : bulkImportButton}
-
-            {/* Refresh Button */}
-            <button
-              onClick={fetchDemandData}
-              className="p-2 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-lg text-gray-400 hover:text-orange-500 transition-colors shrink-0"
-              title="Refresh Data"
-            >
-              <RefreshCw size={16} className={clsx(loading && "animate-spin text-orange-500")} />
-            </button>
-          </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <select
+            aria-label="Sort products"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortKey)}
+            className="h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-orange-500 dark:border-white/10 dark:bg-card dark:text-slate-200"
+          >
+            <option value="STOCK_HIGH">Most stock first</option>
+            <option value="STOCK_LOW">Least stock first</option>
+            <option value="DEMAND">Most branch orders first</option>
+            <option value="NAME">Name A to Z</option>
+          </select>
+          <input ref={importFileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleImportFileSelect} />
+          {importActionTarget ? createPortal(bulkImportButton, importActionTarget) : bulkImportButton}
+          <button
+            type="button"
+            onClick={fetchDemandData}
+            aria-label="Refresh"
+            title="Refresh"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:text-orange-500 dark:border-white/10 dark:bg-card"
+          >
+            <RefreshCw size={17} className={clsx(loading && "animate-spin text-orange-500")} />
+          </button>
         </div>
       </div>
 
-      {/* ── View 1: Super Admin Finished Goods Product Cards (Exact User Requirement) ── */}
-      {
-        viewMode === "GRID" && (
-          <div>
-            {loading ? (
-              <div className="py-24 text-center text-slate-400 font-bold text-xs animate-pulse">
-                Syncing Finished Goods Demand & Inventory Hub...
-              </div>
-            ) : filtered.length === 0 ? (
-              <div className="py-20 text-center bg-white dark:bg-card rounded-[2.5rem] border border-slate-100 dark:border-white/5 p-8 space-y-3">
-                <Package size={48} strokeWidth={1} className="mx-auto text-slate-300" />
-                <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No matching finished goods found</p>
-                <p className="text-xs text-slate-400">Try adjusting your search query or filters.</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filtered.map((item) => {
-                  const hasPending = item.pendingDemandQuantity > 0;
-                  const firstPendingRecord = item.demandRecords.find((r) => r.status === "PENDING");
-                  return (
-                    <div
-                      key={item.productId}
-                      className="bg-white dark:bg-[#0A0D14] border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-4"
-                    >
-                      <div>
-                        <div className="flex items-start justify-between gap-3 mb-4">
-                          <div className={clsx(
-                            "w-14 h-14 rounded-2xl flex items-center justify-center font-black text-xl shrink-0",
-                            isUncatalogued(item) ? "bg-amber-500/10 text-amber-500" : "bg-orange-500/10 text-orange-500"
-                          )}>
-                            <Package size={28} />
-                          </div>
-                          {isUncatalogued(item) ? (
-                            <span className="text-[9px] font-black uppercase px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 tracking-wider">
-                              Needs Catalog Setup
-                            </span>
-                          ) : (
-                            <span className="text-[9px] font-black uppercase px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 tracking-wider">
-                              AUTOMATED SYNC
-                            </span>
-                          )}
-                        </div>
-                        <div>
-                          <h3 className="text-base font-bold text-slate-905 dark:text-white leading-tight">
-                            {item.productName}
-                          </h3>
-                          {variantLabel(item) && <p className="text-xs font-bold text-orange-600 dark:text-orange-400 uppercase mt-0.5">{variantLabel(item)}</p>}
-                          <FinishedGoodsStockBadge available={item.hqAvailableStock} />
-                          <p className="text-xs font-mono text-slate-400 mt-1 uppercase tracking-wider">
-                            SKU: {item.sku || "N/A"} · UNIT: <strong>{item.unit}</strong>
-                          </p>
-                        </div>
-                        <div className="mt-5 space-y-2.5">
-                          {hasAnyBranchHoldings && (
-                            <div className="flex items-center justify-between text-xs py-1 border-b border-slate-50 dark:border-white/[0.03]">
-                              <span className="text-slate-400 font-bold">Current Branch Stock:</span>
-                              <span className="font-black text-slate-900 dark:text-white">
-                                {item.totalFranchiseAvailableStock} {item.unit}
-                              </span>
-                            </div>
-                          )}
-                          <div className="grid grid-cols-3 gap-2 pt-1 text-center">
-                            <div className="p-2 bg-slate-50 dark:bg-slate-900 rounded-lg">
-                              <p className="text-[9px] font-semibold text-slate-500 uppercase">HQ Available</p>
-                              <p className="text-sm font-bold text-slate-800 dark:text-white mt-0.5">
-                                {item.hqAvailableStock}
-                              </p>
-                              {quarantinedOf(item.sku) > 0 && (
-                                <p className="text-[9px] font-bold text-rose-600 dark:text-rose-400">incl. {quarantinedOf(item.sku)} quarantined</p>
-                              )}
-                            </div>
-                            <div className="p-2 bg-purple-50 dark:bg-purple-950/20 rounded-lg border border-purple-100 dark:border-purple-900/30">
-                              <p className="text-[9px] font-semibold text-purple-600 dark:text-purple-400 uppercase">Reserved</p>
-                              <p className="text-sm font-bold text-purple-600 dark:text-purple-400 mt-0.5">
-                                {item.hqReservedStock}
-                              </p>
-                            </div>
-                            <div className="p-2 bg-indigo-50 dark:bg-indigo-950/20 rounded-lg border border-indigo-100 dark:border-indigo-900/30">
-                              <p className="text-[9px] font-semibold text-indigo-600 dark:text-indigo-400 uppercase">In-Transit</p>
-                              <p className="text-sm font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
-                                {item.inTransitStock}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="mt-5 pt-4 border-t border-slate-100 dark:border-white/5 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-black text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                              <Send size={13} className="text-amber-500" /> Pending Franchise Demand:
-                            </span>
-                            <span className={clsx("text-xs font-black px-2.5 py-0.5 rounded-lg", hasPending ? "bg-amber-50 text-amber-600 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-800/40" : "text-slate-400")}>
-                              {item.pendingDemandQuantity} {item.unit}
-                            </span>
-                          </div>
-                          {firstPendingRecord ? (
-                            <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1.5 text-xs">
-                              <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-white">
-                                <span>{firstPendingRecord.referenceNumber}</span>
-                                <span className="text-[10px] font-bold text-amber-600 bg-amber-50 dark:bg-amber-950/30 px-2 py-0.5 rounded-md">
-                                  {firstPendingRecord.status}
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                                <span>{firstPendingRecord.franchiseName}</span>
-                                <span>{firstPendingRecord.quantity} {item.unit}</span>
-                              </div>
-                            </div>
-                          ) : (
-                            <p className="text-[11px] text-slate-400 italic">No pending requests awaiting review.</p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="pt-4 border-t border-slate-100 dark:border-white/5 space-y-2">
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() => setSelectedDemandProduct(item)}
-                            className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold rounded-lg transition-colors"
-                          >
-                            <Send size={14} /> Review Request ({item.demandRecords.length})
-                          </button>
-                          {hasAnyBranchHoldings && (
-                            <button
-                              onClick={() => setSelectedBranchProduct(item)}
-                              className="px-3 py-2 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-semibold transition-colors"
-                              title="View Multi-Branch Stock Holdings"
-                            >
-                              <Building2 size={15} />
-                            </button>
-                          )}
-                          {isUncatalogued(item) ? (
-                            <>
-                              <button
-                                onClick={() => openLinkModal(item)}
-                                className="px-2.5 py-2 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold transition-colors"
-                                title="Link this inventory item to an existing Product catalog entry with matching SKU"
-                              >
-                                Link Existing
-                              </button>
-                              <button
-                                onClick={() => goToCreateProduct(item)}
-                                className="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold transition-colors"
-                                title="Add this inventory item to the Product catalog so it becomes sellable in POS"
-                              >
-                                Create Product
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              onClick={() => openEditPage(item)}
-                              disabled={!isEditable(item) || creatingItemId === item.productId}
-                              className="px-3 py-2 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-600 dark:text-slate-300 rounded-lg text-xs font-semibold transition-colors"
-                            >
-                              {creatingItemId === item.productId ? <RefreshCw size={15} className="animate-spin" /> : <Edit2 size={15} />}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )
-      }
-
-      {/* ── View 2: Dense Ledger Table View ── */}
-      {
-        viewMode === "TABLE" && (
-          <div className="bg-white dark:bg-card border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden w-full min-w-0">
-            <div className="overflow-x-auto custom-scrollbar w-full max-w-full">
-              <table className="w-full text-left table-auto min-w-[760px]">
-                <thead className="bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 text-slate-500 text-[11px] sm:text-xs font-semibold uppercase tracking-wider whitespace-nowrap">
-                  <tr>
-                    <th className="px-4 sm:px-6 py-3.5 sm:py-4">Finished Product Specification</th>
-                    <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">HQ Available</th>
-                    <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">HQ Reserved</th>
-                    <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">In-Transit</th>
-                    <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-right">Selling Price (C · D · LF · UF)</th>
-                    {pricingShowCost && <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-right">Inventory Value</th>}
-                    {hasAnyBranchHoldings && <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">Branch Holdings</th>}
-                    <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-right">Franchise Demand</th>
-                    <th className="w-[70px] px-4 sm:px-6 py-3.5 sm:py-4 text-right">Edit</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                  {filtered.map((item) => {
-                    const lotsOpen = expandedLotsId === item.productId;
-                    return (
-                    <React.Fragment key={item.productId}>
-                    <tr className={clsx("group hover:bg-slate-50/50 dark:hover:bg-white/[0.02] transition-all", lotsOpen && "bg-orange-50/40 dark:bg-orange-500/5")}>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          {item.sku && !isUncatalogued(item) ? (
-                            <button
-                              type="button"
-                              onClick={() => setExpandedLotsId(lotsOpen ? null : item.productId)}
-                              title={lotsOpen ? "Hide production lots" : "Show production lots"}
-                              aria-expanded={lotsOpen}
-                              className="-ml-2 p-1 rounded hover:bg-slate-100 dark:hover:bg-white/5"
-                            >
-                              <ChevronRight size={14} className={clsx("text-slate-400 transition-transform", lotsOpen && "rotate-90 text-orange-500")} />
-                            </button>
-                          ) : <span className="w-[22px] -ml-2 shrink-0" />}
-                          <div className={clsx(
-                            "w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0",
-                            isUncatalogued(item) ? "bg-amber-500/10 text-amber-500" : "bg-orange-500/10 text-orange-500"
-                          )}>
-                            <Package size={16} />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <p className="font-semibold text-slate-800 dark:text-white uppercase truncate">
-                                {item.productName}
-                              </p>
-                              {isUncatalogued(item) && (
-                                <span className="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
-                                  Needs Catalog Setup
-                                </span>
-                              )}
-                            </div>
-                            {variantLabel(item) && <p className="text-[11px] font-bold text-orange-600 dark:text-orange-400 uppercase">{variantLabel(item)}</p>}
-                            <p className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">
-                              SKU: {item.sku || "N/A"} · Unit: {item.unit}
-                            </p>
-                            <FinishedGoodsStockBadge available={item.hqAvailableStock} />
-                            {isUncatalogued(item) && (
-                              <p className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 mt-0.5">
-                                Not available in POS — no Product catalog entry
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-4 text-center font-bold text-slate-800 dark:text-white">
-                        {item.hqAvailableStock} <span className="text-[10px] text-slate-450 font-normal">{item.unit}</span>
-                        {quarantinedOf(item.sku) > 0 && (
-                          <span className="block text-[10px] font-bold text-rose-600 dark:text-rose-400" title="Blocked by a batch recall — not saleable">
-                            incl. {quarantinedOf(item.sku)} quarantined
-                          </span>
+      {/* ── Product list ── */}
+      <div className="bg-white dark:bg-card border border-slate-200 dark:border-white/10 rounded-2xl overflow-hidden w-full min-w-0">
+        <div className="overflow-x-auto custom-scrollbar w-full max-w-full">
+          <table className="block md:table w-full text-left text-sm">
+            <thead className="hidden md:table-header-group bg-slate-50 dark:bg-white/5 border-b border-slate-200 dark:border-white/10 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Product</th>
+                <th className="px-3 py-3 font-semibold">HQ stock</th>
+                <th className="px-3 py-3 font-semibold">Selling price (without GST)</th>
+                {pricingShowCost && <th className="px-3 py-3 font-semibold text-right">Stock value</th>}
+                {hasAnyBranchHoldings && <th className="px-3 py-3 font-semibold">Branch stock</th>}
+                <th className="px-3 py-3 font-semibold">Branch orders</th>
+                <th className="px-4 py-3"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody className="block md:table-row-group divide-y divide-slate-100 dark:divide-white/5">
+              {visible.length === 0 && (
+                <tr className="block md:table-row">
+                  <td colSpan={columnCount} className="block md:table-cell px-4 py-16 text-center text-slate-500">
+                    {loading ? (
+                      <span role="status" className="inline-flex items-center gap-2"><Loader2 size={17} className="animate-spin" /> Loading products...</span>
+                    ) : (
+                      <>
+                        <Package size={36} strokeWidth={1.25} className="mx-auto mb-2 text-slate-300" />
+                        <p className="font-medium text-slate-700 dark:text-slate-200">{isFiltered ? "No products match" : "No finished goods yet"}</p>
+                        {isFiltered && (
+                          <button type="button" onClick={() => { setSearchTerm(""); setDemandFilter("ALL"); }} className="mt-2 text-sm font-semibold text-orange-600 hover:underline">Show all products</button>
                         )}
+                      </>
+                    )}
+                  </td>
+                </tr>
+              )}
+              {visible.map((item) => {
+                const lotsOpen = expandedLotsId === item.productId;
+                const hasLots = !!item.sku && !isUncatalogued(item);
+                const quarantined = quarantinedOf(item.sku);
+                const price = pricingOf(item.sku);
+                return (
+                  <React.Fragment key={item.productId}>
+                    <tr className={clsx("block py-2 md:table-row md:py-0 hover:bg-slate-50 dark:hover:bg-white/[0.02] transition-colors", lotsOpen && "bg-orange-50/50 dark:bg-orange-500/5")}>
+                      <td className="block md:table-cell px-4 py-2 md:py-3 md:align-middle md:min-w-[150px]">
+                        <p className="font-semibold text-slate-900 dark:text-white">{item.productName}</p>
+                        {variantLabel(item) && <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">{variantLabel(item)}</p>}
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{item.sku || "No SKU"}</p>
+                        {isUncatalogued(item) && <p className="mt-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">Cannot be sold yet: add it to Products first</p>}
                       </td>
 
-                      <td className="px-6 py-4 text-center font-bold text-purple-650 dark:text-purple-400">
-                        {item.hqReservedStock} <span className="text-[10px] font-normal">{item.unit}</span>
+                      <td className={CELL}>
+                        <span className={CELL_LABEL}>HQ stock</span>
+                        <div className="text-right md:text-left whitespace-nowrap">
+                          <p className="text-base font-bold tabular-nums text-slate-900 dark:text-white">{item.hqAvailableStock.toLocaleString("en-IN")} <span className="text-xs font-normal text-slate-500">{item.unit}</span></p>
+                          <FinishedGoodsStockBadge available={item.hqAvailableStock} />
+                          {quarantined > 0 && <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400" title="Blocked by a batch recall">{quarantined} {item.unit} blocked, not for sale</p>}
+                          {item.hqReservedStock > 0 && <p className="mt-1 text-xs text-slate-500">{item.hqReservedStock} {item.unit} reserved</p>}
+                          {item.inTransitStock > 0 && <p className="mt-1 text-xs text-slate-500">{item.inTransitStock} {item.unit} on the way</p>}
+                        </div>
                       </td>
 
-                      <td className="px-6 py-4 text-center font-bold text-indigo-650 dark:text-indigo-400">
-                        {item.inTransitStock} <span className="text-[10px] font-normal">{item.unit}</span>
-                      </td>
-
-                      <td className="px-6 py-4 text-right whitespace-nowrap">
-                        {(() => {
-                          const pr = pricingOf(item.sku);
-                          if (!pr) return <span className="text-slate-400">—</span>;
-                          return (
-                            <Link href="/sales/set-price" title="Customer · Dealer · Local Franchise · Upcountry Franchise (excl. GST) — edit in Set Price" className="hover:underline">
-                              {SKU_PRICE_FIELDS.filter((t) => t.selling).map((t, i) => (
-                                <span key={t.key} className={clsx("font-semibold", pr[t.key] != null ? "text-slate-800 dark:text-white" : "text-amber-600")}>
-                                  {i > 0 && <span className="text-slate-300"> · </span>}
-                                  {pr[t.key] != null ? formatINR(pr[t.key]) : "—"}
-                                </span>
-                              ))}
-                              {pr.pricingStatus !== "FULLY_PRICED" && <span className="block text-[10px] font-bold text-amber-600">Awaiting price</span>}
-                            </Link>
-                          );
-                        })()}
+                      <td className={CELL}>
+                        <span className={CELL_LABEL}>Price</span>
+                        {price ? (
+                          <Link href="/sales/set-price" title="Change in Set Price" className="group/price grid gap-y-0.5 text-xs md:max-w-[190px]">
+                            {SKU_PRICE_FIELDS.filter((t) => t.selling).map((t) => (
+                              <span key={t.key} className="flex justify-between gap-3 whitespace-nowrap">
+                                <span className="text-slate-500 dark:text-slate-400">{PRICE_LABELS[t.key] || t.label}</span>
+                                {price[t.key] != null
+                                  ? <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100 group-hover/price:underline">{formatINR(price[t.key])}</span>
+                                  : <span className="font-medium text-amber-700 dark:text-amber-400 group-hover/price:underline">Not set</span>}
+                              </span>
+                            ))}
+                          </Link>
+                        ) : <span className="text-slate-400">—</span>}
                       </td>
 
                       {pricingShowCost && (
-                        <td className="px-6 py-4 text-right whitespace-nowrap font-semibold text-slate-700 dark:text-slate-300">
-                          {pricingOf(item.sku)?.stockValue != null ? formatINR(pricingOf(item.sku).stockValue) : "—"}
+                        <td className={clsx(CELL, "md:text-right whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-300")}>
+                          <span className={CELL_LABEL}>Stock value</span>
+                          {price?.stockValue != null ? formatINR(price.stockValue) : "—"}
                         </td>
                       )}
 
                       {hasAnyBranchHoldings && (
-                        <td className="px-6 py-4 text-center">
-                          <button
-                            onClick={() => setSelectedBranchProduct(item)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-55 dark:bg-white/5 hover:bg-slate-100 rounded-lg text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors"
-                          >
-                            <Building2 size={13} className="text-slate-400" />
-                            {item.totalFranchiseAvailableStock} {item.unit}
-                          </button>
+                        <td className={CELL}>
+                          <span className={CELL_LABEL}>Branch stock</span>
+                          {item.totalFranchiseAvailableStock > 0 ? (
+                            <button type="button" onClick={() => setSelectedBranchProduct(item)} title="See which branch has it" className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-200">
+                              <Building2 size={14} className="text-slate-400" /> {item.totalFranchiseAvailableStock} {item.unit}
+                            </button>
+                          ) : <span className="px-2 text-slate-400">—</span>}
                         </td>
                       )}
 
-                      <td className="px-6 py-4 text-right">
+                      <td className={CELL}>
+                        <span className={CELL_LABEL}>Branch orders</span>
                         {item.pendingDemandQuantity > 0 ? (
-                          <button
-                            onClick={() => setSelectedDemandProduct(item)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 text-amber-600 border border-amber-200 dark:border-amber-800/40 rounded-lg text-xs font-semibold transition-all shadow-sm"
-                          >
-                            <Send size={13} /> {item.pendingDemandQuantity} {item.unit} ({item.pendingRequestCount})
+                          <button type="button" onClick={() => setSelectedDemandProduct(item)} className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-3 text-sm font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+                            <Send size={14} /> {item.pendingDemandQuantity} {item.unit} waiting
                           </button>
-                        ) : (
-                          <button
-                            onClick={() => setSelectedDemandProduct(item)}
-                            className="text-xs font-semibold text-slate-400 hover:text-slate-650"
-                          >
-                            View Demand ({item.demandRecords.length})
+                        ) : item.demandRecords.length > 0 ? (
+                          <button type="button" onClick={() => setSelectedDemandProduct(item)} className="min-h-9 whitespace-nowrap rounded-lg px-2 text-sm font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-200">
+                            View {item.demandRecords.length} {item.demandRecords.length === 1 ? "order" : "orders"}
                           </button>
-                        )}
+                        ) : <span className="px-2 text-slate-400">None</span>}
                       </td>
 
-                      <td className="px-6 py-4 text-right">
-                        {isUncatalogued(item) ? (
-                          <button
-                            onClick={() => goToCreateProduct(item)}
-                            title="Add this inventory item to the Product catalog so it becomes sellable in POS"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 rounded-lg text-white font-semibold text-[11px] uppercase tracking-wide transition-colors"
-                          >
-                            Create Product
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => openEditPage(item)}
-                            disabled={!isEditable(item) || creatingItemId === item.productId}
-                            title={item.hqInventoryItemId ? "Edit Item" : isEditable(item) ? "Edit Item Master (creates the stock record)" : "No HQ inventory record to edit"}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg text-slate-600 dark:text-slate-300 font-semibold transition-colors"
-                          >
-                            {creatingItemId === item.productId ? <RefreshCw size={12} className="animate-spin" /> : <Edit2 size={12} />}
-                          </button>
-                        )}
+                      <td className="block md:table-cell px-4 py-2 md:py-3.5 md:align-middle">
+                        <div className="flex items-center gap-2 md:flex-col md:items-stretch 2xl:flex-row 2xl:items-center 2xl:justify-end">
+                          {hasLots && (
+                            <button type="button" aria-expanded={lotsOpen} onClick={() => setExpandedLotsId(lotsOpen ? null : item.productId)} className={ROW_BUTTON}>
+                              Lots <ChevronRight size={14} className={clsx("transition-transform", lotsOpen && "rotate-90")} />
+                            </button>
+                          )}
+                          {isUncatalogued(item) ? (
+                            <button type="button" onClick={() => goToCreateProduct(item)} title="Add this item to Products so it can be sold" className="inline-flex min-h-9 items-center whitespace-nowrap rounded-lg bg-orange-600 px-3 text-sm font-semibold text-white hover:bg-orange-700">
+                              Create Product
+                            </button>
+                          ) : (
+                            <button type="button" onClick={() => openEditPage(item)} disabled={!isEditable(item) || creatingItemId === item.productId} className={ROW_BUTTON}>
+                              {creatingItemId === item.productId ? <RefreshCw size={14} className="animate-spin" /> : <Edit2 size={14} />} Edit
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                     {lotsOpen && item.sku && (
-                      <tr>
-                        <td colSpan={(hasAnyBranchHoldings ? 8 : 7) + (pricingShowCost ? 1 : 0)} className="p-0">
+                      <tr className="block md:table-row">
+                        <td colSpan={columnCount} className="block md:table-cell p-0">
                           <FinishedGoodsLotsPanel sku={item.sku} unit={item.unit} prices={pricingOf(item.sku)} />
                         </td>
                       </tr>
                     )}
-                    </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {sorted.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-white/10 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
+            <span>Showing {(currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, sorted.length)} of {sorted.length}</span>
+            {pageCount > 1 && (
+              <span className="flex items-center gap-2">
+                <button type="button" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1} className={ROW_BUTTON}>Previous</button>
+                <span className="tabular-nums">{currentPage} / {pageCount}</span>
+                <button type="button" onClick={() => setPage(currentPage + 1)} disabled={currentPage === pageCount} className={ROW_BUTTON}>Next</button>
+              </span>
+            )}
           </div>
-        )
-      }
+        )}
+      </div>
 
       {/* ── Demand Drawer Modal ── */}
       <ProductDemandDrawer
@@ -1531,60 +1163,6 @@ export default function FinishedGoodsStockClient() {
               setImportInvalid([]);
             }}
           />
-        )
-      }
-
-      {/* ── Link Existing Product Modal ── */}
-      {
-        linkItem && (
-          <Modal
-            isOpen={!!linkItem}
-            onClose={() => setLinkItem(null)}
-            title={`Link Existing Product for ${linkItem.productName}`}
-            size="md"
-          >
-            <div className="space-y-4">
-              <div className="p-3 bg-amber-50 dark:bg-amber-950/30 rounded-lg border border-amber-200 dark:border-amber-900/40 text-xs text-amber-800 dark:text-amber-300 space-y-1">
-                <p>Inventory Item SKU: <strong className="font-mono">{linkItem.sku}</strong></p>
-                <p>Current HQ Stock: <strong>{linkItem.hqAvailableStock} {linkItem.unit}</strong></p>
-                <p className="text-[11px] opacity-90 mt-1">
-                  Linking requires an exact SKU match to preserve stock integrity. If SKUs differ, a validation error will prevent invalid links.
-                </p>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Select Existing Catalog Product</label>
-                <select
-                  value={selectedLinkProductId}
-                  onChange={(e) => setSelectedLinkProductId(e.target.value)}
-                  className="w-full h-9 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 rounded-lg text-xs font-medium outline-none text-slate-800 dark:text-slate-200"
-                >
-                  <option value="">-- Choose Matching Catalog Product --</option>
-                  {productListForLink.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} {p.sku ? `(SKU: ${p.sku})` : ""} {p.basePrice ? `· ₹${p.basePrice}` : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-4 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  onClick={() => setLinkItem(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleConfirmLink}
-                  disabled={linking || !selectedLinkProductId}
-                  className="px-4 py-2 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors"
-                >
-                  {linking ? "Linking..." : "Confirm Link"}
-                </button>
-              </div>
-            </div>
-          </Modal>
         )
       }
     </div >

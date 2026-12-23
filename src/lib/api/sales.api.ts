@@ -50,6 +50,8 @@ export const salesApi = {
     api.post(`/api/sales/delivery-challans/${id}/deliver`, data),
   convertDeliveryChallanToSale: (id: string) => api.post(`/api/sales/delivery-challans/${id}/convert-to-sale`),
 
+  /** Goods of a sale invoice on their way to a branch, and the ones it received lately. */
+  getIncomingChallans: () => api.get('/api/sales/incoming-challans'),
   getTransitStock: () => api.get('/api/sales/transit-stock'),
   getDispatchTracking: (params?: { status?: string }) => api.get('/api/sales/dispatch-tracking', { params }),
 
@@ -72,6 +74,9 @@ export const salesApi = {
   getInvoices: (params?: any) => api.get('/api/sales/invoices', { params }),
   getInvoiceById: (id: string) => api.get(`/api/sales/invoices/${id}`),
   cancelInvoice: (id: string) => api.post(`/api/sales/invoices/${id}/cancel`),
+  getInvoiceForEdit: (id: string) => api.get(`/api/sales/invoices/${id}/edit`),
+  previewInvoiceEdit: (id: string, data: any) => api.post(`/api/sales/invoices/${id}/edit-preview`, data),
+  updateInvoice: (id: string, data: any) => api.put(`/api/sales/invoices/${id}`, data),
 };
 
 // --- Production > Set Price (finished-goods lot pricing) and lot selection ---

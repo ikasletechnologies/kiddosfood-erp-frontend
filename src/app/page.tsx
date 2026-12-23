@@ -43,6 +43,7 @@ import {
 import { DateRangePickerModal } from "@/components/dashboard/DateRangePickerModal";
 import { DrillDownItem } from "@/components/dashboard/DrillDownDrawer";
 import { DashboardSkeleton } from "@/components/dashboard/DashboardSkeleton";
+import FranchiseWaitingCard from "@/components/dashboard/FranchiseWaitingCard";
 import toast from "react-hot-toast";
 
 export default function Dashboard() {
@@ -674,6 +675,8 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      <FranchiseWaitingCard />
 
       {/* ── 2. EXECUTIVE CORE KPIs (3 CARDS) ── */}
       <div className="space-y-2">

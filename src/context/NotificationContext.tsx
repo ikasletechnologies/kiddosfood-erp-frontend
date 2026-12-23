@@ -217,6 +217,26 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         : `${pName} · ${qty} ${unit}`;
     };
 
+    // The server repeats a step (an approved order that is then invoiced), and
+    // this screen announces its own cancellations: each step is told once.
+    const told = new Set<string>();
+    const firstTime = (key: string) => !told.has(key) && !!told.add(key);
+    const tellStep = (
+      key: string,
+      step: { type: Notification["type"]; hq?: [string, string]; branch: [string, string]; branchLink?: string } | undefined,
+      franchiseId: string,
+      link: string,
+    ) => {
+      const mine = !!userFranchiseId && franchiseId === userFranchiseId;
+      const text = isSuperAdmin ? step?.hq : mine ? step?.branch : undefined;
+      if (!step || !text || !firstTime(key)) return;
+      addNotification({
+        id: key, type: step.type, title: text[0], message: text[1], franchiseId,
+        link: isSuperAdmin ? link : step.branchLink || link,
+        ...(isSuperAdmin ? { targetRole: "SUPER_ADMIN" as const } : { targetRole: "FRANCHISE" as const, targetFranchiseId: franchiseId }),
+      });
+    };
+
     // ─── Local Immediate Dispatch Listener ──────────────────────
     const handleLocalStockRequest = (e: any) => {
       const detail = e.detail;
@@ -292,7 +312,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       const fName = order.franchise?.name || "Franchise";
       const summary = getProductSummary(order);
 
-      if (isSuperAdmin) {
+      if (isSuperAdmin && !order.fromRequest) {
         addNotification({
           type: "info",
           title: `New Stock Request from ${fName}`,
@@ -316,8 +336,8 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       if (isSuperAdmin) {
         addNotification({
           type: "info",
-          title: `New Stock Request from ${fName}`,
-          message: summary ? `${summary} · ${reqNumber}` : `New stock request ${reqNumber} submitted by ${fName}`,
+          title: `New Product Request from ${fName}`,
+          message: summary ? `${summary} · ${reqNumber}` : `New product request ${reqNumber} from ${fName}`,
           link: `/franchise/requests?id=${request.id}`,
           targetRole: "SUPER_ADMIN",
           franchiseId: reqFid,
@@ -342,10 +362,13 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
           franchiseId: reqFid,
         });
       } else if (userFranchiseId && reqFid === userFranchiseId) {
+        const notSent = (request.products || []).filter((p: any) => p.itemStatus === "REJECTED").map((p: any) => p.productName);
         addNotification({
-          type: "success",
-          title: "Product Request Approved by HQ",
-          message: `Your Stock Request ${reqNumber} has been APPROVED by Central HQ.`,
+          type: notSent.length ? "warning" : "success",
+          title: notSent.length ? "Product Request Partly Approved by HQ" : "Product Request Approved by HQ",
+          message: notSent.length
+            ? `HQ approved ${reqNumber} without: ${notSent.join(", ")}.`
+            : `Your Stock Request ${reqNumber} has been APPROVED by Central HQ.`,
           link: `/franchise/requests?id=${request.id}`,
           targetRole: "FRANCHISE",
           targetFranchiseId: reqFid,
@@ -390,8 +413,8 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       if (isSuperAdmin) {
         addNotification({
           type: "warning",
-          title: "Request Cancelled by Franchise",
-          message: `Stock Request ${reqNumber} was cancelled by ${fName}.`,
+          title: "Product Request Cancelled",
+          message: `Request ${reqNumber} of ${fName} was cancelled.`,
           link: `/franchise/requests?id=${request.id}`,
           targetRole: "SUPER_ADMIN",
           franchiseId: reqFid,
@@ -422,47 +445,33 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       window.dispatchEvent(new CustomEvent("erp:refresh-product-requests"));
     });
 
-    newSocket.on("supply-order:processing", (order: any) => {
+    // Approved, dispatched, received or cancelled: told to HQ and to that branch, once per step.
+    newSocket.on("franchise-order-updated", (order: any) => {
       const ordFid = order.franchiseId || order.franchise?.id;
       const foNumber = order.orderNumber || `FO-${String(order.id).slice(0, 4).toUpperCase()}`;
-
-      if (userFranchiseId && ordFid === userFranchiseId) {
-        addNotification({
-          type: "info",
-          title: "HQ Processing Stock",
-          message: `Central HQ has reserved stock & is preparing dispatch for ${foNumber}.`,
-          link: `/franchise-orders?id=${order.id}`,
-          targetRole: "FRANCHISE",
-          targetFranchiseId: ordFid,
-        });
-      }
+      const fName = order.franchise?.name || "the franchise";
+      const reason = String(order.notes || "").split("Cancelled: ")[1];
+      const steps: Record<string, { type: Notification["type"]; hq?: [string, string]; branch: [string, string]; branchLink?: string }> = {
+        APPROVED: { type: "info", branch: ["Order Approved by HQ", `HQ approved ${foNumber} and is preparing it.`] },
+        IN_PRODUCTION: { type: "info", branch: ["Order In Production", `HQ has started production for ${foNumber}.`] },
+        DISPATCHED: { type: "warning", branch: ["Stock Dispatched from HQ", `Goods are on the way for ${foNumber}. Confirm receipt when they arrive.`], branchLink: "/purchases/inward" },
+        DELIVERED: { type: "success", hq: [`Stock Received at ${fName}`, `${foNumber} is delivered and added to the stock of ${fName}.`], branch: ["Stock Received", `${foNumber} has been added to your branch stock.`], branchLink: "/franchise/stock" },
+        CANCELLED: { type: "warning", hq: [`Order Cancelled: ${fName}`, `${foNumber} was cancelled.${reason ? ` Reason: ${reason}` : ""}`], branch: ["Order Cancelled", `${foNumber} was cancelled.${reason ? ` Reason: ${reason}` : ""}`] },
+      };
+      tellStep(`fo-${order.id}-${order.status}`, steps[order.status], ordFid, `/franchise-orders?id=${order.id}`);
       window.dispatchEvent(new CustomEvent("erp:refresh-franchise-orders"));
+      if (order.status === "CANCELLED") window.dispatchEvent(new CustomEvent("erp:refresh-finished-goods"));
     });
 
-    newSocket.on("supply-order:dispatched", (order: any) => {
-      const ordFid = order.franchiseId || order.franchise?.id;
-      const foNumber = order.orderNumber || `FO-${String(order.id).slice(0, 4).toUpperCase()}`;
-      const fName = order.franchise?.name || "Franchise";
-
-      if (isSuperAdmin) {
-        addNotification({
-          type: "info",
-          title: `Supply Order Dispatched to ${fName}`,
-          message: `Goods dispatched for ${foNumber} (Challan: ${order.dispatchReference || "DC-N/A"}).`,
-          link: `/franchise-orders?id=${order.id}`,
-          targetRole: "SUPER_ADMIN",
-          franchiseId: ordFid,
-        });
-      } else if (userFranchiseId && ordFid === userFranchiseId) {
-        addNotification({
-          type: "warning",
-          title: "Stock Dispatched from HQ",
-          message: `Goods are on the way for ${foNumber} (Challan: ${order.dispatchReference || "DC-N/A"}). Please confirm receipt upon arrival.`,
-          link: `/franchise-orders?id=${order.id}`,
-          targetRole: "FRANCHISE",
-          targetFranchiseId: ordFid,
-        });
-      }
+    // Goods sold to a branch on a sale invoice travel on a delivery challan.
+    newSocket.on("franchise-challan-updated", (challan: any) => {
+      const fName = challan.franchise?.name || "the franchise";
+      const dc = challan.challanNumber;
+      const steps: Record<string, any> = {
+        IN_TRANSIT: { type: "warning", branch: ["Stock Dispatched from HQ", `Goods are on the way on ${dc}. Confirm receipt when they arrive.`], branchLink: "/purchases/inward" },
+        CLOSED: { type: "success", hq: [`Stock Received at ${fName}`, `${dc} is delivered and added to the stock of ${fName}.`], branch: ["Stock Received", `${dc} has been added to your branch stock.`], branchLink: "/franchise/stock" },
+      };
+      tellStep(`dc-${challan.id}-${challan.status}`, steps[challan.status], challan.franchiseId, "/sales/delivery-challan");
       window.dispatchEvent(new CustomEvent("erp:refresh-franchise-orders"));
     });
 
@@ -493,33 +502,6 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       window.dispatchEvent(new CustomEvent("erp:refresh-franchise-orders"));
     });
 
-    newSocket.on("supply-order:delivered", (order: any) => {
-      const ordFid = order.franchiseId || order.franchise?.id;
-      const foNumber = order.orderNumber || `FO-${String(order.id).slice(0, 4).toUpperCase()}`;
-      const fName = order.franchise?.name || "Franchise";
-
-      if (isSuperAdmin) {
-        addNotification({
-          type: "success",
-          title: `Delivery Receipt Confirmed by ${fName}`,
-          message: `${fName} has received and inwarded stock for order ${foNumber}.`,
-          link: `/franchise-orders?id=${order.id}`,
-          targetRole: "SUPER_ADMIN",
-          franchiseId: ordFid,
-        });
-      } else if (userFranchiseId && ordFid === userFranchiseId) {
-        addNotification({
-          type: "success",
-          title: "Stock Inwarded Successfully",
-          message: `Delivery receipt confirmed for ${foNumber}. Stock has been added to your branch inventory.`,
-          link: `/franchise/stock`,
-          targetRole: "FRANCHISE",
-          targetFranchiseId: ordFid,
-        });
-      }
-      window.dispatchEvent(new CustomEvent("erp:refresh-franchise-orders"));
-    });
-
     // ─── Local Immediate Cancellation & Review Listeners ────────
     const handleLocalOrderCancelled = (e: any) => {
       const detail = e.detail;
@@ -530,7 +512,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       const reason = detail.reason || "Cancelled by admin";
       const link = `/franchise-orders?id=${detail.id}`;
 
-      if (isSuperAdmin) {
+      if (isSuperAdmin && firstTime(`fo-${detail.id}-CANCELLED`)) {
         addNotification({
           type: "warning",
           title: `Pending Order Cancelled by ${fName}`,
@@ -572,7 +554,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       const foNumber = detail.orderNumber || "Order";
       const link = `/franchise-orders?id=${detail.id}`;
 
-      if (isSuperAdmin) {
+      if (isSuperAdmin && firstTime(`fo-${detail.id}-CANCELLED`)) {
         addNotification({
           type: "success",
           title: "Order Cancellation Approved",
@@ -627,28 +609,6 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     window.addEventListener("erp:notify-cancellation-requested", handleLocalCancellationRequested);
     window.addEventListener("erp:notify-cancellation-approved", handleLocalCancellationApproved);
     window.addEventListener("erp:notify-cancellation-rejected", handleLocalCancellationRejected);
-
-    // Listen for Socket Cancellation Events (Scoped)
-    newSocket.on("supply-order:cancelled", (order: any) => {
-      const ordFid = order.franchiseId || order.franchise?.id;
-      const foNumber = order.orderNumber || `FO-${String(order.id).slice(0, 4).toUpperCase()}`;
-      const fName = order.franchise?.name || "Franchise";
-      const summary = getProductSummary(order);
-      const reason = order.cancellationReason || order.notes || "Order cancelled";
-
-      if (isSuperAdmin) {
-        addNotification({
-          type: "warning",
-          title: `Pending Order Cancelled by ${fName}`,
-          message: `${foNumber} · ${summary}\nReason: ${reason}`,
-          link: `/franchise-orders?id=${order.id}`,
-          targetRole: "SUPER_ADMIN",
-          franchiseId: ordFid,
-        });
-      }
-      window.dispatchEvent(new CustomEvent("erp:refresh-franchise-orders"));
-      window.dispatchEvent(new CustomEvent("erp:refresh-finished-goods"));
-    });
 
     newSocket.on("supply-order:cancellation-requested", (order: any) => {
       const ordFid = order.franchiseId || order.franchise?.id;

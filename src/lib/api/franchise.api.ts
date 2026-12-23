@@ -178,6 +178,9 @@ export const supplyOrdersApi = franchiseOrdersApi;
 
 // --- Franchise Product Requests (FPR-YYYY-XXXX: Franchise Demand Intake) ---
 export const franchiseProductRequestsApi = {
+  /** Branch requests and product orders HQ has not decided yet. */
+  waitingForHq: () => api.get('/api/franchise/waiting-for-hq'),
+
   getAll: (params?: { franchiseId?: string; status?: string; search?: string; fromDate?: string; toDate?: string }) =>
     api.get('/api/franchise/product-requests', { params }),
   

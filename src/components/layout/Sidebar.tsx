@@ -28,6 +28,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useSidebar } from "@/context/SidebarContext";
 import { useChat } from "@/context/ChatContext";
 import { useUnseenWebsiteOrders } from "@/lib/use-unseen-website-orders";
+import { useFranchiseWaiting } from "@/lib/use-franchise-waiting";
 import { SUPER_ADMIN_SIDEBAR, franchiseMenuSections } from "@/config/navigation";
 
 export default function Sidebar() {
@@ -67,6 +68,13 @@ export default function Sidebar() {
   const userRole = user?.role?.toUpperCase() || "";
   const isFranchiseUser = userRole === "FRANCHISE_ADMIN";
   const unseenWebsiteOrders = useUnseenWebsiteOrders(userRole === "SUPER_ADMIN");
+  const franchiseWaiting = useFranchiseWaiting(userRole === "SUPER_ADMIN");
+  const badgeCounts: Record<string, number> = {
+    chat: chatUnread,
+    "website-orders": unseenWebsiteOrders,
+    "franchise-requests": franchiseWaiting.requests,
+    "franchise-orders": franchiseWaiting.orders,
+  };
   const sections = isFranchiseUser ? franchiseMenuSections : SUPER_ADMIN_SIDEBAR;
 
   // Third-level menus (Reports > category > report): accordion — only one
@@ -272,8 +280,7 @@ export default function Sidebar() {
                     const isHovered = hoveredItem === item.label;
                     const isComingSoon = item.isComingSoon;
                     const IconComponent = itemIcon;
-                    const badgeCount =
-                      item.badge === "chat" ? chatUnread : item.badge === "website-orders" ? unseenWebsiteOrders : 0;
+                    const badgeCount = item.badge ? badgeCounts[item.badge] : 0;
 
                     return (
                       <div

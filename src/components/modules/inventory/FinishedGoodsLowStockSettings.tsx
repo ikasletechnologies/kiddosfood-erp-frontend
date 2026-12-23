@@ -75,7 +75,7 @@ export function LowStockSettingsButton() {
     finally { setSaving(false); }
   };
   return <>
-    <button type="button" disabled={threshold === null} onClick={() => { setDraft(String(threshold)); setError(''); setOpen(true); }} className="flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-orange-200 bg-white px-4 py-2.5 text-xs font-bold text-orange-700 hover:bg-orange-50 disabled:opacity-40 dark:bg-slate-900"><Settings2 size={16} aria-hidden="true" />Low Stock Settings</button>
+    <button type="button" disabled={threshold === null} onClick={() => { setDraft(String(threshold)); setError(''); setOpen(true); }} className="flex items-center justify-center gap-2 whitespace-nowrap h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-slate-400 disabled:opacity-40 dark:border-white/10 dark:bg-card dark:text-slate-200"><Settings2 size={16} aria-hidden="true" />Low Stock Settings</button>
     {open && <Modal isOpen onClose={close} title="Global Low Stock Settings" size="sm">
       <div className="space-y-4">
         <p className="text-sm text-slate-500">One alert quantity for every Finished Goods SKU. This does not change stock quantities.</p>
@@ -93,5 +93,5 @@ export function FinishedGoodsStockBadge({ available }: { available: number }) {
   if (threshold === null) return <span className="text-[10px] text-slate-400">Checking stock setting...</span>;
   const status = finishedGoodsStockStatus(available, threshold);
   const colour = status === 'OUT_OF_STOCK' ? 'bg-rose-50 text-rose-700' : status === 'LOW_STOCK' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700';
-  return <span className={`mt-1 inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${colour}`}>{status === 'OUT_OF_STOCK' ? 'Out of Stock' : status === 'LOW_STOCK' ? 'Low Stock' : 'In Stock'}</span>;
+  return <span className={`mt-1 inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${colour}`}>{status === 'OUT_OF_STOCK' ? 'Out of Stock' : status === 'LOW_STOCK' ? 'Low Stock' : 'In Stock'}</span>;
 }
