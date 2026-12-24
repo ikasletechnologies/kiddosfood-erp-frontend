@@ -344,9 +344,9 @@ export default function DebitNotesPage() {
 
   if (view === "create") {
     return (
-      <div className="flex flex-col bg-gray-50 dark:bg-background text-gray-800 dark:text-foreground -m-3 sm:-m-4 md:-m-6" style={{ minHeight: "100vh" }}>
+      <div className="flex flex-col bg-gray-50 dark:bg-background text-gray-800 dark:text-foreground -m-3 sm:-m-4 md:-m-6 min-h-[calc(100vh-4rem)]">
         {/* Top Bar */}
-        <div className="bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-6 py-3 flex items-center justify-between sticky top-0 z-20">
+        <div className="bg-white dark:bg-card border-b border-gray-200 dark:border-white/5 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 sticky -top-3 sm:-top-4 md:-top-6 z-20">
           <div className="flex items-center gap-3">
             <button
               onClick={() => { setView("list"); resetForm(); }}
@@ -372,10 +372,10 @@ export default function DebitNotesPage() {
           </div>
         </div>
 
-        {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar w-full min-w-0">
+        {/* Body: the page itself scrolls */}
+        <div className="flex-1 min-w-0">
           {/* Form Header Card */}
-          <div className="mx-4 sm:mx-6 mt-4 sm:mt-5 bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-4 sm:p-5 shadow-sm w-full min-w-0">
+          <div className="mx-4 sm:mx-6 mt-4 sm:mt-5 bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-4 sm:p-5 shadow-sm min-w-0">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8 w-full min-w-0">
               {/* Left: Vendor Selector */}
               <div className="min-w-0">
@@ -463,7 +463,7 @@ export default function DebitNotesPage() {
           </div>
 
           {/* Items Table */}
-          <div className="mx-4 sm:mx-6 my-4 bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 overflow-hidden shadow-sm w-full min-w-0">
+          <div className="mx-4 sm:mx-6 my-4 bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 overflow-hidden shadow-sm min-w-0">
             <div className="overflow-x-auto custom-scrollbar w-full max-w-full">
               <table className="w-full text-sm min-w-[760px]">
                 <thead>
@@ -495,7 +495,7 @@ export default function DebitNotesPage() {
                           type="number"
                           value={item.qty}
                           onChange={e => updateItem(item.id, "qty", e.target.value)}
-                          className="w-full outline-none bg-transparent text-center text-sm text-gray-800 dark:text-white"
+                          className="w-full rounded-lg border border-gray-200 dark:border-white/10 px-2 py-1 outline-none bg-transparent text-center text-sm text-gray-800 dark:text-white focus:border-orange-400 transition-colors"
                           min="0"
                           placeholder="0"
                         />
@@ -564,7 +564,7 @@ export default function DebitNotesPage() {
                       <td className="px-1 py-2.5">
                         {items.length > 1 && (
                           <button onClick={() => removeRow(item.id)}
-                            className="text-gray-200 dark:text-slate-600 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-all"
+                            className="text-gray-400 dark:text-slate-500 hover:text-rose-500 transition-colors" aria-label={`Remove item ${idx + 1}`}
                           >
                             <X size={13} />
                           </button>
@@ -586,7 +586,7 @@ export default function DebitNotesPage() {
           </div>
 
           {/* Bottom Section: Payment Type + Summary */}
-          <div className="mx-4 sm:mx-6 mb-6 flex gap-4 flex-col lg:flex-row items-stretch lg:items-start w-full min-w-0">
+          <div className="mx-4 sm:mx-6 mb-6 flex gap-4 flex-col lg:flex-row items-stretch lg:items-start min-w-0">
             {/* Left: Notes + Payment */}
             <div className="flex-1 space-y-3 min-w-0">
               <div className="bg-white dark:bg-card rounded-xl border border-gray-200 dark:border-white/5 p-4 shadow-sm">
@@ -594,7 +594,7 @@ export default function DebitNotesPage() {
                 <select
                   value={paymentType}
                   onChange={e => setPaymentType(e.target.value)}
-                  className="border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-700 dark:text-white bg-white dark:bg-card outline-none w-full focus:ring-2 focus:ring-orange-100 dark:focus:ring-orange-950/40 focus:border-orange-400 transition-all"
+                  className="border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-700 dark:text-white bg-white dark:bg-card outline-none w-full sm:w-64 focus:ring-2 focus:ring-orange-100 dark:focus:ring-orange-950/40 focus:border-orange-400 transition-all"
                 >
                   {PAYMENT_TYPES.map(t => <option key={t} value={t} className="dark:bg-[#13151f]">{t}</option>)}
                 </select>
@@ -626,7 +626,7 @@ export default function DebitNotesPage() {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between text-gray-600 dark:text-slate-400">
                   <span>Subtotal</span>
-                  <span className="font-medium text-gray-800 dark:text-white">₹{subtotal.toFixed(2)}</span>
+                  <span className="font-medium text-gray-800 dark:text-white">₹{(subtotal - totalTax).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-gray-600 dark:text-slate-400">
                   <span>Tax</span>
