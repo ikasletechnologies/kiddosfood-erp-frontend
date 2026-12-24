@@ -1,11 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { useEffect } from "react";
-import { Loader2 } from "lucide-react";
-import { useRouter } from "next/navigation";
-
-export default function CentralWarehouseRedirectPage() {
-  const router = useRouter();
-  useEffect(() => { router.replace("/warehouse/manage"); }, [router]);
-  return <div className="flex h-[60vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-orange-500" /></div>;
+/** Old address: every warehouse is on one screen now. */
+export default function Page() {
+  redirect("/warehouse");
 }

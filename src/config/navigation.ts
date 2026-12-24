@@ -525,8 +525,8 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
     items: [
       {
         icon: Warehouse,
-        label: "Manage Warehouses",
-        href: "/warehouse/manage",
+        label: "Warehouse",
+        href: "/warehouse",
         roles: SUPER_ONLY,
       },
       {
