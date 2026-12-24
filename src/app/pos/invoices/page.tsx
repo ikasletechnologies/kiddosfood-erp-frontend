@@ -22,7 +22,9 @@ import { X,
   Loader2 as Loader2Icon
 } from "lucide-react";
 import { clsx } from "clsx";
-import { posApi, salesApi, settingsApi } from "@/lib/api";
+import { franchiseApi, posApi, salesApi, settingsApi } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
+import { isHqUser } from "@/components/branch/BranchScope";
 import { buildReceiptHtml, printReceiptHtml, type ReceiptSeller } from "@/lib/pos-receipt";
 import { toast } from "react-hot-toast";
 import Link from "next/link";
@@ -99,6 +101,24 @@ function InvoicesPageContent() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  // HQ gets the counter bills of every branch; a branch login only its own.
+  const { user } = useAuth();
+  const hq = isHqUser(user);
+  const [branches, setBranches] = useState<{ id: string; name: string; isHQ?: boolean }[]>([]);
+  const [branch, setBranch] = useState("all");
+  useEffect(() => {
+    if (!hq) return;
+    let live = true;
+    franchiseApi.getAll()
+      .then(res => { if (live) setBranches(Array.isArray(res.data) ? res.data : res.data?.franchises || []); })
+      .catch(() => { if (live) toast.error("Could not load the branch names"); });
+    return () => { live = false; };
+  }, [hq]);
+  const branchOf = (inv: Invoice) => {
+    const seller = branches.find(b => b.id === inv.franchiseId);
+    if (!inv.franchiseId || seller?.isHQ) return { key: "hq", name: "Head Office" };
+    return { key: inv.franchiseId, name: seller?.name || (branches.length ? "Other branch" : "") };
+  };
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [returnQtys, setReturnQtys] = useState<Record<number, number>>({});
@@ -133,11 +153,11 @@ function InvoicesPageContent() {
     }
   };
 
-  const filteredInvoices = invoices.filter(inv => 
+  const filteredInvoices = invoices.filter(inv => (!hq || branch === "all" || branchOf(inv).key === branch) && (
     (inv.orderNumber || '').toLowerCase().includes(search.trim().toLowerCase()) ||
     (inv.customer?.name || '').toLowerCase().includes(search.trim().toLowerCase()) ||
     (inv.customer?.phone || '').includes(search)
-  );
+  ));
 
   // The same 80mm bill Counter Billing prints. Cash handed over and change are
   // not stored, so a reprint shows what was received against the bill.
@@ -236,8 +256,20 @@ function InvoicesPageContent() {
           <h1 className="text-lg font-bold text-slate-900 dark:text-white">Bill History</h1>
         </div>
 
-        <div className="flex items-center gap-4">
-           <div className="relative group min-w-[300px]">
+        <div className="flex flex-wrap items-center gap-4">
+           {hq && (
+             <select
+               aria-label="Branch"
+               value={branch}
+               onChange={e => { setBranch(e.target.value); setSelectedInvoice(null); }}
+               className="px-4 py-3.5 bg-slate-50 dark:bg-[#13151f] border border-slate-100 dark:border-white/10 rounded-2xl text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-orange-500"
+             >
+               <option value="all">All branches</option>
+               <option value="hq">Head Office</option>
+               {branches.filter(b => !b.isHQ).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+             </select>
+           )}
+           <div className="relative group min-w-[240px] flex-1 lg:min-w-[300px]">
               <SearchIcon size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-orange-500 transition-colors" />
               <input aria-label="Search Invoice #, Customer" 
                 type="text" 
@@ -310,6 +342,7 @@ function InvoicesPageContent() {
                               <div>
                                 <p className="text-xs font-black text-slate-900 dark:text-white uppercase truncate max-w-[120px]">{invoice.customer?.name || "Walk-in"}</p>
                                 <p className="text-[9px] font-bold text-slate-400 mt-0.5">{invoice.customer?.phone || "Counter Sale"}</p>
+                                {hq && branchOf(invoice).name && <p className="text-[11px] font-bold text-orange-600 dark:text-orange-400 mt-0.5">{branchOf(invoice).name}</p>}
                               </div>
                            </div>
                         </td>
@@ -369,6 +402,7 @@ function InvoicesPageContent() {
                   </div>
                   <h2 className="text-2xl font-black text-slate-900 dark:text-white uppercase tracking-tighter">{selectedInvoice.orderNumber || selectedInvoice.id}</h2>
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-2">Placed on {new Date(selectedInvoice.createdAt).toLocaleString()}</p>
+                  {hq && branchOf(selectedInvoice).name && <p className="text-xs font-bold text-orange-600 dark:text-orange-400 mt-1">Billed by {branchOf(selectedInvoice).name}</p>}
                </div>
 
                <div className="flex-1 overflow-y-auto p-8 space-y-8 scrollbar-none">

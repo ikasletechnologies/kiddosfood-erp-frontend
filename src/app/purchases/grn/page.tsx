@@ -28,6 +28,7 @@ import { clsx } from "clsx";
 import { formatERPNumber, formatDate } from "@/lib/utils";
 import WarehouseFormSidebar from "@/components/modals/WarehouseFormSidebar";
 import GSTInvoice from "@/components/documents/GSTInvoice";
+import HqReceipts from "@/components/modules/purchases/HqReceipts";
 import { useAuth } from "@/context/AuthContext";
 import { usePurchaseBranch } from "@/components/branch/BranchScope";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
@@ -326,7 +327,7 @@ export default function GRNPage() {
   const router = useRouter();
   const { user } = useAuth();
   const branchId = usePurchaseBranch();
-  const [view, setView] = useState<"NEW" | "HISTORY">("NEW");
+  const [view, setView] = useState<"NEW" | "HISTORY" | "HQ">("NEW");
   const [step, setStep] = useState<1 | 2>(1);
   const [pos, setPOs] = useState<PO[]>([]);
   const [history, setHistory] = useState<any[]>([]);
@@ -594,14 +595,16 @@ export default function GRNPage() {
 
   // Deep link from a Purchase Order / PO Return: ?grnId= opens the GRN in history.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("grnId")) setView("HISTORY");
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("grnId")) setView("HISTORY");
+    else if (query.get("view") === "hq") setView("HQ");
   }, []);
 
   // Fetch Pending POs or History based on view
   useEffect(() => {
     if (view === "NEW") {
       loadPOs();
-    } else {
+    } else if (view === "HISTORY") {
       loadHistory();
     }
   }, [view, loadPOs, loadHistory]);
@@ -1154,6 +1157,20 @@ export default function GRNPage() {
                 >
                   Received History
                 </button>
+                {branchId && (
+                  <button
+                    type="button"
+                    onClick={() => setView("HQ")}
+                    className={clsx(
+                      "py-3.5 text-sm font-bold transition-all relative cursor-pointer border-b-2",
+                      view === "HQ"
+                        ? "text-[#f58220] border-[#f58220]"
+                        : "text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white border-transparent"
+                    )}
+                  >
+                    From HQ
+                  </button>
+                )}
               </div>
             ) : (
               <div className="flex items-center gap-2 py-3.5">
@@ -1167,7 +1184,9 @@ export default function GRNPage() {
       </div>
 
       <div className="px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5 w-full min-w-0">
-        {view === "HISTORY" ? (
+        {view === "HQ" && branchId ? (
+          <HqReceipts branchId={branchId} />
+        ) : view === "HISTORY" ? (
           /* ── HISTORY VIEW ── */
           <div className="space-y-3.5">
             <div>

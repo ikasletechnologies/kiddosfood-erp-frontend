@@ -1,0 +1,954 @@
+id,suite_or_file,scenario,expected,actual,result
+T1,Synthetic service,Dispatch 4 of 10 then cancel via franchise status and reship,6 on hand and 4 accounted for until return or receipt,"6 on hand with zero transit after cancel, then 2 on hand with 4 in transit",Fail
+M1,Synthetic service,HQ bank 100 receives 200 from branch,"Opening 100, deposit 200, close 300","Opening 300, deposit 0, close 300 in both reports",Fail
+M2,Synthetic service,Submit 100 confirmation with two pending payments of 100,Confirm requested total or report mismatch,HQ credited 200,"Observed, policy pending"
+M3,Review,Confirm 100 then add another 50 on a 500 order,Load accounts and preview 50,"Account fetch skipped on partial confirmation, cumulative 150 preview on second receipt",Not run
+T2,Review,"Ship 10, physically receive 8",8 received and 2 in dispute,Receive credits full 10,Not run
+T3,Review,Simulate unavailable transfer list,Show load error,Clears list and count,Not run
+P1,Review,Customer pays by UPI or gets credit,Sale debit does not imply cash received,CustomerLedger SALE debit always tagged CASH,Not run
+UI-1-1,src/app/__tests__/dashboard-csv-export-encoding.test.ts, Executive Dashboard CSV export — ₹ encoding prepends a UTF-8 BOM to the exported CSV Blob,Vitest assertions,passed,passed
+UI-2-1,src/app/__tests__/dashboard-latest-filter.test.tsx, ignores an earlier period that answers late,Vitest assertions,passed,passed
+UI-3-1,src/config/__tests__/branch-access.test.ts, isHqOnlyPath matches all HQ-only prefixes and exact paths,Vitest assertions,passed,passed
+UI-3-2,src/config/__tests__/branch-access.test.ts, isHqOnlyPath keeps open routes and non-matching prefixes accessible,Vitest assertions,passed,passed
+UI-3-3,src/config/__tests__/branch-access.test.ts, Franchise PROCUREMENT navigation and access has a PROCUREMENT section with all branch-open purchase routes,Vitest assertions,passed,passed
+UI-3-4,src/config/__tests__/branch-access.test.ts, Franchise PROCUREMENT navigation and access keeps every path in franchiseMenuSections accessible to branches,Vitest assertions,passed,passed
+UI-3-5,src/config/__tests__/branch-access.test.ts, Franchise menu follows the HQ menu shows the shared sections in HQ's order,Vitest assertions,passed,passed
+UI-3-6,src/config/__tests__/branch-access.test.ts, Franchise menu follows the HQ menu shows shared pages with HQ's label and order inside each section,Vitest assertions,passed,passed
+UI-3-7,src/config/__tests__/branch-access.test.ts, Product Requests navigation entries places Product Requests before Product Orders in franchise HEAD OFFICE with FRANCHISE_ADMIN role,Vitest assertions,passed,passed
+UI-3-8,src/config/__tests__/branch-access.test.ts, Product Requests navigation entries places Product Requests just before Franchise Orders in SUPER_ADMIN FRANCHISE section,Vitest assertions,passed,passed
+UI-4-1,src/context/__tests__/NotificationContext.franchise.test.tsx," tells HQ once when the franchise receives, and refreshes the lists",Vitest assertions,passed,passed
+UI-4-2,src/context/__tests__/NotificationContext.franchise.test.tsx," tells the franchise when HQ approves (once, though invoicing repeats it) and dispatches",Vitest assertions,passed,passed
+UI-4-3,src/context/__tests__/NotificationContext.franchise.test.tsx, does not tell another franchise,Vitest assertions,passed,passed
+UI-4-4,src/context/__tests__/NotificationContext.franchise.test.tsx, announces goods of a direct invoice to the franchise and their receipt to HQ,Vitest assertions,passed,passed
+UI-4-5,src/context/__tests__/NotificationContext.franchise.test.tsx, shows one notice when HQ itself cancels,Vitest assertions,passed,passed
+UI-4-6,src/context/__tests__/NotificationContext.franchise.test.tsx," tells HQ about a new product request, and not again as an order when HQ approves it",Vitest assertions,passed,passed
+UI-4-7,src/context/__tests__/NotificationContext.franchise.test.tsx, names the products HQ rejected when the rest of the request is approved,Vitest assertions,passed,passed
+UI-4-8,src/context/__tests__/NotificationContext.franchise.test.tsx, tells HQ once for shipment DELIVERED,Vitest assertions,passed,passed
+UI-4-9,src/context/__tests__/NotificationContext.franchise.test.tsx, tells HQ once for shipment DELIVERY_FAILED,Vitest assertions,passed,passed
+UI-4-10,src/context/__tests__/NotificationContext.franchise.test.tsx, tells HQ once for shipment RTO_INITIATED,Vitest assertions,passed,passed
+UI-4-11,src/context/__tests__/NotificationContext.franchise.test.tsx, tells HQ once for shipment RTO_DELIVERED,Vitest assertions,passed,passed
+UI-4-12,src/context/__tests__/NotificationContext.franchise.test.tsx, tells HQ once for shipment LOST,Vitest assertions,passed,passed
+UI-4-13,src/context/__tests__/NotificationContext.franchise.test.tsx, tells HQ once for shipment DAMAGED,Vitest assertions,passed,passed
+UI-4-14,src/context/__tests__/NotificationContext.franchise.test.tsx, tells HQ once for shipment NEEDS_CHECK,Vitest assertions,passed,passed
+UI-4-15,src/context/__tests__/NotificationContext.franchise.test.tsx, tells HQ once for shipment FAILED,Vitest assertions,passed,passed
+UI-4-16,src/context/__tests__/NotificationContext.franchise.test.tsx, only prompts the receiving branch to count incoming shipments,Vitest assertions,passed,passed
+UI-4-17,src/context/__tests__/NotificationContext.franchise.test.tsx, alerts HQ once per failed delivery attempt,Vitest assertions,passed,passed
+UI-5-1,src/context/__tests__/PurchaseOrderContext.no-autodraft.test.tsx, PurchaseOrderContext — no automatic drafts opening a new PO makes zero mutations and writes nothing to storage,Vitest assertions,passed,passed
+UI-5-2,src/context/__tests__/PurchaseOrderContext.no-autodraft.test.tsx," PurchaseOrderContext — no automatic drafts editing fields stays in memory: zero mutations, no draft written",Vitest assertions,passed,passed
+UI-5-3,src/context/__tests__/PurchaseOrderContext.no-autodraft.test.tsx, PurchaseOrderContext — no automatic drafts a stale stored draft from the old auto-save is NOT restored (refresh/back discard),Vitest assertions,passed,passed
+UI-6-1,src/lib/__tests__/api-refresh.test.ts, 401 refresh handling does not refresh authentication lifecycle requests,Vitest assertions,passed,passed
+UI-6-2,src/lib/__tests__/api-refresh.test.ts, 401 refresh handling settles later 401 requests when no refresh token exists,Vitest assertions,passed,passed
+UI-7-1,src/lib/__tests__/branch-scope.test.ts, applyBranchScope adds nothing when no screen is active,Vitest assertions,passed,passed
+UI-7-2,src/lib/__tests__/branch-scope.test.ts," applyBranchScope adds franchiseId ""hq"" by default to GET /api/vendors when purchases screen is active",Vitest assertions,passed,passed
+UI-7-3,src/lib/__tests__/branch-scope.test.ts," applyBranchScope adds a picked branch to GET /api/purchase-orders and POST /api/vendors body, but not POST /api/purchase-orders",Vitest assertions,passed,passed
+UI-7-4,src/lib/__tests__/branch-scope.test.ts," applyBranchScope does not add ""all"" to a POST request",Vitest assertions,passed,passed
+UI-7-5,src/lib/__tests__/branch-scope.test.ts, applyBranchScope keeps an explicit params.franchiseId,Vitest assertions,passed,passed
+UI-7-6,src/lib/__tests__/branch-scope.test.ts, applyBranchScope adds only a real branch id to /api/settings/company,Vitest assertions,passed,passed
+UI-7-7,src/lib/__tests__/branch-scope.test.ts," applyBranchScope for kind ""gst"", adds franchiseId to /api/reports/gstr1 and not to /api/reports/gst-registrations",Vitest assertions,passed,passed
+UI-8-1,src/lib/__tests__/bulk-packaging-availability.test.ts, physical bulk packaging availability caps logical batch quantity by physical source stock and pending reservations,Vitest assertions,passed,passed
+UI-8-2,src/lib/__tests__/bulk-packaging-availability.test.ts, physical bulk packaging availability blocks approved lots on their expiry day in the business timezone,Vitest assertions,passed,passed
+UI-9-1,src/lib/__tests__/export-helpers.test.ts," sanitizeCsvCell neutralizes spreadsheet formula text ""=1+1""",Vitest assertions,passed,passed
+UI-9-2,src/lib/__tests__/export-helpers.test.ts," sanitizeCsvCell neutralizes spreadsheet formula text ""+SUM(A1:A2)""",Vitest assertions,passed,passed
+UI-9-3,src/lib/__tests__/export-helpers.test.ts," sanitizeCsvCell neutralizes spreadsheet formula text ""-cmd""",Vitest assertions,passed,passed
+UI-9-4,src/lib/__tests__/export-helpers.test.ts," sanitizeCsvCell neutralizes spreadsheet formula text ""@name""",Vitest assertions,passed,passed
+UI-9-5,src/lib/__tests__/export-helpers.test.ts," sanitizeCsvCell neutralizes spreadsheet formula text ""\tformula""",Vitest assertions,passed,passed
+UI-9-6,src/lib/__tests__/export-helpers.test.ts," sanitizeCsvCell neutralizes spreadsheet formula text ""\rformula""",Vitest assertions,passed,passed
+UI-9-7,src/lib/__tests__/export-helpers.test.ts, sanitizeCsvCell keeps real negative numbers numeric,Vitest assertions,passed,passed
+UI-10-1,src/lib/__tests__/finished-goods-import.test.ts, finished goods import reads both franchise prices and the MRP from the master price list,Vitest assertions,passed,passed
+UI-10-2,src/lib/__tests__/finished-goods-import.test.ts," finished goods import takes the unit from the weight, then the Unit column, then grams",Vitest assertions,passed,passed
+UI-10-3,src/lib/__tests__/finished-goods-import.test.ts, finished goods import still reads the old template's Selling Price and accepts ₹ and commas,Vitest assertions,passed,passed
+UI-10-4,src/lib/__tests__/finished-goods-import.test.ts, finished goods import flags a missing name and a price that is not a number,Vitest assertions,passed,passed
+UI-10-5,src/lib/__tests__/finished-goods-import.test.ts, finished goods import gives different products that shorten to the same SKU their own number,Vitest assertions,passed,passed
+UI-11-1,src/lib/__tests__/grn-status.test.ts, GRN review status posted with nothing rejected -> Approved,Vitest assertions,passed,passed
+UI-11-2,src/lib/__tests__/grn-status.test.ts, GRN review status posted with some rejected -> Partially approved,Vitest assertions,passed,passed
+UI-11-3,src/lib/__tests__/grn-status.test.ts, GRN review status fully rejected -> Rejected; draft -> Pending; cancelled,Vitest assertions,passed,passed
+UI-11-4,src/lib/__tests__/grn-status.test.ts, GRN review status line results,Vitest assertions,passed,passed
+UI-11-5,src/lib/__tests__/grn-status.test.ts, GRN review status KPI counts and purchase bills,Vitest assertions,passed,passed
+UI-12-1,src/lib/__tests__/invoice-payment.test.ts, invoice payment popup values subtracts only payments that really count,Vitest assertions,passed,passed
+UI-12-2,src/lib/__tests__/invoice-payment.test.ts, invoice payment popup values uses the invoice party type and id,Vitest assertions,passed,passed
+UI-12-3,src/lib/__tests__/invoice-payment.test.ts, invoice payment popup values never reads the selling branch as the buyer,Vitest assertions,passed,passed
+UI-13-1,src/lib/__tests__/lot-allocation.test.ts, lot-allocation prefills oldest lot first,Vitest assertions,passed,passed
+UI-13-2,src/lib/__tests__/lot-allocation.test.ts," lot-allocation costs a split allocation: 5 KG @ ₹100 + 5 KG @ ₹200 = ₹1,500",Vitest assertions,passed,passed
+UI-13-3,src/lib/__tests__/lot-allocation.test.ts, lot-allocation requires the total to match and each lot to hold its share,Vitest assertions,passed,passed
+UI-13-4,src/lib/__tests__/lot-allocation.test.ts, lot-allocation uses untracked stock at average cost after the lots,Vitest assertions,passed,passed
+UI-14-1,src/lib/__tests__/lot-pricing.test.ts, lot-pricing requires each independent channel price and isolates pack-size variants,Vitest assertions,passed,passed
+UI-14-2,src/lib/__tests__/lot-pricing.test.ts, lot-pricing reuses SKU prices for production and purchase costs without mutating historical allocations,Vitest assertions,passed,passed
+UI-14-3,src/lib/__tests__/lot-pricing.test.ts, lot-pricing totals lot allocations exactly; average is display only,Vitest assertions,passed,passed
+UI-14-4,src/lib/__tests__/lot-pricing.test.ts," lot-pricing warns per lot when sold below cost, even if the order is profitable overall",Vitest assertions,passed,passed
+UI-14-5,src/lib/__tests__/lot-pricing.test.ts, lot-pricing Set Price check works on the price excluding GST,Vitest assertions,passed,passed
+UI-14-6,src/lib/__tests__/lot-pricing.test.ts, lot-pricing suggests oldest selectable lots first and skips unavailable lots,Vitest assertions,passed,passed
+UI-14-7,src/lib/__tests__/lot-pricing.test.ts," lot-pricing re-selecting lots replaces all lot rows of that product, in place",Vitest assertions,passed,passed
+UI-14-8,src/lib/__tests__/lot-pricing.test.ts," lot-pricing search shows the party's price, never ₹0",Vitest assertions,passed,passed
+UI-14-9,src/lib/__tests__/lot-pricing.test.ts, lot-pricing picks the price tier for the party type,Vitest assertions,passed,passed
+UI-14-10,src/lib/__tests__/lot-pricing.test.ts, lot-pricing every lot sells at the line's price; cost stays per lot,Vitest assertions,passed,passed
+UI-14-11,src/lib/__tests__/lot-pricing.test.ts," lot-pricing splits one row into one row per lot, keeping other rows",Vitest assertions,passed,passed
+UI-15-1,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form hydrates active quantities and units instead of guessing from material defaults,Vitest assertions,passed,passed
+UI-15-2,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form loads legacy BOM values and leaves selection-only quantities blank,Vitest assertions,passed,passed
+UI-15-3,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts reference yield in KG,Vitest assertions,passed,passed
+UI-15-4,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts reference yield in G,Vitest assertions,passed,passed
+UI-15-5,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts reference yield in L,Vitest assertions,passed,passed
+UI-15-6,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts reference yield in ML,Vitest assertions,passed,passed
+UI-15-7,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts reference yield in PCS,Vitest assertions,passed,passed
+UI-15-8,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts reference yield in BOX,Vitest assertions,passed,passed
+UI-15-9,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts compatible fractional rice quantities in KG,Vitest assertions,passed,passed
+UI-15-10,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts compatible fractional rice quantities in G,Vitest assertions,passed,passed
+UI-15-11,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts compatible fractional water quantities in L,Vitest assertions,passed,passed
+UI-15-12,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts compatible fractional water quantities in ML,Vitest assertions,passed,passed
+UI-15-13,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts compatible fractional egg quantities in PCS,Vitest assertions,passed,passed
+UI-15-14,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form accepts compatible fractional carton quantities in BOX,Vitest assertions,passed,passed
+UI-15-15,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form rejects invalid reference and ingredient quantity 0,Vitest assertions,passed,passed
+UI-15-16,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form rejects invalid reference and ingredient quantity -1,Vitest assertions,passed,passed
+UI-15-17,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form rejects invalid reference and ingredient quantity ,Vitest assertions,passed,passed
+UI-15-18,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form rejects invalid reference and ingredient quantity NaN,Vitest assertions,passed,passed
+UI-15-19,src/lib/__tests__/manual-recipe.test.ts, manual recipe reference form rejects invalid reference and ingredient quantity Infinity,Vitest assertions,passed,passed
+UI-15-20,src/lib/__tests__/manual-recipe.test.ts," manual recipe reference form rejects duplicate, missing, incompatible and unsupported ingredients",Vitest assertions,passed,passed
+UI-16-1,src/lib/__tests__/packaging-profit.test.ts," profitOf ₹140 against ₹155 cost → ₹15 loss per packet, ₹150 for 10",Vitest assertions,passed,passed
+UI-16-2,src/lib/__tests__/packaging-profit.test.ts," profitOf break-even at cost, profit above it",Vitest assertions,passed,passed
+UI-16-3,src/lib/__tests__/packaging-profit.test.ts," profitOf keeps paise exact (₹193.75 cost, ₹180 price, 8 packets)",Vitest assertions,passed,passed
+UI-16-4,src/lib/__tests__/packaging-profit.test.ts," profitOf shows nothing without a cost, a valid price or good packets",Vitest assertions,passed,passed
+UI-17-1,src/lib/__tests__/packaging-variants.test.ts, packaging variant matching reads pack sizes from SKUs and size text,Vitest assertions,passed,passed
+UI-17-2,src/lib/__tests__/packaging-variants.test.ts, packaging variant matching never offers an unrelated product of the same size (Thenai Dosa 500g ≠ Idli Batter 500g),Vitest assertions,passed,passed
+UI-17-3,src/lib/__tests__/packaging-variants.test.ts, packaging variant matching reuses only a variant linked to the recipe,Vitest assertions,passed,passed
+UI-17-4,src/lib/__tests__/packaging-variants.test.ts," packaging variant matching an unlinked same-name product is a name match needing confirmation, not an automatic link",Vitest assertions,passed,passed
+UI-17-5,src/lib/__tests__/packaging-variants.test.ts, Create New Variant validation accepts the suggested name and SKU — no selling price needed in Packaging,Vitest assertions,passed,passed
+UI-17-6,src/lib/__tests__/packaging-variants.test.ts, Create New Variant validation prevents duplicates: an existing name or SKU is rejected,Vitest assertions,passed,passed
+UI-17-7,src/lib/__tests__/packaging-variants.test.ts, Create New Variant validation records the pack size in the SKU and checks it matches,Vitest assertions,passed,passed
+UI-17-8,src/lib/__tests__/packaging-variants.test.ts, Create New Variant validation requires a product name,Vitest assertions,passed,passed
+UI-18-1,src/lib/__tests__/party-options.test.ts, party options HQ gets five types; a branch only its own two,Vitest assertions,passed,passed
+UI-18-2,src/lib/__tests__/party-options.test.ts, party options documents keep the base type,Vitest assertions,passed,passed
+UI-18-3,src/lib/__tests__/party-options.test.ts, party options each party is listed under exactly one option,Vitest assertions,passed,passed
+UI-18-4,src/lib/__tests__/party-options.test.ts, party options marked prices never fall back to another price,Vitest assertions,passed,passed
+UI-18-5,src/lib/__tests__/party-options.test.ts," party options the form follows the picked button, then the selected party's own mark",Vitest assertions,passed,passed
+UI-19-1,src/lib/__tests__/place-of-supply.test.ts," takes the GSTIN state first, then the saved state, never the city or address",Vitest assertions,passed,passed
+UI-19-2,src/lib/__tests__/place-of-supply.test.ts, Tamil Nadu to Tamil Nadu: IGST false,Vitest assertions,passed,passed
+UI-19-3,src/lib/__tests__/place-of-supply.test.ts, Tamil Nadu to Kerala: IGST true,Vitest assertions,passed,passed
+UI-19-4,src/lib/__tests__/place-of-supply.test.ts, Karnataka to Tamil Nadu: IGST true,Vitest assertions,passed,passed
+UI-19-5,src/lib/__tests__/place-of-supply.test.ts, Kerala to Kerala: IGST false,Vitest assertions,passed,passed
+UI-19-6,src/lib/__tests__/place-of-supply.test.ts," splits an odd paisa without losing it, and treats spellings as one state",Vitest assertions,passed,passed
+UI-20-1,src/lib/__tests__/po-lines.test.ts, PO form lines an extra empty row does not block saving and is not sent,Vitest assertions,passed,passed
+UI-20-2,src/lib/__tests__/po-lines.test.ts, PO form lines only blank rows -> at least one item required,Vitest assertions,passed,passed
+UI-20-3,src/lib/__tests__/po-lines.test.ts," PO form lines a partly filled row must be completed, with its row number",Vitest assertions,passed,passed
+UI-21-1,src/lib/__tests__/po-payment-terms.test.ts," computePaymentPlan partial advance by percent: 30% now, 70% later",Vitest assertions,passed,passed
+UI-21-2,src/lib/__tests__/po-payment-terms.test.ts," computePaymentPlan partial advance by amount, after vendor credit",Vitest assertions,passed,passed
+UI-21-3,src/lib/__tests__/po-payment-terms.test.ts, computePaymentPlan 100% advance pays the whole payable amount,Vitest assertions,passed,passed
+UI-21-4,src/lib/__tests__/po-payment-terms.test.ts, computePaymentPlan immediate / net terms pay nothing now,Vitest assertions,passed,passed
+UI-21-5,src/lib/__tests__/po-payment-terms.test.ts, computePaymentPlan caps pay-now at the payable amount,Vitest assertions,passed,passed
+UI-21-6,src/lib/__tests__/po-payment-terms.test.ts," advancePlanErrors requires an amount, an account and a mode for a partial advance",Vitest assertions,passed,passed
+UI-21-7,src/lib/__tests__/po-payment-terms.test.ts, advancePlanErrors rejects a partial advance equal to the full amount,Vitest assertions,passed,passed
+UI-21-8,src/lib/__tests__/po-payment-terms.test.ts, advancePlanErrors flags insufficient account balance,Vitest assertions,passed,passed
+UI-21-9,src/lib/__tests__/po-payment-terms.test.ts, advancePlanErrors no advance checks for other terms,Vitest assertions,passed,passed
+UI-21-10,src/lib/__tests__/po-payment-terms.test.ts, helpers net due date is n days after the base date,Vitest assertions,passed,passed
+UI-21-11,src/lib/__tests__/po-payment-terms.test.ts, helpers payment modes follow the account type,Vitest assertions,passed,passed
+UI-21-12,src/lib/__tests__/po-payment-terms.test.ts, helpers labels,Vitest assertions,passed,passed
+UI-22-1,src/lib/__tests__/po-receipt.test.ts, Purchase order direct receiving shows receiving for saved and legacy pending POs without an approval action,Vitest assertions,passed,passed
+UI-22-2,src/lib/__tests__/po-receipt.test.ts, Purchase order direct receiving blocks drafts and terminal POs even when an outdated eligibility flag is true,Vitest assertions,passed,passed
+UI-22-3,src/lib/__tests__/po-receipt.test.ts," Purchase order direct receiving counts awaiting POs once each, excluding fulfilled orders and preserving partial receipts",Vitest assertions,passed,passed
+UI-22-4,src/lib/__tests__/po-receipt.test.ts, poQtyTotals sums ordered and server-maintained pending quantities,Vitest assertions,passed,passed
+UI-22-5,src/lib/__tests__/po-receipt.test.ts, poQtyTotals returns pending null when a line has no pendingQty (fallback to the remaining API),Vitest assertions,passed,passed
+UI-22-6,src/lib/__tests__/po-receipt.test.ts, poQtyTotals never reports negative pending,Vitest assertions,passed,passed
+UI-23-1,src/lib/__tests__/product-variant-label.test.ts, product variant label tells apart products that share a name,Vitest assertions,passed,passed
+UI-23-2,src/lib/__tests__/product-variant-label.test.ts, product variant label leaves out a missing size and the system's own categories,Vitest assertions,passed,passed
+UI-24-1,src/lib/__tests__/production-product-groups.test.ts, bulk production product grouping shows all variants linked to one recipe as one bulk product,Vitest assertions,passed,passed
+UI-24-2,src/lib/__tests__/production-product-groups.test.ts, bulk production product grouping does not guess that similarly named unlinked SKUs belong together,Vitest assertions,passed,passed
+UI-24-3,src/lib/__tests__/production-product-groups.test.ts, bulk production product grouping suggests one family for exact catalog names while retaining every SKU,Vitest assertions,passed,passed
+UI-24-4,src/lib/__tests__/production-product-groups.test.ts, bulk production product grouping adds an exact-name unlinked SKU to its configured bulk recipe,Vitest assertions,passed,passed
+UI-24-5,src/lib/__tests__/production-product-groups.test.ts, bulk production product grouping excludes inactive and non-finished products regardless of stock,Vitest assertions,passed,passed
+UI-25-1,src/lib/__tests__/production-yield.test.ts," production-yield uses the stored plan when present, never the current recipe",Vitest assertions,passed,passed
+UI-25-2,src/lib/__tests__/production-yield.test.ts, production-yield derives the plan for older runs as runs × recipe yield,Vitest assertions,passed,passed
+UI-25-3,src/lib/__tests__/production-yield.test.ts," production-yield computes difference and variance % (10 → 15 = +5, +50%; lower and equal)",Vitest assertions,passed,passed
+UI-25-4,src/lib/__tests__/production-yield.test.ts, production-yield formats signed values,Vitest assertions,passed,passed
+UI-26-1,src/lib/__tests__/purchase-dates.test.ts, Purchase dates in Asia/Kolkata uses the business calendar at the UTC/IST date boundary,Vitest assertions,passed,passed
+UI-26-2,src/lib/__tests__/purchase-dates.test.ts, Purchase dates in Asia/Kolkata requires delivery and rejects past or malformed dates,Vitest assertions,passed,passed
+UI-26-3,src/lib/__tests__/purchase-dates.test.ts, Purchase dates in Asia/Kolkata accepts today and future dates,Vitest assertions,passed,passed
+UI-26-4,src/lib/__tests__/purchase-dates.test.ts, Purchase dates in Asia/Kolkata preserves an unchanged historic delivery but rejects a newly entered past date,Vitest assertions,passed,passed
+UI-26-5,src/lib/__tests__/purchase-dates.test.ts, Purchase dates in Asia/Kolkata requires completing old drafts to choose today or future,Vitest assertions,passed,passed
+UI-27-1,src/lib/__tests__/purchase-return-totals.test.ts, Saved purchase return tax display preserves a zero snapshot independently of a master/default rate,Vitest assertions,passed,passed
+UI-27-2,src/lib/__tests__/purchase-return-totals.test.ts, Saved purchase return tax display includes the saved positive tax in total return credit,Vitest assertions,passed,passed
+UI-27-3,src/lib/__tests__/purchase-return-totals.test.ts, Saved purchase return tax display uses saved split tax only when the explicit snapshot is absent,Vitest assertions,passed,passed
+UI-28-1,src/lib/__tests__/qty-display.test.ts, ingredient quantity display offers only compatible recipe-entry units,Vitest assertions,passed,passed
+UI-28-2,src/lib/__tests__/qty-display.test.ts, ingredient quantity display 0.08877 KG shows as 89 g,Vitest assertions,passed,passed
+UI-28-3,src/lib/__tests__/qty-display.test.ts, ingredient quantity display 0.02427 KG shows as 25 g,Vitest assertions,passed,passed
+UI-28-4,src/lib/__tests__/qty-display.test.ts, ingredient quantity display 0.16181 KG shows as 162 g,Vitest assertions,passed,passed
+UI-28-5,src/lib/__tests__/qty-display.test.ts, ingredient quantity display 0.48544 KG shows as 486 g,Vitest assertions,passed,passed
+UI-28-6,src/lib/__tests__/qty-display.test.ts, ingredient quantity display 0.5 KG shows as 500 g,Vitest assertions,passed,passed
+UI-28-7,src/lib/__tests__/qty-display.test.ts, ingredient quantity display 0.025 KG shows as 25 g,Vitest assertions,passed,passed
+UI-28-8,src/lib/__tests__/qty-display.test.ts, ingredient quantity display 0.001 KG shows as 1 g,Vitest assertions,passed,passed
+UI-28-9,src/lib/__tests__/qty-display.test.ts, ingredient quantity display 1 KG shows as 1 KG,Vitest assertions,passed,passed
+UI-28-10,src/lib/__tests__/qty-display.test.ts, ingredient quantity display 1.5 KG shows as 1.5 KG,Vitest assertions,passed,passed
+UI-28-11,src/lib/__tests__/qty-display.test.ts, ingredient quantity display 1.375405 KG shows as 1.375 KG,Vitest assertions,passed,passed
+UI-28-12,src/lib/__tests__/qty-display.test.ts, ingredient quantity display 10 KG shows as 10 KG,Vitest assertions,passed,passed
+UI-28-13,src/lib/__tests__/qty-display.test.ts, ingredient quantity display rounds grams up to the whole gram from a gram unit too,Vitest assertions,passed,passed
+UI-28-14,src/lib/__tests__/qty-display.test.ts, ingredient quantity display whole grams are not bumped by float noise,Vitest assertions,passed,passed
+UI-28-15,src/lib/__tests__/qty-display.test.ts," ingredient quantity display stock on hand rounds down, never claiming more than there is",Vitest assertions,passed,passed
+UI-28-16,src/lib/__tests__/qty-display.test.ts," ingredient quantity display volume: below 1 L in ml, from 1 L in L",Vitest assertions,passed,passed
+UI-28-17,src/lib/__tests__/qty-display.test.ts, ingredient quantity display count units are left as they are,Vitest assertions,passed,passed
+UI-28-18,src/lib/__tests__/qty-display.test.ts, ingredient quantity display never shows a small positive requirement as 0,Vitest assertions,passed,passed
+UI-28-19,src/lib/__tests__/qty-display.test.ts, ingredient quantity display does not show 1000 g for a value that rounds to 1 KG,Vitest assertions,passed,passed
+UI-28-20,src/lib/__tests__/qty-display.test.ts," ingredient quantity display keeps the exact value alongside the rounded one, and converts exactly",Vitest assertions,passed,passed
+UI-28-21,src/lib/__tests__/qty-display.test.ts, planning requirement rounding policy weights below 1 KG are consumed up to the next whole gram,Vitest assertions,passed,passed
+UI-28-22,src/lib/__tests__/qty-display.test.ts," planning requirement rounding policy from 1 KG, volumes and count units are used as calculated",Vitest assertions,passed,passed
+UI-28-23,src/lib/__tests__/qty-display.test.ts, planning requirement rounding policy the requirement shown is exactly the requirement consumed,Vitest assertions,passed,passed
+UI-28-24,src/lib/__tests__/qty-display.test.ts, planning requirement rounding policy max batch accounts for the whole-gram round-up,Vitest assertions,passed,passed
+UI-28-25,src/lib/__tests__/qty-display.test.ts, procurement quantity (Production → Purchase Order) keeps Production Planning's units and never understates,Vitest assertions,passed,passed
+UI-29-1,src/lib/__tests__/recipe-expenses.test.ts, recipe additional expenses starts with four disabled categories and sends ₹0 / no common rate when nothing is entered,Vitest assertions,passed,passed
+UI-29-2,src/lib/__tests__/recipe-expenses.test.ts, recipe additional expenses round-trips a saved configuration,Vitest assertions,passed,passed
+UI-29-3,src/lib/__tests__/recipe-expenses.test.ts, recipe additional expenses rejects negative and invalid amounts and bad pack sizes,Vitest assertions,passed,passed
+UI-29-4,src/lib/__tests__/recipe-expenses.test.ts, recipe additional expenses estimates manufacturing expenses like Complete Production (₹15 + ₹2 × 15 KG; per packet deferred),Vitest assertions,passed,passed
+UI-29-5,src/lib/__tests__/recipe-expenses.test.ts, recipe additional expenses summarises enabled expenses for the recipe list,Vitest assertions,passed,passed
+UI-30-1,src/lib/__tests__/recipe-import.test.ts," recipe import review draft starts from the last output stage, unconfirmed, with As Required unresolved and unlinked products selected",Vitest assertions,passed,passed
+UI-30-2,src/lib/__tests__/recipe-import.test.ts, recipe import review draft lists what blocks confirmation until the stage is confirmed and every material chosen,Vitest assertions,passed,passed
+UI-30-3,src/lib/__tests__/recipe-import.test.ts, recipe import review draft never sends a quantity for an unresolved line and sends reviewer values otherwise,Vitest assertions,passed,passed
+UI-30-4,src/lib/__tests__/recipe-import.test.ts, recipe import review draft tidies all-caps titles only,Vitest assertions,passed,passed
+UI-31-1,src/lib/__tests__/sales-invoice-calculations.test.ts, sales invoice calculations matches the server's per-line discount and tax rounding,Vitest assertions,passed,passed
+UI-31-2,src/lib/__tests__/sales-invoice-calculations.test.ts, sales invoice calculations keeps totals based on the tax-exclusive rate in either display mode,Vitest assertions,passed,passed
+UI-31-3,src/lib/__tests__/sales-invoice-calculations.test.ts, sales invoice calculations round-trips a typed tax-inclusive price while retaining the exclusive precision,Vitest assertions,passed,passed
+UI-31-4,src/lib/__tests__/sales-invoice-calculations.test.ts," sales invoice calculations reads a saved line's GST rate from its tax, not the product's rate today",Vitest assertions,passed,passed
+UI-32-1,src/lib/__tests__/use-unseen-website-orders.test.ts, useUnseenWebsiteOrders goes up when an order arrives and clears once it is seen,Vitest assertions,passed,passed
+UI-32-2,src/lib/__tests__/use-unseen-website-orders.test.ts, useUnseenWebsiteOrders asks nothing for a branch login,Vitest assertions,passed,passed
+UI-33-1,src/app/alerts/__tests__/load-failure.test.tsx," never says All Clear when alerts could not be loaded, and keeps the last ones after a failed refresh",Vitest assertions,passed,passed
+UI-34-1,src/app/alerts/__tests__/page.test.tsx, Alerts page 1. 310 active inventory alerts produce correct current summary counts,Vitest assertions,passed,passed
+UI-34-2,src/app/alerts/__tests__/page.test.tsx, Alerts page 2. Stock filter returns only inventory alerts,Vitest assertions,passed,passed
+UI-34-3,src/app/alerts/__tests__/page.test.tsx, Alerts page 3. Unread filter excludes an alert after it is marked read,Vitest assertions,passed,passed
+UI-34-4,src/app/alerts/__tests__/page.test.tsx, Alerts page 4. A zero-match filter is distinct from all-clear and leaves global summary unchanged,Vitest assertions,passed,passed
+UI-34-5,src/app/alerts/__tests__/page.test.tsx, Alerts page 5. Genuinely zero active alerts shows the all-clear state,Vitest assertions,passed,passed
+UI-34-6,src/app/alerts/__tests__/page.test.tsx, Alerts page 6. Marking one alert read persists after a simulated server refresh,Vitest assertions,passed,passed
+UI-34-7,src/app/alerts/__tests__/page.test.tsx, Alerts page 7. Mark All Read persists after a simulated server refresh,Vitest assertions,passed,passed
+UI-34-8,src/app/alerts/__tests__/page.test.tsx, Alerts page 8. Unread count decreases correctly when marking alerts read,Vitest assertions,passed,passed
+UI-34-9,src/app/alerts/__tests__/page.test.tsx, Alerts page 9. Reading alerts does not change active operational summary counts,Vitest assertions,passed,passed
+UI-34-10,src/app/alerts/__tests__/page.test.tsx, Alerts page 10. Refresh does not create duplicate alert rows,Vitest assertions,passed,passed
+UI-34-11,src/app/alerts/__tests__/page.test.tsx, Alerts page 11. Search sends one trimmed API request after the debounce,Vitest assertions,passed,passed
+UI-34-12,src/app/alerts/__tests__/page.test.tsx, Alerts page 12. Re-rendering does not create duplicate alert requests,Vitest assertions,passed,passed
+UI-34-13,src/app/alerts/__tests__/page.test.tsx, Alerts page 13. Clearing search returns to the unfiltered API request,Vitest assertions,passed,passed
+UI-34-14,src/app/alerts/__tests__/page.test.tsx, Alerts page 14. Franchise scope is passed to alert APIs; HQ/global scope omits it,Vitest assertions,passed,passed
+UI-34-15,src/app/alerts/__tests__/page.test.tsx, Alerts page 15. Stable IDs preserve server read state when fetch order changes,Vitest assertions,passed,passed
+UI-34-16,src/app/alerts/__tests__/page.test.tsx, Alerts page 16. Mark-read API failure rolls back and reports an error,Vitest assertions,passed,passed
+UI-34-17,src/app/alerts/__tests__/page.test.tsx," Alerts page 17. Mark-all failure rolls back, reports an error, and uses franchise scope",Vitest assertions,passed,passed
+UI-35-1,src/app/franchise/__tests__/administrators.test.tsx," creates a branch login tied to the open franchise, with the address exactly as typed",Vitest assertions,passed,passed
+UI-35-2,src/app/franchise/__tests__/administrators.test.tsx, edits a login with only real account fields,Vitest assertions,passed,passed
+UI-35-3,src/app/franchise/__tests__/administrators.test.tsx," blocks a login and links a stray one, leaving disabled employee accounts out",Vitest assertions,passed,passed
+UI-35-4,src/app/franchise/__tests__/administrators.test.tsx, says when the logins could not be loaded instead of showing an empty list,Vitest assertions,passed,passed
+UI-36-1,src/app/franchise-orders/__tests__/load-and-submit.test.tsx," keeps showing orders when only the product list fails, and names what failed",Vitest assertions,passed,passed
+UI-36-2,src/app/franchise-orders/__tests__/load-and-submit.test.tsx," does not claim there are no orders when the order list fails, and recovers on Retry",Vitest assertions,passed,passed
+UI-36-3,src/app/franchise-orders/__tests__/load-and-submit.test.tsx," sends one order for a double click, and reuses the key when the answer was lost",Vitest assertions,passed,passed
+UI-37-1,src/app/franchise-orders/__tests__/page.test.tsx," shows registered branch names, locations, invoice and unchanged order/payment statuses",Vitest assertions,passed,passed
+UI-37-2,src/app/franchise-orders/__tests__/page.test.tsx, searches by coimbatore while preserving status filters,Vitest assertions,passed,passed
+UI-37-3,src/app/franchise-orders/__tests__/page.test.tsx, searches by MAIN BRANCH while preserving status filters,Vitest assertions,passed,passed
+UI-37-4,src/app/franchise-orders/__tests__/page.test.tsx, searches by fo-001 while preserving status filters,Vitest assertions,passed,passed
+UI-37-5,src/app/franchise-orders/__tests__/page.test.tsx, searches by cbe while preserving status filters,Vitest assertions,passed,passed
+UI-37-6,src/app/franchise-orders/__tests__/page.test.tsx, shows only the authenticated franchise and retains delivered invoice/payment actions,Vitest assertions,passed,passed
+UI-37-7,src/app/franchise-orders/__tests__/page.test.tsx, retains Pay HQ for unpaid franchise orders,Vitest assertions,passed,passed
+UI-37-8,src/app/franchise-orders/__tests__/page.test.tsx, does not display any orders for an unassigned franchise admin,Vitest assertions,passed,passed
+UI-37-9,src/app/franchise-orders/__tests__/page.test.tsx, uses a safe fallback without substituting a login or location as the name,Vitest assertions,passed,passed
+UI-38-1,src/app/pos/__tests__/bill-history-branch.test.tsx, HQ sees which branch made each bill and can pick one,Vitest assertions,passed,passed
+UI-38-2,src/app/pos/__tests__/bill-history-branch.test.tsx, a branch login sees no branch filter,Vitest assertions,passed,passed
+UI-39-1,src/app/pos/__tests__/counter-billing.test.tsx," saves and prints in one press, with the change to return on the bill",Vitest assertions,passed,passed
+UI-39-2,src/app/pos/__tests__/counter-billing.test.tsx, Ctrl+P on a saved bill prints again and never saves a second bill,Vitest assertions,passed,passed
+UI-39-3,src/app/pos/__tests__/counter-billing.test.tsx, a walk-in cannot leave a balance,Vitest assertions,passed,passed
+UI-39-4,src/app/pos/__tests__/counter-billing.test.tsx," a new customer needs only name and phone, and the balance is saved against them",Vitest assertions,passed,passed
+UI-39-5,src/app/pos/__tests__/counter-billing.test.tsx, a phone number already saved offers that customer instead of a duplicate,Vitest assertions,passed,passed
+UI-39-6,src/app/pos/__tests__/counter-billing.test.tsx, a failed save keeps the form open with the reason,Vitest assertions,passed,passed
+UI-39-7,src/app/pos/__tests__/counter-billing.test.tsx, Exact follows the total when another item is added,Vitest assertions,passed,passed
+UI-40-1,src/app/reports/__tests__/BalanceSheetReport.test.tsx, exports the figures on screen,Vitest assertions,passed,passed
+UI-40-2,src/app/reports/__tests__/BalanceSheetReport.test.tsx," shows an error, not a sheet of zeros, when the report fails",Vitest assertions,passed,passed
+UI-41-1,src/app/reports/__tests__/LowStockSummary.test.tsx," uses global thresholds, preserves category units/minima, includes equality and zero, and exports those values",Vitest assertions,passed,passed
+UI-41-2,src/app/reports/__tests__/LowStockSummary.test.tsx, refreshes the actual reports route after setting saves and preserves print/Excel/search counters,Vitest assertions,passed,passed
+UI-41-3,src/app/reports/__tests__/LowStockSummary.test.tsx," refreshes on cross-tab storage, window focus and manual Refresh without using stale settings",Vitest assertions,passed,passed
+UI-41-4,src/app/reports/__tests__/LowStockSummary.test.tsx, saving Stock Hub settings refreshes the report and survives a page remount,Vitest assertions,passed,passed
+UI-42-1,src/app/sales/__tests__/back-discards-unsaved.test.ts, sales invoice form Back never saves (no auto-draft),Vitest assertions,passed,passed
+UI-42-2,src/app/sales/__tests__/back-discards-unsaved.test.ts, sales invoice form the explicit Save Draft button is kept,Vitest assertions,passed,passed
+UI-42-3,src/app/sales/__tests__/back-discards-unsaved.test.ts, estimation form Back never saves (no auto-draft),Vitest assertions,passed,passed
+UI-42-4,src/app/sales/__tests__/back-discards-unsaved.test.ts, estimation form the explicit Save Draft button is kept,Vitest assertions,passed,passed
+UI-43-1,src/app/shipping/__tests__/shipping.test.tsx, clears quotes after changing City,Vitest assertions,passed,passed
+UI-43-2,src/app/shipping/__tests__/shipping.test.tsx, clears quotes after changing Weight (g),Vitest assertions,passed,passed
+UI-43-3,src/app/shipping/__tests__/shipping.test.tsx, clears quotes after changing Pickup place,Vitest assertions,passed,passed
+UI-43-4,src/app/shipping/__tests__/shipping.test.tsx, confirms the wallet amount and books once,Vitest assertions,passed,passed
+UI-43-5,src/app/shipping/__tests__/shipping.test.tsx, shows only allowed shipment actions,Vitest assertions,passed,passed
+UI-43-6,src/app/shipping/__tests__/shipping.test.tsx, saves only changed rules,Vitest assertions,passed,passed
+UI-43-7,src/app/shipping/__tests__/shipping.test.tsx, saves only changed sizes,Vitest assertions,passed,passed
+UI-43-8,src/app/shipping/__tests__/shipping.test.tsx, hides shipment link when off,Vitest assertions,passed,passed
+UI-43-9,src/app/shipping/__tests__/shipping.test.tsx, hides shipment link when failed,Vitest assertions,passed,passed
+UI-43-10,src/app/shipping/__tests__/shipping.test.tsx, opens the saved draft if booking fails,Vitest assertions,passed,passed
+UI-43-11,src/app/shipping/__tests__/shipping.test.tsx, keeps return addresses read-only and uses the draft for rates,Vitest assertions,passed,passed
+UI-43-12,src/app/shipping/__tests__/shipping.test.tsx, asks before saving live automatic booking and rejects a blank limit,Vitest assertions,passed,passed
+UI-43-13,src/app/shipping/__tests__/shipping.test.tsx, offers the label after creation without opening it,Vitest assertions,passed,passed
+UI-43-14,src/app/shipping/__tests__/shipping.test.tsx, explains missing pickup locations for manage=true,Vitest assertions,passed,passed
+UI-43-15,src/app/shipping/__tests__/shipping.test.tsx, explains missing pickup locations for manage=false,Vitest assertions,passed,passed
+UI-43-16,src/app/shipping/__tests__/shipping.test.tsx, distinguishes null charges from omitted fields for HQ=true,Vitest assertions,passed,passed
+UI-43-17,src/app/shipping/__tests__/shipping.test.tsx, distinguishes null charges from omitted fields for HQ=false,Vitest assertions,passed,passed
+UI-43-18,src/app/shipping/__tests__/shipping.test.tsx, allows fractional returns only for fractionally sold items,Vitest assertions,passed,passed
+UI-43-19,src/app/shipping/__tests__/shipping.test.tsx, offers a repeat cancellation when allowed,Vitest assertions,passed,passed
+UI-43-20,src/app/shipping/__tests__/shipping.test.tsx, shows mock shipments with local status labels and omits the receiver charge column,Vitest assertions,passed,passed
+UI-43-21,src/app/shipping/__tests__/shipping.test.tsx, shows connection setup progress and the formatted webhook timestamp,Vitest assertions,passed,passed
+UI-43-22,src/app/shipping/__tests__/shipping.test.tsx, applies one box size to every ticked product,Vitest assertions,passed,passed
+UI-43-23,src/app/shipping/__tests__/shipping.test.tsx, cancels from the list only before pickup and only for the dispatching side,Vitest assertions,passed,passed
+UI-44-1,src/components/branch/__tests__/BranchScope.test.tsx," BranchScope shows Head Office, active branches, and All branches for SUPER_ADMIN and remounts child on change",Vitest assertions,passed,passed
+UI-44-2,src/components/branch/__tests__/BranchScope.test.tsx," BranchScope renders no select for FRANCHISE_ADMIN when kind is ""purchases""",Vitest assertions,passed,passed
+UI-44-3,src/components/branch/__tests__/BranchScope.test.tsx," BranchScope shows the branch GSTIN for FRANCHISE_ADMIN when kind is ""gst""",Vitest assertions,passed,passed
+UI-44-4,src/components/branch/__tests__/BranchScope.test.tsx," BranchScope shows the server note when ""all"" is selected for kind ""gst""",Vitest assertions,passed,passed
+UI-45-1,src/components/chat/__tests__/quick-questions.test.tsx, prepares '📦 Request Stock' without sending or changing history,Vitest assertions,passed,passed
+UI-45-2,src/components/chat/__tests__/quick-questions.test.tsx, prepares '📊 Account Statement' without sending or changing history,Vitest assertions,passed,passed
+UI-45-3,src/components/chat/__tests__/quick-questions.test.tsx, prepares '🚚 Order Status' without sending or changing history,Vitest assertions,passed,passed
+UI-45-4,src/components/chat/__tests__/quick-questions.test.tsx," sends edited template once through the existing conversation, then clears the input",Vitest assertions,passed,passed
+UI-45-5,src/components/chat/__tests__/quick-questions.test.tsx, preserves Enter-to-send and Shift+Enter composition,Vitest assertions,passed,passed
+UI-45-6,src/components/chat/__tests__/quick-questions.test.tsx, keeps templates franchise-only and clears composition when the conversation changes,Vitest assertions,passed,passed
+UI-45-7,src/components/chat/__tests__/quick-questions.test.tsx, retains failed-message retry with the same id instead of creating a duplicate,Vitest assertions,passed,passed
+UI-45-8,src/components/chat/__tests__/quick-questions.test.tsx, replaces the assistant launcher with the existing chat route and unread badge,Vitest assertions,passed,passed
+UI-45-9,src/components/chat/__tests__/quick-questions.test.tsx, hides the launcher on chat and from accounts without chat access,Vitest assertions,passed,passed
+UI-46-1,src/components/common/__tests__/BulkImportModal.test.tsx, reading an import file reads Indian dates the same from CSV text and from an Excel date cell,Vitest assertions,passed,passed
+UI-46-2,src/components/common/__tests__/BulkImportModal.test.tsx," reading an import file ignores the template's sample rows and blank rows, and keeps real row numbers",Vitest assertions,passed,passed
+UI-46-3,src/components/common/__tests__/BulkImportModal.test.tsx, reading an import file names a missing column and refuses other file types,Vitest assertions,passed,passed
+UI-46-4,src/components/common/__tests__/BulkImportModal.test.tsx, reading an import file never splits one invoice over two requests,Vitest assertions,passed,passed
+UI-46-5,src/components/common/__tests__/BulkImportModal.test.tsx," shows the format, checks the file, then imports only what is ready",Vitest assertions,passed,passed
+UI-47-1,src/components/dashboard/__tests__/FranchiseWaitingCard.test.tsx," stays hidden until a request arrives, then lists it, and hides again once decided",Vitest assertions,passed,passed
+UI-48-1,src/components/documents/__tests__/BillingSection.vendor-search.test.tsx," PO vendor search (BillingSection) loads vendors once, shows Searching…, filters trimmed/case-insensitive and selects the vendor record by keyboard",Vitest assertions,passed,passed
+UI-48-2,src/components/documents/__tests__/BillingSection.vendor-search.test.tsx, PO vendor search (BillingSection) lists a blocked vendor but does not allow selecting it,Vitest assertions,passed,passed
+UI-48-3,src/components/documents/__tests__/BillingSection.vendor-search.test.tsx, PO vendor search (BillingSection) shows the no-match text,Vitest assertions,passed,passed
+UI-49-1,src/components/documents/__tests__/GSTInvoice.test.tsx, GSTInvoice with sellerFranchiseId prints the branch GSTIN and not HQ GSTIN when sellerFranchiseId is provided,Vitest assertions,passed,passed
+UI-49-2,src/components/documents/__tests__/GSTInvoice.test.tsx, GSTInvoice with sellerFranchiseId does not fall back to HQ GSTIN when fetching branch details fails,Vitest assertions,passed,passed
+UI-50-1,src/components/documents/__tests__/LineItemsTable.test.tsx," LineItemsTable branch filtering calls rawMaterialsApi.getAll(false, undefined, undefined) for ""ALL"" at HQ",Vitest assertions,passed,passed
+UI-50-2,src/components/documents/__tests__/LineItemsTable.test.tsx," LineItemsTable branch filtering excludes FINISHED_GOOD for ""ALL"" when a purchase branch is set",Vitest assertions,passed,passed
+UI-51-1,src/components/franchise/__tests__/FranchiseDocuments.test.tsx, shows all nine optional categories and counts multiple documents in a category once,Vitest assertions,passed,passed
+UI-51-2,src/components/franchise/__tests__/FranchiseDocuments.test.tsx, selection does not upload; explicit save sends the file to the exact franchise with private visibility,Vitest assertions,passed,passed
+UI-51-3,src/components/franchise/__tests__/FranchiseDocuments.test.tsx, rejects unsupported and oversized files and prevents an invalid replacement from uploading,Vitest assertions,passed,passed
+UI-51-4,src/components/franchise/__tests__/FranchiseDocuments.test.tsx, supports drag-and-drop but waits for explicit upload,Vitest assertions,passed,passed
+UI-51-5,src/components/franchise/__tests__/FranchiseDocuments.test.tsx, replaces the selected file and fetches history only for the current franchise,Vitest assertions,passed,passed
+UI-51-6,src/components/franchise/__tests__/FranchiseDocuments.test.tsx," previews and downloads through authenticated blob APIs, and releases the preview URL",Vitest assertions,passed,passed
+UI-51-7,src/components/franchise/__tests__/FranchiseDocuments.test.tsx, archives files and explicitly changes visibility without deleting history,Vitest assertions,passed,passed
+UI-51-8,src/components/franchise/__tests__/FranchiseDocuments.test.tsx," renders branch profile documents read-only with no history, visibility or upload actions",Vitest assertions,passed,passed
+UI-51-9,src/components/franchise/__tests__/FranchiseDocuments.test.tsx, shows failures and supports refreshing the list,Vitest assertions,passed,passed
+UI-51-10,src/components/franchise/__tests__/FranchiseDocuments.test.tsx, keeps the selected file after a missing-route error and allows an explicit retry,Vitest assertions,passed,passed
+UI-51-11,src/components/franchise/__tests__/FranchiseDocuments.test.tsx, does not show missing-upload status when the document list is unavailable,Vitest assertions,passed,passed
+UI-51-12,src/components/franchise/__tests__/FranchiseDocuments.test.tsx, removes an unsaved selected file without uploading and keeps extra fields collapsed,Vitest assertions,passed,passed
+UI-52-1,src/components/franchise/__tests__/FranchiseDocumentsNavigation.test.tsx, opens Update Documents for the chosen franchise and preserves the other settings tabs,Vitest assertions,passed,passed
+UI-52-2,src/components/franchise/__tests__/FranchiseDocumentsNavigation.test.tsx, shows read-only documents in the authenticated franchise branch profile,Vitest assertions,passed,passed
+UI-53-1,src/components/franchise/__tests__/FranchisePhotoUpload.test.tsx, optional franchise photo starts optional with a placeholder and performs no upload,Vitest assertions,passed,passed
+UI-53-2,src/components/franchise/__tests__/FranchisePhotoUpload.test.tsx, optional franchise photo previews a selected jpg file without stretching,Vitest assertions,passed,passed
+UI-53-3,src/components/franchise/__tests__/FranchisePhotoUpload.test.tsx, optional franchise photo previews a selected jpeg file without stretching,Vitest assertions,passed,passed
+UI-53-4,src/components/franchise/__tests__/FranchisePhotoUpload.test.tsx, optional franchise photo previews a selected png file without stretching,Vitest assertions,passed,passed
+UI-53-5,src/components/franchise/__tests__/FranchisePhotoUpload.test.tsx, optional franchise photo previews a selected webp file without stretching,Vitest assertions,passed,passed
+UI-53-6,src/components/franchise/__tests__/FranchisePhotoUpload.test.tsx, optional franchise photo rejects unsupported and oversized files and leaves the saved photo intact,Vitest assertions,passed,passed
+UI-53-7,src/components/franchise/__tests__/FranchisePhotoUpload.test.tsx," optional franchise photo supports drag/drop, replacement, removal and object URL cleanup",Vitest assertions,passed,passed
+UI-53-8,src/components/franchise/__tests__/FranchisePhotoUpload.test.tsx, optional franchise photo loads saved private images through the authenticated client and retains them untouched,Vitest assertions,passed,passed
+UI-53-9,src/components/franchise/__tests__/FranchisePhotoUpload.test.tsx, optional franchise photo ignores drops while saving,Vitest assertions,passed,passed
+UI-53-10,src/components/franchise/__tests__/FranchisePhotoUpload.test.tsx," optional franchise photo encodes only when saving, and keeps the original file bytes",Vitest assertions,passed,passed
+UI-53-11,src/components/franchise/__tests__/FranchisePhotoUpload.test.tsx, optional franchise photo falls back gracefully when the saved image cannot be read,Vitest assertions,passed,passed
+UI-54-1,src/components/modals/__tests__/AddPartyModal.test.tsx, AddPartyModal vendor step validation does not move to Credit & Balance when required details are empty,Vitest assertions,passed,passed
+UI-54-2,src/components/modals/__tests__/AddPartyModal.test.tsx, AddPartyModal vendor step validation moves to the next step only after all step-one required fields are valid,Vitest assertions,passed,passed
+UI-54-3,src/components/modals/__tests__/AddPartyModal.test.tsx, AddPartyModal vendor step validation copies the billing address to shipping when selected and keeps it in sync,Vitest assertions,passed,passed
+UI-55-1,src/components/sales/__tests__/EditInvoiceModal.test.tsx," shows the server total for a new quantity and saves it, leaving the untouched discount alone",Vitest assertions,passed,passed
+UI-55-2,src/components/sales/__tests__/EditInvoiceModal.test.tsx, saves a note without sending the products or asking for totals,Vitest assertions,passed,passed
+UI-55-3,src/components/sales/__tests__/EditInvoiceModal.test.tsx, shows why a change is refused and does not let it be saved,Vitest assertions,passed,passed
+UI-55-4,src/components/sales/__tests__/EditInvoiceModal.test.tsx, adds a product and removes one; the last one cannot go,Vitest assertions,passed,passed
+UI-55-5,src/components/sales/__tests__/EditInvoiceModal.test.tsx, locks products but not notes when the server says so,Vitest assertions,passed,passed
+UI-56-1,src/components/sales/__tests__/InvoiceInventoryStatus.test.tsx, Invoice inventory status shows pending separately and never posts on load; explicit confirmation dispatches and refreshes,Vitest assertions,passed,passed
+UI-56-2,src/components/sales/__tests__/InvoiceInventoryStatus.test.tsx, Invoice inventory status keeps posting pending when dispatch confirmation is declined,Vitest assertions,passed,passed
+UI-56-3,src/components/sales/__tests__/InvoiceInventoryStatus.test.tsx, Invoice inventory status blocks posting ineligible lots and points to the existing challan flow,Vitest assertions,passed,passed
+UI-57-1,src/components/sales/__tests__/InvoiceListViews.test.tsx," invoice list views defaults to cards, persists an explicit choice, and restores it after remount",Vitest assertions,passed,passed
+UI-57-2,src/components/sales/__tests__/InvoiceListViews.test.tsx, invoice list views isolates user preferences and ignores invalid saved values,Vitest assertions,passed,passed
+UI-57-3,src/components/sales/__tests__/InvoiceListViews.test.tsx, invoice list views still switches views when browser storage is unavailable,Vitest assertions,passed,passed
+UI-57-4,src/components/sales/__tests__/InvoiceListViews.test.tsx, invoice list views exposes accessible view buttons and leaves surrounding filters intact,Vitest assertions,passed,passed
+UI-57-5,src/components/sales/__tests__/InvoiceListViews.test.tsx," invoice list views displays full party names, financial details, and accessible View/Print actions",Vitest assertions,passed,passed
+UI-57-6,src/components/sales/__tests__/InvoiceListViews.test.tsx, invoice list views keeps draft and cancelled invoices and their action controls visible,Vitest assertions,passed,passed
+UI-58-1,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx, conditional invoice lot selection never selects among multiple lots or displays automatic/profit messages,Vitest assertions,passed,passed
+UI-58-2,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx, conditional invoice lot selection opens the manual picker after entering a positive quantity for multiple lots,Vitest assertions,passed,passed
+UI-58-3,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx, conditional invoice lot selection does not prompt again for an existing manual allocation,Vitest assertions,passed,passed
+UI-58-4,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx, conditional invoice lot selection associates only one lot up to availability for quantity 8 without a popup,Vitest assertions,passed,passed
+UI-58-5,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx, conditional invoice lot selection associates only one lot up to availability for quantity 3 without a popup,Vitest assertions,passed,passed
+UI-58-6,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx, conditional invoice lot selection shows saved splits compactly and keeps proposed quantities pending actual fulfilment,Vitest assertions,passed,passed
+UI-58-7,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx, conditional invoice lot selection permits zero stock with no selection and no fabricated cost,Vitest assertions,passed,passed
+UI-58-8,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx," conditional invoice lot selection starts multi-lot inputs at zero, rejects over-allocation, and confirms partial allocations",Vitest assertions,passed,passed
+UI-58-9,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx, conditional invoice lot selection refreshes the exact product/warehouse and reports stale selected quantities,Vitest assertions,passed,passed
+UI-58-10,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx, conditional invoice lot selection applies a full manual split without preselection or a pending confirmation,Vitest assertions,passed,passed
+UI-58-11,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx, conditional invoice lot selection subtracts peer selections without claiming unselected invoice rows,Vitest assertions,passed,passed
+UI-58-12,src/components/sales/__tests__/InvoiceLotAllocation.test.tsx, conditional invoice lot selection keeps the existing FIFO modal behavior for POS and other callers,Vitest assertions,passed,passed
+UI-59-1,src/components/sales/__tests__/ProfitEstimate.test.tsx," profit estimate display shows cost, net price and profit per unit and per line",Vitest assertions,passed,passed
+UI-59-2,src/components/sales/__tests__/ProfitEstimate.test.tsx, profit estimate display shows the server's loss warning in red,Vitest assertions,passed,passed
+UI-59-3,src/components/sales/__tests__/ProfitEstimate.test.tsx, profit estimate display never shows ₹0 cost when cost is unknown,Vitest assertions,passed,passed
+UI-59-4,src/components/sales/__tests__/ProfitEstimate.test.tsx," profit estimate display summarizes revenue excl. GST, cost of goods, profit and margin",Vitest assertions,passed,passed
+UI-59-5,src/components/sales/__tests__/ProfitEstimate.test.tsx, profit estimate display says when part of the order has no cost,Vitest assertions,passed,passed
+UI-59-6,src/components/sales/__tests__/ProfitEstimate.test.tsx, profit estimate display cost is visible only to allowed roles,Vitest assertions,passed,passed
+UI-60-1,src/components/ui/__tests__/SearchAutocomplete.test.tsx, search helpers trims and is case-insensitive,Vitest assertions,passed,passed
+UI-60-2,src/components/ui/__tests__/SearchAutocomplete.test.tsx, search helpers de-duplicates by id,Vitest assertions,passed,passed
+UI-60-3,src/components/ui/__tests__/SearchAutocomplete.test.tsx," SearchAutocomplete is an accessible combobox with keyboard navigation that selects the record (id), skipping disabled options",Vitest assertions,passed,passed
+UI-60-4,src/components/ui/__tests__/SearchAutocomplete.test.tsx, SearchAutocomplete does not select a disabled option on click,Vitest assertions,passed,passed
+UI-60-5,src/components/ui/__tests__/SearchAutocomplete.test.tsx, SearchAutocomplete closes on Escape and on click outside,Vitest assertions,passed,passed
+UI-60-6,src/components/ui/__tests__/SearchAutocomplete.test.tsx, SearchAutocomplete shows the empty and loading texts,Vitest assertions,passed,passed
+UI-60-7,src/components/ui/__tests__/SearchAutocomplete.test.tsx, SearchAutocomplete clear button resets the text,Vitest assertions,passed,passed
+UI-60-8,src/components/ui/__tests__/SearchAutocomplete.test.tsx," useAsyncSearch debounces, trims, skips duplicate queries and ignores stale responses",Vitest assertions,passed,passed
+UI-61-1,src/lib/api/__tests__/alerts.api.test.ts, calls every alerts endpoint under /api/alerts,Vitest assertions,passed,passed
+UI-62-1,src/app/accounting/expenses/__tests__/page.test.tsx, sends BANK_TRANSFER when Bank Transfer is selected,Vitest assertions,passed,passed
+UI-62-2,src/app/accounting/expenses/__tests__/page.test.tsx," shows cheque inputs when Cheque is selected, requires number and date, and sends cheque fields",Vitest assertions,passed,passed
+UI-62-3,src/app/accounting/expenses/__tests__/page.test.tsx," a new category can be added from the form, and saved ones are offered again without repeats",Vitest assertions,passed,passed
+UI-63-1,src/app/accounting/payables/__tests__/page.test.tsx," shows balances as unknown, not zero, until the bills load",Vitest assertions,passed,passed
+UI-63-2,src/app/accounting/payables/__tests__/page.test.tsx, says when the login has no permission,Vitest assertions,passed,passed
+UI-63-3,src/app/accounting/payables/__tests__/page.test.tsx, counts a billed order once and an applied advance as paid,Vitest assertions,passed,passed
+UI-63-4,src/app/accounting/payables/__tests__/page.test.tsx," pays a bill by its own id, once per opened form, and shows what the server says is due",Vitest assertions,passed,passed
+UI-64-1,src/app/accounting/receivables/__tests__/page.test.tsx, shows Collect only on invoice rows and sends exact Record Payment payload without createdBy,Vitest assertions,passed,passed
+UI-64-2,src/app/accounting/receivables/__tests__/page.test.tsx, blocks saving with a toast when there is no compatible account for the selected mode,Vitest assertions,passed,passed
+UI-65-1,src/app/banking/accounts/__tests__/edit-account.test.tsx, a used account can only be renamed,Vitest assertions,passed,passed
+UI-65-2,src/app/banking/accounts/__tests__/edit-account.test.tsx," an unused account can be corrected fully, and Create afterwards starts empty",Vitest assertions,passed,passed
+UI-66-1,src/app/franchise/dashboard/__tests__/invoice-links.test.tsx," opens Sale Invoice, not POS, from every invoice link",Vitest assertions,passed,passed
+UI-67-1,src/app/franchise/materials/__tests__/page.test.tsx, FranchiseMaterialsPage shows the Super Admin guidance line and no table when logged in as SUPER_ADMIN,Vitest assertions,passed,passed
+UI-67-2,src/app/franchise/materials/__tests__/page.test.tsx, FranchiseMaterialsPage renders error state with Retry and reloads on retry,Vitest assertions,passed,passed
+UI-67-3,src/app/franchise/materials/__tests__/page.test.tsx, FranchiseMaterialsPage renders empty state when branch has no materials yet,Vitest assertions,passed,passed
+UI-67-4,src/app/franchise/materials/__tests__/page.test.tsx, FranchiseMaterialsPage renders table columns and supports client-side search,Vitest assertions,passed,passed
+UI-67-5,src/app/franchise/materials/__tests__/page.test.tsx," FranchiseMaterialsPage creates a material with numeric fields, valid category, no opening stock field, and reloads",Vitest assertions,passed,passed
+UI-67-6,src/app/franchise/materials/__tests__/page.test.tsx, FranchiseMaterialsPage disables Save while saving and displays server error text inside the modal,Vitest assertions,passed,passed
+UI-67-7,src/app/franchise/materials/__tests__/page.test.tsx, FranchiseMaterialsPage opens Edit modal prefilled and calls rawMaterialsApi.update with numeric values,Vitest assertions,passed,passed
+UI-68-1,src/app/franchise/requests/__tests__/page.test.tsx, shows Open Order link and no Dispatch/Processing buttons for an approved request (SUPER_ADMIN),Vitest assertions,passed,passed
+UI-68-2,src/app/franchise/requests/__tests__/page.test.tsx, shows Open Order link and no Dispatch/Processing buttons for an approved request (FRANCHISE_ADMIN),Vitest assertions,passed,passed
+UI-68-3,src/app/franchise/requests/__tests__/page.test.tsx, rejects one product and approves the rest,Vitest assertions,passed,passed
+UI-68-4,src/app/franchise/requests/__tests__/page.test.tsx, undo brings a rejected product back at the requested quantity,Vitest assertions,passed,passed
+UI-68-5,src/app/franchise/requests/__tests__/page.test.tsx, rejecting every product asks for the reason and rejects the whole request,Vitest assertions,passed,passed
+UI-68-6,src/app/franchise/requests/__tests__/page.test.tsx, shows the branch which product was rejected and why,Vitest assertions,passed,passed
+UI-68-7,src/app/franchise/requests/__tests__/page.test.tsx," opens on Pending, with the count on every tab (SUPER_ADMIN)",Vitest assertions,passed,passed
+UI-68-8,src/app/franchise/requests/__tests__/page.test.tsx," opens on Pending, with the count on every tab (FRANCHISE_ADMIN)",Vitest assertions,passed,passed
+UI-68-9,src/app/franchise/requests/__tests__/page.test.tsx, a link to a handled request opens the tab it is in,Vitest assertions,passed,passed
+UI-68-10,src/app/franchise/requests/__tests__/page.test.tsx, says so when nothing is pending and offers all requests,Vitest assertions,passed,passed
+UI-69-1,src/app/inventory/stock/__tests__/page.test.tsx, Stock Hub category tabs adds Semi-Finished Goods between the two existing modules without changing their selection,Vitest assertions,passed,passed
+UI-70-1,src/app/pos/invoices/__tests__/page.test.tsx," normalises orderItems and payments into items and paymentMode, and submits returns",Vitest assertions,passed,passed
+UI-70-2,src/app/pos/invoices/__tests__/page.test.tsx," filters normalised orders by orderNumber, customer name, or phone",Vitest assertions,passed,passed
+UI-70-3,src/app/pos/invoices/__tests__/page.test.tsx," lists counter bills only and reprints one with its own shop, party and balance",Vitest assertions,passed,passed
+UI-71-1,src/app/purchases/debit-notes/__tests__/page.test.tsx, lists the server's purchase returns with goods value plus GST,Vitest assertions,passed,passed
+UI-72-1,src/app/purchases/grn/__tests__/GRNPartialDelivery.test.tsx, GRN partial delivery a product that did not arrive is left off the GRN and listed as pending,Vitest assertions,passed,passed
+UI-72-2,src/app/purchases/grn/__tests__/GRNPartialDelivery.test.tsx, GRN partial delivery part delivery shows the balance; Receive full restores it,Vitest assertions,passed,passed
+UI-72-3,src/app/purchases/grn/__tests__/GRNPartialDelivery.test.tsx, GRN partial delivery rejected goods count as delivered: no balance is promised for the next GRN,Vitest assertions,passed,passed
+UI-73-1,src/app/purchases/invoices/__tests__/page.test.tsx," PUR-05: shows the GRN's bill number and date, and saves the vendor's own number",Vitest assertions,passed,passed
+UI-73-2,src/app/purchases/invoices/__tests__/page.test.tsx, PUR-01: asks before saving what may be the same purchase twice,Vitest assertions,passed,passed
+UI-73-3,src/app/purchases/invoices/__tests__/page.test.tsx, PUR-28: a hand-typed bill says it adds no stock; a payment carries a one-time key,Vitest assertions,passed,passed
+UI-73-4,src/app/purchases/invoices/__tests__/page.test.tsx, a typed bill takes the Purchase Order fields and sends them to be saved,Vitest assertions,passed,passed
+UI-73-5,src/app/purchases/invoices/__tests__/page.test.tsx," a bill from a GRN shows the order's details, locked, and does not send them",Vitest assertions,passed,passed
+UI-73-6,src/app/purchases/invoices/__tests__/page.test.tsx," saves the state, the round-off and the attached file with the bill",Vitest assertions,passed,passed
+UI-73-7,src/app/purchases/invoices/__tests__/page.test.tsx," a saved bill prints its saved total and tax kind, and opens its files",Vitest assertions,passed,passed
+UI-74-1,src/app/purchases/inward/__tests__/page.test.tsx, lists invoice challans beside franchise orders and receives each the right way,Vitest assertions,passed,passed
+UI-75-1,src/app/purchases/requests/__tests__/page.test.tsx, PurchaseRequestsPage loads /api/inventory for HQ,Vitest assertions,passed,passed
+UI-75-2,src/app/purchases/requests/__tests__/page.test.tsx, PurchaseRequestsPage loads rawMaterialsApi.getAll excluding FINISHED_GOOD when a purchase branch is set,Vitest assertions,passed,passed
+UI-75-3,src/app/purchases/requests/__tests__/page.test.tsx, PurchaseRequestsPage shows server error toast when loading fails,Vitest assertions,passed,passed
+UI-76-1,src/app/sales/delivery-challan/__tests__/PendingReturns.test.tsx, sends selected conditions when Receive is clicked and reloads lists,Vitest assertions,passed,passed
+UI-76-2,src/app/sales/delivery-challan/__tests__/PendingReturns.test.tsx, shows waiting text and no Receive button for a receiving franchise user,Vitest assertions,passed,passed
+UI-76-3,src/app/sales/delivery-challan/__tests__/PendingReturns.test.tsx, lets a branch receive a return on a challan it sent itself,Vitest assertions,passed,passed
+UI-77-1,src/app/sales/delivery-challan/__tests__/ReturnGoodsModal.test.tsx, shows success toast and closes when receive returns HTTP 403,Vitest assertions,passed,passed
+UI-77-2,src/app/sales/delivery-challan/__tests__/ReturnGoodsModal.test.tsx, shows warning toast and closes when receive fails with non-403 error,Vitest assertions,passed,passed
+UI-77-3,src/app/sales/delivery-challan/__tests__/ReturnGoodsModal.test.tsx, shows red error toast and keeps modal open when create fails,Vitest assertions,passed,passed
+UI-77-4,src/app/sales/delivery-challan/__tests__/ReturnGoodsModal.test.tsx, shows recorded success toast and closes when both create and receive succeed,Vitest assertions,passed,passed
+UI-78-1,src/app/sales/eway-bill/__tests__/detail-generation.test.tsx, E-Way Bill generation from the detail screen generates a sale invoice draft after confirmation,Vitest assertions,passed,passed
+UI-78-2,src/app/sales/eway-bill/__tests__/detail-generation.test.tsx, E-Way Bill generation from the detail screen shows validation errors and does not submit,Vitest assertions,passed,passed
+UI-78-3,src/app/sales/eway-bill/__tests__/detail-generation.test.tsx, E-Way Bill generation from the detail screen offers only a status check while the result is unknown,Vitest assertions,passed,passed
+UI-78-4,src/app/sales/eway-bill/__tests__/detail-generation.test.tsx, E-Way Bill generation from the detail screen shows why a draft failed and lets it be retried,Vitest assertions,passed,passed
+UI-78-5,src/app/sales/eway-bill/__tests__/detail-generation.test.tsx," E-Way Bill generation from the detail screen marks sandbox bills as tests, and hides generation without an API setup",Vitest assertions,passed,passed
+UI-79-1,src/app/sales/eway-bill/__tests__/invoice-source.test.tsx," Sale Invoice E-Way Bill wizard adds Sale Invoice before Delivery Challan and Manual, with debounced party/phone search",Vitest assertions,passed,passed
+UI-79-2,src/app/sales/eway-bill/__tests__/invoice-source.test.tsx, Sale Invoice E-Way Bill wizard fills source details and saves canonical invoice ID with editable shipment fields,Vitest assertions,passed,passed
+UI-79-3,src/app/sales/eway-bill/__tests__/invoice-source.test.tsx, Sale Invoice E-Way Bill wizard requires confirmation before discarding edits and preserves manual/DC sources,Vitest assertions,passed,passed
+UI-79-4,src/app/sales/eway-bill/__tests__/invoice-source.test.tsx, Sale Invoice E-Way Bill wizard validates without faking generation and updates the same draft on retries,Vitest assertions,passed,passed
+UI-79-5,src/app/sales/eway-bill/__tests__/invoice-source.test.tsx, Sale Invoice E-Way Bill wizard opens existing records and displays actual validation errors,Vitest assertions,passed,passed
+UI-79-6,src/app/sales/eway-bill/__tests__/invoice-source.test.tsx, Sale Invoice E-Way Bill wizard keeps server validation errors visible and never claims generation success,Vitest assertions,passed,passed
+UI-79-7,src/app/sales/eway-bill/__tests__/invoice-source.test.tsx, Sale Invoice E-Way Bill wizard links the invoice detail to creation and existing response metadata,Vitest assertions,passed,passed
+UI-80-1,src/app/sales/invoices/__tests__/branch-filter.test.tsx," HQ sees its own invoices first, then a branch, then all with the branch name",Vitest assertions,passed,passed
+UI-80-2,src/app/sales/invoices/__tests__/branch-filter.test.tsx, a branch login sees no branch filter and can add its missing cash account,Vitest assertions,passed,passed
+UI-81-1,src/app/sales/invoices/__tests__/draft-payload.test.ts," SalesInvoicesClient draft-save payload sends the draft payload under `data`, matching DraftsService.saveDraft's contract",Vitest assertions,passed,passed
+UI-82-1,src/app/sales/invoices/__tests__/invoice-date.test.tsx, starts at today and leaves the date to the server,Vitest assertions,passed,passed
+UI-82-2,src/app/sales/invoices/__tests__/invoice-date.test.tsx, sends the past date shown on the form,Vitest assertions,passed,passed
+UI-82-3,src/app/sales/invoices/__tests__/invoice-date.test.tsx, offers no future day,Vitest assertions,passed,passed
+UI-82-4,src/app/sales/invoices/__tests__/invoice-date.test.tsx, locks a branch to today,Vitest assertions,passed,passed
+UI-83-1,src/app/sales/invoices/__tests__/place-of-supply.test.tsx," a franchise in Chennai is billed CGST + SGST, not IGST",Vitest assertions,passed,passed
+UI-83-2,src/app/sales/invoices/__tests__/place-of-supply.test.tsx," uses the customer GSTIN state, and will not save without a place of supply",Vitest assertions,passed,passed
+UI-84-1,src/app/sales/invoices/__tests__/received-amount.test.tsx, sends the full total as received cash by default,Vitest assertions,passed,passed
+UI-84-2,src/app/sales/invoices/__tests__/received-amount.test.tsx, sends a part payment and shows the balance,Vitest assertions,passed,passed
+UI-84-3,src/app/sales/invoices/__tests__/received-amount.test.tsx, does not save more than the total,Vitest assertions,passed,passed
+UI-84-4,src/app/sales/invoices/__tests__/received-amount.test.tsx, hides the field for credit and records no payment,Vitest assertions,passed,passed
+UI-85-1,src/app/sales/invoices/__tests__/save-once.test.tsx," posts one invoice for a double click during the lot check, and a retry keeps the same key",Vitest assertions,passed,passed
+UI-85-2,src/app/sales/invoices/__tests__/save-once.test.tsx, says invoices are unavailable instead of showing an empty list,Vitest assertions,passed,passed
+UI-86-1,src/app/sales/online-orders/__tests__/page.test.tsx, Website Orders marks a listed order as seen only while the tab is in front,Vitest assertions,passed,passed
+UI-86-2,src/app/sales/online-orders/__tests__/page.test.tsx, Website Orders packs a new order,Vitest assertions,passed,passed
+UI-86-3,src/app/sales/online-orders/__tests__/page.test.tsx," Website Orders ships only after a bank account is chosen, with the tracking number",Vitest assertions,passed,passed
+UI-86-4,src/app/sales/online-orders/__tests__/page.test.tsx, Website Orders shows what stops an order and offers to check again instead of packing,Vitest assertions,passed,passed
+UI-86-5,src/app/sales/online-orders/__tests__/page.test.tsx," Website Orders asks before refunding, and shows why a refund failed",Vitest assertions,passed,passed
+UI-86-6,src/app/sales/online-orders/__tests__/page.test.tsx," Website Orders a failed load is not shown as ""no orders"", and unlinked products are listed",Vitest assertions,passed,passed
+UI-87-1,src/app/sales/payment-in/__tests__/save-and-share.test.tsx," Save & Share saves once, then opens the receipt of that payment",Vitest assertions,passed,passed
+UI-87-2,src/app/sales/payment-in/__tests__/save-and-share.test.tsx, Save & New stays on a cleared form with the only cash account picked again,Vitest assertions,passed,passed
+UI-88-1,src/app/sales/website-dashboard/__tests__/page.test.tsx," Website Dashboard shows the website numbers, orders and products",Vitest assertions,passed,passed
+UI-88-2,src/app/sales/website-dashboard/__tests__/page.test.tsx," Website Dashboard says why it failed instead of showing zeros, and loads on a retry",Vitest assertions,passed,passed
+UI-89-1,src/components/modules/inventory/__tests__/FinishedGoodsImport.test.tsx," Finished goods price list import previews and sends both franchise prices, then reports updated prices",Vitest assertions,passed,passed
+UI-90-1,src/components/modules/inventory/__tests__/FinishedGoodsList.test.tsx," lists products with stock first, 25 to a page, and names each price",Vitest assertions,passed,passed
+UI-90-2,src/components/modules/inventory/__tests__/FinishedGoodsList.test.tsx, each card shows the number of products it filters to,Vitest assertions,passed,passed
+UI-90-3,src/components/modules/inventory/__tests__/FinishedGoodsList.test.tsx, branch orders waiting for approval can be filtered and opened; an empty search can be reset,Vitest assertions,passed,passed
+UI-91-1,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx," uses one global setting for all SKU counts, filters and badges, ignoring per-item minimums",Vitest assertions,passed,passed
+UI-91-2,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, persists zero after remount and always keeps zero quantities Out of Stock,Vitest assertions,passed,passed
+UI-91-3,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, rejects invalid value -1 without writing settings,Vitest assertions,passed,passed
+UI-91-4,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, rejects invalid value 1.5 without writing settings,Vitest assertions,passed,passed
+UI-91-5,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, rejects invalid value  without writing settings,Vitest assertions,passed,passed
+UI-91-6,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, Cancel does not change the global threshold,Vitest assertions,passed,passed
+UI-91-7,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, hides the settings action for franchise users,Vitest assertions,passed,passed
+UI-91-8,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, does not substitute a default threshold when configuration cannot be loaded,Vitest assertions,passed,passed
+UI-91-9,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, classifies 0 against 5 as OUT_OF_STOCK,Vitest assertions,passed,passed
+UI-91-10,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, classifies 3 against 5 as LOW_STOCK,Vitest assertions,passed,passed
+UI-91-11,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, classifies 5 against 5 as LOW_STOCK,Vitest assertions,passed,passed
+UI-91-12,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, classifies 10 against 5 as IN_STOCK,Vitest assertions,passed,passed
+UI-91-13,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, classifies 3 against 2 as IN_STOCK,Vitest assertions,passed,passed
+UI-91-14,src/components/modules/inventory/__tests__/FinishedGoodsLowStockSettings.test.tsx, classifies 1 against 0 as IN_STOCK,Vitest assertions,passed,passed
+UI-92-1,src/components/modules/inventory/__tests__/HsnGstClient.test.tsx," reads a sheet: restores the lost zero, keeps blanks, and reports bad rows",Vitest assertions,passed,passed
+UI-92-2,src/components/modules/inventory/__tests__/HsnGstClient.test.tsx, an upload only fills the table; Save sends just the changes,Vitest assertions,passed,passed
+UI-92-3,src/components/modules/inventory/__tests__/HsnGstClient.test.tsx," typing: a short code is not saved, and undoing a change removes it",Vitest assertions,passed,passed
+UI-93-1,src/components/modules/inventory/__tests__/RawMaterialImport.test.tsx," Raw material import adds only materials the ERP does not have, once each",Vitest assertions,passed,passed
+UI-93-2,src/components/modules/inventory/__tests__/RawMaterialImport.test.tsx, Raw material import imports nothing when the existing materials cannot be read,Vitest assertions,passed,passed
+UI-94-1,src/components/modules/inventory/__tests__/SemiFinishedStockClient.test.tsx, Semi-Finished Goods Stock Hub loads both source totals without combining KG and L and links the exact lot to Packaging,Vitest assertions,passed,passed
+UI-94-2,src/components/modules/inventory/__tests__/SemiFinishedStockClient.test.tsx," Semi-Finished Goods Stock Hub sends search, warehouse, source and expiry filters to the backend",Vitest assertions,passed,passed
+UI-94-3,src/components/modules/inventory/__tests__/SemiFinishedStockClient.test.tsx, Semi-Finished Goods Stock Hub refreshes live quantities and prevents packaging expired stock,Vitest assertions,passed,passed
+UI-94-4,src/components/modules/inventory/__tests__/SemiFinishedStockClient.test.tsx, Semi-Finished Goods Stock Hub shows an error and supports retry and an empty state,Vitest assertions,passed,passed
+UI-95-1,src/components/modules/production/__tests__/ProductionCostPanel.test.tsx," ProductionCostPanel (read-only) has no expense inputs, toggles or basis selectors",Vitest assertions,passed,passed
+UI-95-2,src/components/modules/production/__tests__/ProductionCostPanel.test.tsx," ProductionCostPanel (read-only) keeps the cost header: yields, raw material, planned and actual cost per KG",Vitest assertions,passed,passed
+UI-95-3,src/components/modules/production/__tests__/ProductionCostPanel.test.tsx, ProductionCostPanel (read-only) recipe-snapshot batch: expenses shown read-only from the snapshot,Vitest assertions,passed,passed
+UI-95-4,src/components/modules/production/__tests__/ProductionCostPanel.test.tsx, ProductionCostPanel (read-only) older batch: says expense data is unavailable and never shows ₹0 for it,Vitest assertions,passed,passed
+UI-95-5,src/components/modules/production/__tests__/ProductionCostPanel.test.tsx, ProductionCostPanel (read-only) the cost preview never sends expense lines,Vitest assertions,passed,passed
+UI-95-6,src/components/modules/production/__tests__/ProductionCostPanel.test.tsx, ProductionCostPanel (read-only) keeps per-pack production cost; shows no selling price or profit/loss,Vitest assertions,passed,passed
+UI-96-1,src/components/modules/production/__tests__/RecipeFormulationView.test.tsx," RecipeFormulationView shows the saved reference output, stage, source and version",Vitest assertions,passed,passed
+UI-96-2,src/components/modules/production/__tests__/RecipeFormulationView.test.tsx, RecipeFormulationView shows ingredient measurements exactly as saved,Vitest assertions,passed,passed
+UI-96-3,src/components/modules/production/__tests__/RecipeFormulationView.test.tsx, RecipeFormulationView shows As Required lines without a fabricated quantity,Vitest assertions,passed,passed
+UI-96-4,src/components/modules/production/__tests__/RecipeFormulationView.test.tsx," RecipeFormulationView is read-only: no inputs, and Edit Formulation hands over to the existing workflow",Vitest assertions,passed,passed
+UI-96-5,src/components/modules/production/__tests__/RecipeFormulationView.test.tsx, RecipeFormulationView loads history on request and marks an older version as historical,Vitest assertions,passed,passed
+UI-96-6,src/components/modules/production/__tests__/RecipeFormulationView.test.tsx," Recipe Master search and filters searches name, category and ingredient names (incl. as written and As Required)",Vitest assertions,passed,passed
+UI-96-7,src/components/modules/production/__tests__/RecipeFormulationView.test.tsx, Recipe Master search and filters filters imported / manual / configured / missing,Vitest assertions,passed,passed
+UI-97-1,src/components/modules/production/__tests__/RecipeMasterReference.test.tsx, manual recipe modal creates a 1 KG reference with 600 G Rice in one save request,Vitest assertions,passed,passed
+UI-97-2,src/components/modules/production/__tests__/RecipeMasterReference.test.tsx, manual recipe modal loads saved quantities and units in Edit Recipe,Vitest assertions,passed,passed
+UI-98-1,src/components/modules/production/__tests__/RecipeUploadsTab.test.tsx, RecipeUploadsTab shows successful and processing uploads with actual counts,Vitest assertions,passed,passed
+UI-98-2,src/components/modules/production/__tests__/RecipeUploadsTab.test.tsx, RecipeUploadsTab shows the empty-history state,Vitest assertions,passed,passed
+UI-98-3,src/components/modules/production/__tests__/RecipeUploadsTab.test.tsx, RecipeUploadsTab shows a safe error state when history cannot load,Vitest assertions,passed,passed
+UI-98-4,src/components/modules/production/__tests__/RecipeUploadsTab.test.tsx, RecipeUploadsTab opens the existing upload workflow,Vitest assertions,passed,passed
+UI-99-1,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx," ReferenceFormulationPanel (simplified) shows only name, quantity and unit per ingredient (no yield, note or banner)",Vitest assertions,passed,passed
+UI-99-2,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx, ReferenceFormulationPanel (simplified) does not crash when the recipe payload lacks ingredients/formulation,Vitest assertions,passed,passed
+UI-99-3,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx, ReferenceFormulationPanel (simplified) rejects malformed formulations,Vitest assertions,passed,passed
+UI-99-4,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx, ReferenceFormulationPanel (simplified) requires a positive quantity for every ingredient before saving,Vitest assertions,passed,passed
+UI-99-5,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx, ReferenceFormulationPanel (simplified) saves the entered quantities against the current target as the reference yield,Vitest assertions,passed,passed
+UI-99-6,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx, ReferenceFormulationPanel (simplified) scales a saved formulation to the target without changing it (3 → 6 → 12 KG),Vitest assertions,passed,passed
+UI-99-7,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx," ReferenceFormulationPanel (simplified) edited quantities stay put when the target changes, and save against the current target",Vitest assertions,passed,passed
+UI-99-8,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx, ReferenceFormulationPanel (simplified) records a G target in the saved formulation's unit (recipe yield unit stays fixed),Vitest assertions,passed,passed
+UI-99-9,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx, ReferenceFormulationPanel (simplified) shows the API error and keeps the entries when saving fails,Vitest assertions,passed,passed
+UI-99-10,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx, ReferenceFormulationPanel (simplified) shows small scaled quantities in grams but saves the exact stock-unit value,Vitest assertions,passed,passed
+UI-99-11,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx," ReferenceFormulationPanel (simplified) an empty row is typed in the stock unit's own scale (KG), not grams",Vitest assertions,passed,passed
+UI-99-12,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx, ReferenceFormulationPanel (simplified) refuses to save without a valid production target,Vitest assertions,passed,passed
+UI-99-13,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx," ReferenceFormulationPanel — empty target and unit selection with no target, shows the saved reference quantities for the reference output",Vitest assertions,passed,passed
+UI-99-14,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx, ReferenceFormulationPanel — empty target and unit selection scales with the target (9 KG → 500 g) and a unit change never changes the result,Vitest assertions,passed,passed
+UI-99-15,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx," ReferenceFormulationPanel — empty target and unit selection converts typed values exactly: 800 g → 0.8 KG, 1.5 KG → 1500 g, 250 g → 0.25 KG, and back",Vitest assertions,passed,passed
+UI-99-16,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx, ReferenceFormulationPanel — empty target and unit selection count units offer no weight conversion (KG → PCS is not possible),Vitest assertions,passed,passed
+UI-99-17,src/components/modules/production/__tests__/ReferenceFormulationPanel.test.tsx," ReferenceFormulationPanel — empty target and unit selection saves a quantity entered in another unit in the stock unit, only on Save, against the reference output when no target",Vitest assertions,passed,passed
+UI-100-1,src/components/modules/sales/__tests__/SetPriceClient.test.tsx, six SKU pricing fields shows all six saved values and preserves the other fields when editing one,Vitest assertions,passed,passed
+UI-100-2,src/components/modules/sales/__tests__/SetPriceClient.test.tsx, six SKU pricing fields shows the same six inputs for first-time pricing and keeps optional fields optional,Vitest assertions,passed,passed
+UI-100-3,src/components/modules/sales/__tests__/SetPriceClient.test.tsx, six SKU pricing fields converts commercial inputs with GST while keeping MRP inclusive,Vitest assertions,passed,passed
+UI-100-4,src/components/modules/sales/__tests__/SetPriceClient.test.tsx, six SKU pricing fields warns about MRP without changing the customer price,Vitest assertions,passed,passed
+UI-100-5,src/components/modules/sales/__tests__/SetPriceClient.test.tsx," six SKU pricing fields allows clearing an optional field, rejects zero, and retains below-cost warnings",Vitest assertions,passed,passed
+UI-101-1,src/components/modules/purchases/__tests__/HqReceipts.test.tsx," gives a GRN and a PO copy for an HQ order, and only a GRN for a direct challan",Vitest assertions,passed,passed
+UI-102-1,src/components/modules/purchases/__tests__/PaymentTermsPanel.test.tsx," PaymentTermsPanel partial advance: 30% now / 70% later, needs an account, offers modes for the account type",Vitest assertions,passed,passed
+UI-102-2,src/components/modules/purchases/__tests__/PaymentTermsPanel.test.tsx, PaymentTermsPanel flags insufficient balance in the chosen account,Vitest assertions,passed,passed
+UI-102-3,src/components/modules/purchases/__tests__/PaymentTermsPanel.test.tsx, PaymentTermsPanel payment mode first: lists all methods and narrows / auto-picks the account,Vitest assertions,passed,passed
+UI-102-4,src/components/modules/purchases/__tests__/PaymentTermsPanel.test.tsx, PaymentTermsPanel shows why accounts are missing and can retry,Vitest assertions,passed,passed
+UI-102-5,src/components/modules/purchases/__tests__/PaymentTermsPanel.test.tsx," PaymentTermsPanel net terms: nothing now, full amount later with a due date; no account needed",Vitest assertions,passed,passed
+UI-103-1,src/components/modules/purchases/__tests__/PaymentTermsRequired.test.tsx, PO payment terms are required blocks Create PO until terms are selected,Vitest assertions,passed,passed
+UI-103-2,src/components/modules/purchases/__tests__/PaymentTermsRequired.test.tsx, PO payment terms are required IMMEDIATE is saved with the right advance,Vitest assertions,passed,passed
+UI-103-3,src/components/modules/purchases/__tests__/PaymentTermsRequired.test.tsx, PO payment terms are required ADVANCE_100 is saved with the right advance,Vitest assertions,passed,passed
+UI-103-4,src/components/modules/purchases/__tests__/PaymentTermsRequired.test.tsx, PO payment terms are required ADVANCE_PARTIAL is saved with the right advance,Vitest assertions,passed,passed
+UI-103-5,src/components/modules/purchases/__tests__/PaymentTermsRequired.test.tsx, PO payment terms are required NET_7 is saved with the right advance,Vitest assertions,passed,passed
+UI-103-6,src/components/modules/purchases/__tests__/PaymentTermsRequired.test.tsx, PO payment terms are required NET_15 is saved with the right advance,Vitest assertions,passed,passed
+UI-103-7,src/components/modules/purchases/__tests__/PaymentTermsRequired.test.tsx, PO payment terms are required NET_30 is saved with the right advance,Vitest assertions,passed,passed
+UI-103-8,src/components/modules/purchases/__tests__/PaymentTermsRequired.test.tsx, PO payment terms are required NET_45 is saved with the right advance,Vitest assertions,passed,passed
+UI-103-9,src/components/modules/purchases/__tests__/PaymentTermsRequired.test.tsx, PO payment terms are required NET_60 is saved with the right advance,Vitest assertions,passed,passed
+UI-103-10,src/components/modules/purchases/__tests__/PaymentTermsRequired.test.tsx," PO payment terms are required editing shows what was already paid, not a new payment",Vitest assertions,passed,passed
+UI-104-1,src/components/modules/purchases/__tests__/PurchaseFormContent.submit.test.tsx, PO form submit / cancel Cancel creates nothing,Vitest assertions,passed,passed
+UI-104-2,src/components/modules/purchases/__tests__/PurchaseFormContent.submit.test.tsx," PO form submit / cancel Create PO submits exactly one record, even on a double-click",Vitest assertions,passed,passed
+UI-105-1,src/components/modules/purchases/__tests__/PurchaseFormContent.test.tsx," PurchaseFormContent branch rules shows Finished Goods, bulk checkbox, and add warehouse options for HQ",Vitest assertions,passed,passed
+UI-105-2,src/components/modules/purchases/__tests__/PurchaseFormContent.test.tsx," PurchaseFormContent branch rules hides Finished Goods, bulk checkbox, and add warehouse for a branch and switches FINISHED_GOODS to RAW_MATERIAL",Vitest assertions,passed,passed
+UI-106-1,src/components/modules/purchases/__tests__/PurchaseGstDates.test.tsx, Purchase GST and date controls locks Purchase Date and sets delivery minimum to the business date,Vitest assertions,passed,passed
+UI-106-2,src/components/modules/purchases/__tests__/PurchaseGstDates.test.tsx, Purchase GST and date controls blocks a manually submitted past delivery with a clear error,Vitest assertions,passed,passed
+UI-106-3,src/components/modules/purchases/__tests__/PurchaseGstDates.test.tsx, Purchase GST and date controls submits date-only fields and explicit zero GST without UTC conversion,Vitest assertions,passed,passed
+UI-106-4,src/components/modules/purchases/__tests__/PurchaseGstDates.test.tsx, Purchase GST and date controls keeps selected zero GST when material-name auto-fill sees a 5% master,Vitest assertions,passed,passed
+UI-106-5,src/components/modules/purchases/__tests__/PurchaseGstDates.test.tsx, Purchase GST and date controls keeps a configured custom GST rate visible in the selectors,Vitest assertions,passed,passed
+UI-107-1,src/components/modules/purchases/__tests__/PurchaseOrdersClient.test.tsx," Purchase Order list without manual approval renders immediate and remaining receipt actions, draft completion and accurate pending count",Vitest assertions,passed,passed
+UI-107-2,src/components/modules/purchases/__tests__/PurchaseOrdersClient.test.tsx, Purchase Order list without manual approval hides the Company Profile gear button when a purchase branch is selected,Vitest assertions,passed,passed
+UI-108-1,src/components/modules/purchases/__tests__/PurchaseReturnGst.test.tsx, shows saved zero tax and the original return credit in return details,Vitest assertions,passed,passed
+UI-109-1,src/components/modules/purchases/__tests__/PurchaseReturnLifecycle.test.tsx, PO Return lifecycle (GRN rejection) pending: approve needs a reason; no cancel and no direct completion,Vitest assertions,passed,passed
+UI-109-2,src/components/modules/purchases/__tests__/PurchaseReturnLifecycle.test.tsx, PO Return lifecycle (GRN rejection) approved: marks dispatched with date and reference,Vitest assertions,passed,passed
+UI-109-3,src/components/modules/purchases/__tests__/PurchaseReturnLifecycle.test.tsx, PO Return lifecycle (GRN rejection) returned: acknowledge or choose credit / replacement (one action at a time),Vitest assertions,passed,passed
+UI-109-4,src/components/modules/purchases/__tests__/PurchaseReturnLifecycle.test.tsx, PO Return lifecycle (GRN rejection) blocks a double click while an update is in flight,Vitest assertions,passed,passed
+UI-109-5,src/components/modules/purchases/__tests__/PurchaseReturnLifecycle.test.tsx, PO Return lifecycle (GRN rejection) credit pending: completes with the credit note reference,Vitest assertions,passed,passed
+UI-109-6,src/components/modules/purchases/__tests__/PurchaseReturnLifecycle.test.tsx," PO Return lifecycle (GRN rejection) replacement pending: waits for the replacement GRN, can still switch to credit",Vitest assertions,passed,passed
+UI-109-7,src/components/modules/purchases/__tests__/PurchaseReturnLifecycle.test.tsx, PO Return lifecycle (GRN rejection) partly replaced: no switch back to credit,Vitest assertions,passed,passed
+UI-109-8,src/components/modules/purchases/__tests__/PurchaseReturnLifecycle.test.tsx, PO Return lifecycle (GRN rejection) manual returns keep confirm / cancel,Vitest assertions,passed,passed
+UI-109-9,src/components/modules/purchases/__tests__/PurchaseReturnLifecycle.test.tsx," POReceivingHistory shows line reconciliation, every GRN and every return with links",Vitest assertions,passed,passed
+UI-109-10,src/components/modules/purchases/__tests__/PurchaseReturnLifecycle.test.tsx, POReceivingHistory shows an error when the summary cannot be loaded,Vitest assertions,passed,passed
+UI-110-1,src/components/modules/vendors/__tests__/MaterialHistoryTable.test.tsx, shows the PO and GRN numbers of a material,Vitest assertions,passed,passed
+UI-110-2,src/components/modules/vendors/__tests__/MaterialHistoryTable.test.tsx, a material with many deliveries shows the latest three until opened,Vitest assertions,passed,passed
+UI-110-3,src/components/modules/vendors/__tests__/MaterialHistoryTable.test.tsx, still works before the server sends the numbers,Vitest assertions,passed,passed
+BE-1,Backend phase1,"an unused account: name, type and opening balance can be corrected, and it is logged",Node test assertions,✔,Pass
+BE-2,Backend phase1,a used account: only the name changes; type and balance are refused,Node test assertions,✔,Pass
+BE-3,Backend phase1,bad values and names already in use are refused,Node test assertions,✔,Pass
+BE-4,Backend phase1,a franchise edits its own accounts only,Node test assertions,✔,Pass
+BE-5,Backend phase1,1. GSTR-1 holds only the documents of its own GSTIN,Node test assertions,✔,Pass
+BE-6,Backend phase1,2. GSTR-2 / input credit: own vendors' bills plus HQ's bills to the branch,Node test assertions,✔,Pass
+BE-7,Backend phase1,"3. GSTR-3B, GSTR-9 and the GST summary agree with GSTR-1 and GSTR-2",Node test assertions,✔,Pass
+BE-8,Backend phase1,4. HSN summary and rate-wise report per GSTIN,Node test assertions,✔,Pass
+BE-9,Backend phase1,"5. the consolidated view is marked as not a return, and is HQ's only",Node test assertions,✔,Pass
+BE-10,Backend phase1,"6. one GSTIN, one registration",Node test assertions,✔,Pass
+BE-11,Backend phase1,7. party reports show a branch its own vendors and money only,Node test assertions,✔,Pass
+BE-12,Backend phase1,1. each branch runs a whole purchase in its own books,Node test assertions,✔,Pass
+BE-13,Backend phase1,"2. lists: a branch sees only its own; HQ sees its own, one branch, or all",Node test assertions,✔,Pass
+BE-14,Backend phase1,"3. no branch can open, change or delete another branch's (or HQ's) purchase records",Node test assertions,✔,Pass
+BE-15,Backend phase1,4. the branch in the request body is ignored for a branch and checked for HQ,Node test assertions,✔,Pass
+BE-16,Backend phase1,5. a branch cannot buy finished products by any route,Node test assertions,✔,Pass
+BE-17,Backend phase1,6. a material picked from HQ's list is received into the branch's own stock,Node test assertions,✔,Pass
+BE-18,Backend phase1,7. two branches may use the same vendor bill number; one vendor may not,Node test assertions,✔,Pass
+BE-19,Backend phase1,9. a branch's payment list has its own vendor payments and no other's,Node test assertions,✔,Pass
+BE-20,Backend phase1,"8. HQ's branch filter: hq, one branch, all",Node test assertions,✔,Pass
+BE-21,Backend phase1,"invoices: check, import, dates, money, and a repeated upload",Node test assertions,✔,Pass
+BE-22,Backend phase1,invoices: every mistake is named and does not stop the good ones,Node test assertions,✔,Pass
+BE-23,Backend phase1,"recipes: check, import with formulation, repeated upload and mistakes",Node test assertions,✔,Pass
+BE-24,Backend phase1,"only HQ imports, and the invoice screen cannot set the saved moment or dry-run",Node test assertions,✔,Pass
+BE-25,Backend phase1,anonymous POST /api/auth/register is rejected and creates nothing,Node test assertions,✔,Pass
+BE-26,Backend phase1,franchise admin cannot register users (incl. SUPER_ADMIN),Node test assertions,✔,Pass
+BE-27,Backend phase1,token forged with the old fallback secret cannot register a SUPER_ADMIN,Node test assertions,✔,Pass
+BE-28,Backend phase1,service-level guard: register() without a SUPER_ADMIN actor is refused,Node test assertions,✔,Pass
+BE-29,Backend phase1,SUPER_ADMIN can register a user; the action is audited and no hash is returned,Node test assertions,✔,Pass
+BE-30,Backend phase1,franchise admin cannot reset a SUPER_ADMIN password (account takeover),Node test assertions,✔,Pass
+BE-31,Backend phase1,franchise admin cannot reset another franchise's user password,Node test assertions,✔,Pass
+BE-32,Backend phase1,franchise admin can reset a colleague in its own franchise (audited); weak passwords rejected,Node test assertions,✔,Pass
+BE-33,Backend phase1,user listings never expose password hashes; franchise user list is tenant-scoped,Node test assertions,✔,Pass
+BE-34,Backend phase1,login still works (passwordHash opt-in) and a deactivated user cannot refresh,Node test assertions,✔,Pass
+BE-35,Backend phase1,franchise admin cannot place an order on another franchise's account,Node test assertions,✔,Pass
+BE-36,Backend phase1,invalid quantities are rejected,Node test assertions,✔,Pass
+BE-37,Backend phase1,full lifecycle: only HQ approves/dispatches; no repeats; no cancel after dispatch,Node test assertions,✔,Pass
+BE-38,Backend phase1,franchise can cancel its own PENDING order; the order debit is reversed exactly once,Node test assertions,✔,Pass
+BE-39,Backend phase1,"franchise cannot cancel once HQ has approved; HQ can, and the reservation is released",Node test assertions,✔,Pass
+BE-40,Backend phase1,C-04: the API refuses client-supplied GRN_REJECTION returns and client status on create,Node test assertions,✔,Pass
+BE-41,Backend phase1,C-04: a branch sees none of HQ's purchase returns and cannot return to HQ's vendor,Node test assertions,✔,Pass
+BE-42,Backend phase1,"C-04: GRN approval generates exactly one return from the GRN's own rejected quantity, non-financial",Node test assertions,✔,Pass
+BE-43,Backend phase1,C-04: a fully rejected GRN also gets its server-generated return,Node test assertions,✔,Pass
+BE-44,Backend phase1,C-05: cancelling a PO requires a reason and posts NOTHING to the vendor ledger,Node test assertions,✔,Pass
+BE-45,Backend phase1,C-05: a PO with an approved receipt cannot be cancelled; pending GRNs are cancelled with the PO,Node test assertions,✔,Pass
+BE-46,Backend phase1,C-05: advance paid on a cancelled PO stays as vendor credit (no ledger rewrite),Node test assertions,✔,Pass
+BE-47,Backend phase1,C-05: only an untouched Draft PO can be hard-deleted,Node test assertions,✔,Pass
+BE-48,Backend phase1,vendor REFUND (money IN) is reversed by taking the money back out — old code doubled it,Node test assertions,✔,Pass
+BE-49,Backend phase1,"vendor bill payment cancel restores cash, reverses the vendor ledger and reopens bill + PO",Node test assertions,✔,Pass
+BE-50,Backend phase1,"customer invoice payment cancel reopens the invoice and order, reverses customer ledger",Node test assertions,✔,Pass
+BE-51,Backend phase1,"payroll payment (OUT, EMPLOYEE) cancel puts the money back — old code took it out again",Node test assertions,✔,Pass
+BE-52,Backend phase1,expense payment cancel restores cash and the expense's paid status; expense can then be cancelled,Node test assertions,✔,Pass
+BE-53,Backend phase1,"franchise payment cancel restores the franchise account, ledger and order status; HQ-confirmed ones are HQ-only",Node test assertions,✔,Pass
+BE-54,Backend phase1,cancelling either leg of an internal transfer cancels both and restores both accounts,Node test assertions,✔,Pass
+BE-55,Backend phase1,cancelling both transfer legs concurrently neither deadlocks nor double-reverses,Node test assertions,✔,Pass
+BE-56,Backend phase1,idempotent: repeated and concurrent cancels reverse only once,Node test assertions,✔,Pass
+BE-57,Backend phase1,transactional: an unreversible receipt (account already spent) changes nothing,Node test assertions,✔,Pass
+BE-58,Backend phase1,"legacy payment with no classifiable direction is refused, never guessed",Node test assertions,✔,Pass
+BE-59,Backend phase1,migration backfill SQL classifies legacy rows exactly like inferLegacyPaymentFlow(),Node test assertions,✔,Pass
+BE-60,Backend phase1,C-08: franchise admin cannot adjust HQ or another franchise's stock,Node test assertions,✔,Pass
+BE-61,Backend phase1,C-08: negative / NaN / non-numeric counts are rejected,Node test assertions,✔,Pass
+BE-62,Backend phase1,C-08: own-item adjustment works and is audited; HQ may adjust any item,Node test assertions,✔,Pass
+BE-63,Backend phase1,C-08: franchise admin cannot read another tenant's inventory item,Node test assertions,✔,Pass
+BE-64,Backend phase1,H-13: transfer amount must be a positive number; accounts must differ,Node test assertions,✔,Pass
+BE-65,Backend phase1,H-13: franchise admin cannot move money through HQ or another franchise's accounts,Node test assertions,✔,Pass
+BE-66,Backend phase1,H-13: valid transfer moves money atomically with persisted flows; overdraft refused,Node test assertions,✔,Pass
+BE-67,Backend phase1,"H-13: franchise admin cannot cancel HQ payments, other franchises' expenses or invoices",Node test assertions,✔,Pass
+BE-68,Backend phase1,H-13: franchise admin cannot pay out of an HQ account or against another franchise's invoice,Node test assertions,✔,Pass
+BE-69,Backend phase1,company name and unsent details survive a save,Node test assertions,✔,Pass
+BE-70,Backend phase1,counter=true lists only counter bills of the own branch; without it nothing changes,Node test assertions,✔,Pass
+BE-71,Backend phase1,a branch cannot bill another branch's customer or dealer at the counter,Node test assertions,✔,Pass
+BE-72,Backend phase1,"ERP-17: one submit places one order and one debit, even when sent five times at once",Node test assertions,✔,Pass
+BE-73,Backend phase1,different orders placed together are all counted in the outstanding balance,Node test assertions,✔,Pass
+BE-74,Backend phase1,"ERP-02: one Save creates one invoice, a new Save creates another",Node test assertions,✔,Pass
+BE-75,Backend phase1,ERP-03: a franchise order becomes at most one active invoice,Node test assertions,✔,Pass
+BE-76,Backend phase1,ERP-04: a franchise opens only its own order invoice,Node test assertions,✔,Pass
+BE-77,Backend phase1,"ERP-05/15: a branch cannot invoice from HQ stock, a franchise order or another branch's challan",Node test assertions,✔,Pass
+BE-78,Backend phase1,ERP-05: challans are visible only to the sender and the receiver,Node test assertions,✔,Pass
+BE-79,Backend phase1,ERP-14: parallel conversions of one challan leave one invoice,Node test assertions,✔,Pass
+BE-80,Backend phase1,ERP-13: editing a sales order cannot mark it paid,Node test assertions,✔,Pass
+BE-81,Backend phase1,ERP-16: the API log holds no customer or price values,Node test assertions,✔,Pass
+BE-82,Backend phase1,ERP-24: parallel requests create a bin code once per warehouse,Node test assertions,✔,Pass
+BE-83,Backend phase1,"generate, change vehicle, sync and cancel all go through the API",Node test assertions,✔,Pass
+BE-84,Backend phase1,a change the portal refuses is not saved,Node test assertions,✔,Pass
+BE-85,Backend phase1,a rejected draft is marked failed with the reason and can be sent again,Node test assertions,✔,Pass
+BE-86,Backend phase1,"a lost reply is checked, not resent: found bills are recorded",Node test assertions,✔,Pass
+BE-87,Backend phase1,a lost reply with no bill on the portal is released for retry only after a wait,Node test assertions,✔,Pass
+BE-88,Backend phase1,"sandbox bills can be deleted, and production never touches them",Node test assertions,✔,Pass
+BE-89,Backend phase1,LOG-14: a branch's Sundry Creditors is its vendors' ledger; an advance is an asset,Node test assertions,✔,Pass
+BE-90,Backend phase1,LOG-14: HQ's books include HQ records saved without a branch,Node test assertions,✔,Pass
+BE-91,Backend phase1,LOG-16: a backdated vendor entry corrects the balances after it,Node test assertions,✔,Pass
+BE-92,Backend phase1,LOG-04: the cost of a sale is saved on the invoice line and stays,Node test assertions,✔,Pass
+BE-93,Backend phase1,LOG-04: an invoice line without a product is refused with a clear message,Node test assertions,✔,Pass
+BE-94,Backend phase1,"LOG-42: a discount % works on the server's price, not the price sent",Node test assertions,✔,Pass
+BE-95,Backend phase1,LOG-35: the packaging cost preview uses only this batch's own lots,Node test assertions,✔,Pass
+BE-96,Backend phase1,"LOG-03: expired stock cannot be sold, but can be written off",Node test assertions,✔,Pass
+BE-97,Backend phase1,LOG-02: stock reserved for an order is not sold to someone else,Node test assertions,✔,Pass
+BE-98,Backend phase1,LOG-02/03: old stock that was never kept in lots still sells,Node test assertions,✔,Pass
+BE-99,Backend phase1,FLW-06: an active vendor can quote once on an OPEN RFQ and the server calculates the total,Node test assertions,✔,Pass
+BE-100,Backend phase1,"FLW-06: quotation route rejects invalid lines, closed RFQs, inactive vendors and non-super-admins",Node test assertions,✔,Pass
+BE-101,Backend phase1,FLW-07: a branch admin can delete its DRAFT estimate and the deletion is audited,Node test assertions,✔,Pass
+BE-102,Backend phase1,FLW-07: non-drafts cannot be deleted and concurrent deletes are safe,Node test assertions,✔,Pass
+BE-103,Backend phase1,SEC-02: logout without a token ends nobody's session,Node test assertions,✔,Pass
+BE-104,Backend phase1,SEC-08: business partners stay inside their branch,Node test assertions,✔,Pass
+BE-105,Backend phase1,SEC-10: a branch raises stock requests only for itself,Node test assertions,✔,Pass
+BE-106,Backend phase1,SEC-22: a branch cannot attach a file to another branch's order,Node test assertions,✔,Pass
+BE-107,Backend phase1,SEC-24: wrong passwords and OTPs are limited,Node test assertions,✔,Pass
+BE-108,Backend phase1,SEC-26: changing a password needs the old one and ends other sessions,Node test assertions,✔,Pass
+BE-109,Backend phase1,LOG-05: a cheque posts its money once and cannot be re-cleared,Node test assertions,✔,Pass
+BE-110,Backend phase1,"LOG-11: a transfer leaves and arrives once, and reaches HQ stock",Node test assertions,✔,Pass
+BE-111,Backend phase1,LOG-18: the opening balance is saved with the customer,Node test assertions,✔,Pass
+BE-112,Backend phase1,LOG-21: parallel payroll runs give one payslip per employee,Node test assertions,✔,Pass
+BE-113,Backend phase1,LOG-24: QC accepts a batch once,Node test assertions,✔,Pass
+BE-114,Backend phase1,LOG-02: dispatching a reservation never takes a lot below zero,Node test assertions,✔,Pass
+BE-115,Backend phase1,SEC-07: a lead can be given only to a user of its own branch,Node test assertions,✔,Pass
+BE-116,Backend phase1,"LOG-40: expenses saved together, or after a backdated one, get their own numbers",Node test assertions,✔,Pass
+BE-117,Backend phase1,SEC-05: sales analytics show a branch only its own sales,Node test assertions,✔,Pass
+BE-118,Backend phase1,SEC-21: an attachment must really be the type it says,Node test assertions,✔,Pass
+BE-119,Backend phase1,"LOG-11: transfer receipt preserves lot, expiry, and cost",Node test assertions,✔,Pass
+BE-120,Backend phase1,"LOG-10: challan receipt at a branch preserves lot, expiry, and cost",Node test assertions,✔,Pass
+BE-121,Backend phase1,LOG-10: cancelling a dispatched challan restores its original lot once,Node test assertions,✔,Pass
+BE-122,Backend phase1,LOG-22: two parallel central moves cannot overdraw one bin,Node test assertions,✔,Pass
+BE-123,Backend phase1,LOG-22: assignBin refuses a destination over capacity,Node test assertions,✔,Pass
+BE-124,Backend phase1,"no list, report or export shows another franchise's or HQ's own records",Node test assertions,✔,Pass
+BE-125,Backend phase1,another franchise's records cannot be opened or changed by their id,Node test assertions,✔,Pass
+BE-126,Backend phase1,"what HQ paid for a product, and its recipe, stay with HQ",Node test assertions,✔,Pass
+BE-127,Backend phase1,settings of the whole company are HQ's to change,Node test assertions,✔,Pass
+BE-128,Backend phase1,a franchise opens and sells with its own records,Node test assertions,✔,Pass
+BE-129,Backend phase1,"1. production, recipes and requisitions are HQ only",Node test assertions,✔,Pass
+BE-130,Backend phase1,2. a branch can write stock down but never up,Node test assertions,✔,Pass
+BE-131,Backend phase1,"3. an inactive franchise cannot log in or refresh, and can again once active",Node test assertions,✔,Pass
+BE-132,Backend phase1,"4. GSTIN rules: format, only the Super Admin sets it, the branch keeps its address",Node test assertions,✔,Pass
+BE-133,Backend phase1,"5. a branch sells under its own GSTIN on bills, tax split and e-way bills",Node test assertions,✔,Pass
+BE-134,Backend phase1,"the franchise sees the challan, receives it once, and gets the same lot",Node test assertions,✔,Pass
+BE-135,Backend phase1,"part deliveries, a draft sent later and HQ marking it delivered each add their own quantity",Node test assertions,✔,Pass
+BE-136,Backend phase1,a cancelled challan adds nothing to the franchise,Node test assertions,✔,Pass
+BE-137,Backend phase1,goods sent back before and after the receipt leave the right stock on both sides,Node test assertions,✔,Pass
+BE-138,Backend phase1,a franchise order still adds its goods once and tells both sides at each step,Node test assertions,✔,Pass
+BE-139,Backend phase1,"goods from HQ give the branch a purchase order and receipt copy, without moving stock or money again",Node test assertions,✔,Pass
+BE-140,Backend phase1,a Super Admin adds a franchise and its admin can sign in to that franchise,Node test assertions,✔,Pass
+BE-141,Backend phase1,"an address with ""_"" matches only itself, and old case twins each keep their own login",Node test assertions,✔,Pass
+BE-142,Backend phase1,"a franchise admin cannot create a franchise, a login or an employee account, nor remove a franchise",Node test assertions,✔,Pass
+BE-143,Backend phase1,a franchise login cannot be created without a franchise,Node test assertions,✔,Pass
+BE-144,Backend phase1,an employee record never becomes a working login,Node test assertions,✔,Pass
+BE-145,Backend phase1,"a Super Admin links a stray login, edits it, blocks it and allows it again",Node test assertions,✔,Pass
+BE-146,Backend phase1,deleting a franchise ends access for its logins,Node test assertions,✔,Pass
+BE-147,Backend phase1,"""View Invoice"" shows the invoice HQ saved: number, lines, tax and total",Node test assertions,✔,Pass
+BE-148,Backend phase1,"a typed invoice number is kept, and cannot be used twice",Node test assertions,✔,Pass
+BE-149,Backend phase1,money moves between cash and bank both ways,Node test assertions,✔,Pass
+BE-150,Backend phase1,Day Book and Bank Statement close on the real account balances,Node test assertions,✔,Pass
+BE-151,Backend phase1,the dashboard shows what is really due and really received,Node test assertions,✔,Pass
+BE-152,Backend phase1,1. an approved stock request becomes one franchise order,Node test assertions,✔,Pass
+BE-153,Backend phase1,2. franchise P2002 helper handles classic + Prisma 7 driver-adapter shapes on create and update,Node test assertions,✔,Pass
+BE-154,Backend phase1,"3. warehouse assignBin validates quantity, ownership, batch, unbinned stock, locks row, and records userId",Node test assertions,✔,Pass
+BE-155,Backend phase1,4. parallel setupWarehouse calls create only one warehouse and return it to every caller,Node test assertions,✔,Pass
+BE-156,Backend phase1,"an Estimate turned into a sale bills the branch, its stock and its customer",Node test assertions,✔,Pass
+BE-157,Backend phase1,edits and the received amount of the Estimate conversion form reach the bill,Node test assertions,✔,Pass
+BE-158,Backend phase1,a Sales Order turned into a sale charges its discount once,Node test assertions,✔,Pass
+BE-159,Backend phase1,a Proforma turned into a sale bills the branch once and ships from its stock,Node test assertions,✔,Pass
+BE-160,Backend phase1,a delivered challan billed on the invoice screen takes its stock exactly once,Node test assertions,✔,Pass
+BE-161,Backend phase1,a delivered challan billed on the convert button takes its stock exactly once,Node test assertions,✔,Pass
+BE-162,Backend phase1,goods sent back on a challan before billing are neither billed nor added to stock,Node test assertions,✔,Pass
+BE-163,Backend phase1,"an invoice split over two lots can be returned in full, into the same lots",Node test assertions,✔,Pass
+BE-164,Backend phase1,"only dispatched goods can be returned, and they go back to the lot they came from",Node test assertions,✔,Pass
+BE-165,Backend phase1,"a return credit lowers what the customer owes, and no receipt can take more",Node test assertions,✔,Pass
+BE-166,Backend phase1,money collected while billing is credited to the customer once,Node test assertions,✔,Pass
+BE-167,Backend phase1,"a return must be of items on the invoice, and a closed return stays closed",Node test assertions,✔,Pass
+BE-168,Backend phase1,"the day can be closed after credit sales, returns, old dues and advances",Node test assertions,✔,Pass
+BE-169,Backend phase1,"approve, bill, dispatch, receive: HQ stock falls once and the branch gets what was billed",Node test assertions,✔,Pass
+BE-170,Backend phase1,"an order billed before it is approved holds its stock, and cannot be billed beyond HQ stock",Node test assertions,✔,Pass
+BE-171,Backend phase1,an invoice that had already issued stock does not issue it again at dispatch,Node test assertions,✔,Pass
+BE-172,Backend phase1,a branch payment settles the order and its invoice; clicking twice pays once,Node test assertions,✔,Pass
+BE-173,Backend phase1,"money HQ receives on the invoice also settles the order, and cancelling it reopens both",Node test assertions,✔,Pass
+BE-174,Backend phase1,"a billed order is cancelled only after its invoice, and the branch then owes nothing for it",Node test assertions,✔,Pass
+BE-175,Backend phase1,"order quantities are whole, positive packs",Node test assertions,✔,Pass
+BE-176,Backend phase1,"a request is announced, counted while it waits, and gone once decided",Node test assertions,✔,Pass
+BE-177,Backend phase1,a request is saved even when the message cannot be sent,Node test assertions,✔,Pass
+BE-178,Backend phase1,"Tests 1-3, 10: two partial GRNs, accepted-only stock, linked returns, PO reconciliation",Node test assertions,✔,Pass
+BE-179,Backend phase1,"validation: accepted + rejected = delivered, positive, reason required, over-receipt (Tests 5, 13)",Node test assertions,✔,Pass
+BE-180,Backend phase1,"Test 4: duplicate submission (same key, sequential and concurrent) creates one GRN, one stock movement, one return",Node test assertions,✔,Pass
+BE-181,Backend phase1,Test 7: concurrent GRNs cannot over-receive the remaining quantity,Node test assertions,✔,Pass
+BE-182,Backend phase1,"Test 6: cancellation follows the existing rule — drafts only, no stock or return effect",Node test assertions,✔,Pass
+BE-183,Backend phase1,"Test 8: return lifecycle — dispatch, acknowledgement, credit and replacement resolution",Node test assertions,✔,Pass
+BE-184,Backend phase1,"Test 9: permissions — a franchise admin cannot post GRNs, move returns or see them on an HQ order",Node test assertions,✔,Pass
+BE-185,Backend phase1,"GRN details and PO history expose linked returns, lots and creator",Node test assertions,✔,Pass
+BE-186,Backend phase1,"HQ, branch and catalog change together; new bills use the rate and old bills keep theirs",Node test assertions,✔,Pass
+BE-187,Backend phase1,one bad row saves nothing,Node test assertions,✔,Pass
+BE-188,Backend phase1,names items whose bill would pass the MRP; only a Super Admin may open or save,Node test assertions,✔,Pass
+BE-189,Backend phase1,"a past date is on the bill, the receipt and the ledger; the oldest allowed day works",Node test assertions,✔,Pass
+BE-190,Backend phase1,"today or no date is saved now; future, too old and impossible dates are refused",Node test assertions,✔,Pass
+BE-191,Backend phase1,a branch cannot backdate its bill,Node test assertions,✔,Pass
+BE-192,Backend phase1,"quantity, new product and removal change totals, tax and the customer ledger; the number stays",Node test assertions,✔,Pass
+BE-193,Backend phase1,a line keeps the price it was billed at; notes alone change no amount,Node test assertions,✔,Pass
+BE-194,Backend phase1,"the total cannot drop below what was received, and the payment status follows the total",Node test assertions,✔,Pass
+BE-195,Backend phase1,what was dispatched stays billed; an increase waits for its own dispatch,Node test assertions,✔,Pass
+BE-196,Backend phase1,"a counter bill moves its stock with the edit, and cancelling returns exactly the edited quantity",Node test assertions,✔,Pass
+BE-197,Backend phase1,after a return only the notes can change; another branch can change nothing,Node test assertions,✔,Pass
+BE-198,Backend phase1,"full, part and no cash set the status and the cash balance; too much is refused",Node test assertions,✔,Pass
+BE-199,Backend phase1,"HQ cannot add the same material twice, whether it is sent as the HQ id or as null",Node test assertions,✔,Pass
+BE-200,Backend phase1,"a branch may hold a material HQ also has, but only once",Node test assertions,✔,Pass
+BE-201,Backend phase1,HQ finished goods may share a name across pack sizes,Node test assertions,✔,Pass
+BE-202,Backend phase1,"a paid order arrives once and holds its stock, however often it is sent",Node test assertions,✔,Pass
+BE-203,Backend phase1,"unsigned, changed and old messages are refused, and the screen needs a login",Node test assertions,✔,Pass
+BE-204,Backend phase1,"pack and ship: the invoice is what was paid, the lot goes down, the bank goes up, the store hears it",Node test assertions,✖,Fail
+BE-205,Backend phase1,two people shipping the same order make one invoice,Node test assertions,✖,Fail
+BE-206,Backend phase1,unknown SKU and short stock stop packing until they are solved,Node test assertions,✔,Pass
+BE-207,Backend phase1,"a SKU corrected on the website is used by ""Check again""",Node test assertions,✔,Pass
+BE-208,Backend phase1,two orders cannot hold the last packet,Node test assertions,✔,Pass
+BE-209,Backend phase1,a cancel on the website gives the stock back; after shipping it asks for a return,Node test assertions,✖,Fail
+BE-210,Backend phase1,an ERP cancel waits for the website to refund; a customer who cancelled first wins,Node test assertions,✔,Pass
+BE-211,Backend phase1,"when the website is down, shipping still works and the status is sent later",Node test assertions,✖,Fail
+BE-212,Backend phase1,a branch customer with the same phone is not taken over,Node test assertions,✖,Fail
+BE-213,Backend phase1,stock sent to the website leaves out held and expired packets,Node test assertions,✔,Pass
+BE-214,Backend phase1,tax inside the price: lines always add up to the amount paid,Node test assertions,✔,Pass
+BE-215,Backend phase1,a new order is unseen until HQ has had it on screen,Node test assertions,✔,Pass
+BE-216,Backend phase1,"the website dashboard comes from the store without personal details, and says so when the store is down",Node test assertions,✔,Pass
+BE-217,Backend phase1,"only a Super Admin sets the marks, and only where they apply",Node test assertions,✔,Pass
+BE-218,Backend phase1,a sale invoice uses the party's own price; other parties are unchanged,Node test assertions,✔,Pass
+BE-219,Backend phase1,"estimate, proforma, sales order and delivery challan use the same price",Node test assertions,✔,Pass
+BE-220,Backend phase1,POS bills a White Label customer at that price,Node test assertions,✔,Pass
+BE-221,Backend phase1,an upcountry branch sees and orders at its own price,Node test assertions,✔,Pass
+BE-222,Backend phase1,a missing price stops the bill instead of using another one,Node test assertions,✔,Pass
+BE-223,Backend phase1,state names are recognised in any spelling; cities are not states,Node test assertions,✔,Pass
+BE-224,Backend phase1,"the four examples: same state is CGST + SGST, another state is IGST",Node test assertions,✔,Pass
+BE-225,Backend phase1,"an invoice takes the chosen state, then the GSTIN, then the saved state",Node test assertions,✔,Pass
+BE-226,Backend phase1,"a branch bill uses the branch GSTIN, not its city",Node test assertions,✔,Pass
+BE-227,Backend phase1,"an invoice without any known state is refused, and nothing is saved",Node test assertions,✔,Pass
+BE-228,Backend phase1,"estimate, sales order and challan save the same place",Node test assertions,✔,Pass
+BE-229,Backend phase1,a counter sale is supplied in the seller state,Node test assertions,✔,Pass
+BE-230,Backend phase1,"partial receipt, second GRN for the balance, automatic close for receipt",Node test assertions,✔,Pass
+BE-231,Backend phase1,"over-receipt, zero and negative quantities are rejected",Node test assertions,✔,Pass
+BE-232,Backend phase1,"a GRN cannot contain products from another PO, use two PO ids, or duplicate lines",Node test assertions,✔,Pass
+BE-233,Backend phase1,GRN number must be unique,Node test assertions,✔,Pass
+BE-234,Backend phase1,cancelled and closed POs refuse new GRNs,Node test assertions,✔,Pass
+BE-235,Backend phase1,two simultaneous GRNs cannot over-receive the same pending quantity,Node test assertions,✔,Pass
+BE-236,Backend phase1,"stock is posted exactly once, and only when the GRN is posted",Node test assertions,✔,Pass
+BE-237,Backend phase1,"a failure while posting rolls back the GRN, PO counters and stock together",Node test assertions,✔,Pass
+BE-238,Backend phase1,QC-rejected units become a return; rejected units do not reopen the delivery balance,Node test assertions,✔,Pass
+BE-239,Backend phase1,legacy create + approve endpoints keep working and share the same rules,Node test assertions,✔,Pass
+BE-240,Backend phase1,PO receipt routes are Super Admin only,Node test assertions,✔,Pass
+BE-241,Backend phase1,terms helpers,Node test assertions,✔,Pass
+BE-242,Backend phase1,"partial advance: part paid now from the chosen account, balance stays payable on the PO",Node test assertions,✔,Pass
+BE-243,Backend phase1,partial advance must be > 0 and < total; 100% advance must equal the total,Node test assertions,✔,Pass
+BE-244,Backend phase1,"insufficient funds or wrong mode for the account: no PO, no money moved",Node test assertions,✔,Pass
+BE-245,Backend phase1,drafts may keep advance terms without paying; unknown terms are rejected,Node test assertions,✔,Pass
+BE-246,Backend phase1,every field is stored and comes back with the bill; stock does not move,Node test assertions,✔,Pass
+BE-247,Backend phase1,"without them a bill saves as before, dated by its own bill date",Node test assertions,✔,Pass
+BE-248,Backend phase1,wrong values are refused and nothing is saved,Node test assertions,✔,Pass
+BE-249,Backend phase1,"a branch cannot bill finished goods, nor use another branch's warehouse",Node test assertions,✔,Pass
+BE-250,Backend phase1,"the round-off is part of the bill: what is saved, owed and shown is the same",Node test assertions,✔,Pass
+BE-251,Backend phase1,"the place of supply is stored, and with the vendor's state decides CGST + SGST or IGST",Node test assertions,✔,Pass
+BE-252,Backend phase1,a bill's file is kept in the database and only its own branch or HQ opens it,Node test assertions,✔,Pass
+BE-253,Backend phase1,PUR-01: an order whose goods are already billed cannot be billed again,Node test assertions,✔,Pass
+BE-254,Backend phase1,PUR-01: a hand-typed bill for goods that came in on a GRN needs a confirmation,Node test assertions,✔,Pass
+BE-255,Backend phase1,PUR-02 / PUR-32: payments at the same moment cannot pay a bill twice,Node test assertions,✔,Pass
+BE-256,Backend phase1,"PUR-03: a payment without a bill settles the oldest bills, and cancelling it opens them again",Node test assertions,✔,Pass
+BE-257,Backend phase1,"PUR-03: paying from the order screen pays that order's bills, then keeps the rest for the order",Node test assertions,✔,Pass
+BE-258,Backend phase1,PUR-04: a bill is paid only to its own vendor,Node test assertions,✔,Pass
+BE-259,Backend phase1,"PUR-05 / PUR-31: the vendor's own number and date go on the GRN's bill; ""inv-1 "" is ""INV-1""",Node test assertions,✔,Pass
+BE-260,Backend phase1,PUR-08: nobody can mark a bill paid without a payment,Node test assertions,✔,Pass
+BE-261,Backend phase1,"PUR-10: draft orders in PC, NOS and PACKET can be edited; wrong units are still refused",Node test assertions,✔,Pass
+BE-262,Backend phase1,"PUR-07 / PUR-11: running balance is added up from the rows, and returned goods are not owed",Node test assertions,✔,Pass
+BE-263,Backend phase1,PUR-12: the inspection route that changed posted stock is closed,Node test assertions,✔,Pass
+BE-264,Backend phase1,"PUR-16: goods bought in G and stocked in KG can be returned in full, at the right rate",Node test assertions,✔,Pass
+BE-265,Backend phase1,"PUR-15: creating, editing and approving orders and bills, and payments, are in the audit log",Node test assertions,✔,Pass
+BE-266,Backend phase1,PUR-17: a short-closed order owes only its bills and closes when they are paid,Node test assertions,✔,Pass
+BE-267,Backend phase1,"PUR-18: a GRN date is between the order date and today, and the bill takes it",Node test assertions,✔,Pass
+BE-268,Backend phase1,"PUR-19: the three-way match passes a correct bill, names a price change, and leaves a paid bill paid",Node test assertions,✔,Pass
+BE-269,Backend phase1,PUR-20: after an advance the order keeps its vendor and cannot fall below what was paid,Node test assertions,✔,Pass
+BE-270,Backend phase1,"PUR-21: an adjustment needs a positive amount, a reason and a Super Admin",Node test assertions,✔,Pass
+BE-271,Backend phase1,PUR-22: a return reduces the bill its goods came in on,Node test assertions,✔,Pass
+BE-272,Backend phase1,PUR-27: a fully prepaid order closes when its last goods arrive,Node test assertions,✔,Pass
+BE-273,Backend phase1,PUR-32: two returns at once cannot both claim the same goods,Node test assertions,✔,Pass
+BE-274,Backend phase1,PUR-34: opening the ledger never charges the vendor for goods rejected at receipt,Node test assertions,✔,Pass
+BE-275,Backend phase1,"deliveries, payments and returns for one vendor at the same time leave books that agree",Node test assertions,✔,Pass
+BE-276,Backend phase1,advance paid at PO creation is reserved against that PO until it is cancelled,Node test assertions,✔,Pass
+BE-277,Backend phase1,"H-04: recording an advance moves real money, reserves it, and is bounded",Node test assertions,✔,Pass
+BE-278,Backend phase1,F-03: a partially received PO can be short-closed (reason required); nothing more can be received,Node test assertions,✔,Pass
+BE-279,Backend phase1,"M-01: GRN cancel needs a reason, never touches an approved GRN, and cannot race an approval",Node test assertions,✔,Pass
+BE-280,Backend phase1,H-07: cancelling an invoice restores stock to the original lot and reopens its Sales Order,Node test assertions,✔,Pass
+BE-281,Backend phase1,H-07: an invoice with sales returns cannot be cancelled (no double restock),Node test assertions,✔,Pass
+BE-282,Backend phase1,"H-08: order status route only allows forward kitchen progress, owner-checked, side effects once",Node test assertions,✔,Pass
+BE-283,Backend phase1,H-08: completed B2B invoices cannot be altered through the POS/KDS routes,Node test assertions,✔,Pass
+BE-284,Backend phase1,"H-08: POS payment charges only the outstanding amount, credits the customer once, refuses a repeat",Node test assertions,✔,Pass
+BE-285,Backend phase1,H-08: the kitchen display lists only the caller's own branch,Node test assertions,✔,Pass
+BE-286,Backend phase1,payments cannot be future-dated or backdated beyond the limit; backdating is audited; franchises cannot backdate,Node test assertions,✔,Pass
+BE-287,Backend phase1,employee logins are no longer created active with a shared password,Node test assertions,✔,Pass
+BE-288,Backend phase1,"a franchise admin login cannot be created without a strong password (HQ path had a ""franchise123"" default)",Node test assertions,✔,Pass
+BE-289,Backend phase1,"settings, pickup, sizes, rates and simultaneous create/book preserve stock",Node test assertions,✔,Pass
+BE-290,Backend phase1,"uncertain assignment cannot be resent, check recovers it, definite refusal permits retry",Node test assertions,✔,Pass
+BE-291,Backend phase1,"mock delivery and return, RTO acknowledgement",Node test assertions,✔,Pass
+BE-292,Backend phase1,"live webhook authentication, deduplication, ordering, customer delivery and receiver isolation",Node test assertions,✔,Pass
+BE-293,Backend phase1,multi warehouse needs explicit selection and branch must use own pickup,Node test assertions,✔,Pass
+BE-294,Backend phase1,"automatic booking respects activation, charge, weight and one draft per document",Node test assertions,✔,Pass
+BE-295,Backend phase1,a dispatched franchise order and its invoice challan share a booking guard,Node test assertions,✔,Pass
+BE-296,Backend phase1,stale processing protects the active key until checked and off mode is read-only,Node test assertions,✔,Pass
+BE-297,Backend phase1,mock automatic booking opt-in does not authorize live charges,Node test assertions,✔,Pass
+BE-298,Backend phase1,only an explicit retry after an empty AWB check can assign again,Node test assertions,✔,Pass
+BE-299,Backend phase1,assignment at order creation bypasses the paid AWB endpoint,Node test assertions,✔,Pass
+BE-300,Backend phase1,a sweep stops at ten bookings,Node test assertions,✔,Pass
+BE-301,Backend phase1,"queued pickup, stale assignment and cancellation outcomes preserve the booking until confirmation",Node test assertions,✔,Pass
+BE-302,Backend phase1,tracking continues after batch and challan failures and retries terminal deliveries,Node test assertions,✔,Pass
+BE-303,Backend phase1,reattempt retains the count and reason reported by the courier,Node test assertions,✔,Pass
+BE-304,Backend phase1,"each completed GRN is listed once with its PO, newest first; the totals stay combined",Node test assertions,✔,Pass
+BE-305,Backend phase1,config: missing secrets are rejected,Node test assertions,✔,Pass
+BE-306,Backend phase1,"config: short, placeholder, old-fallback and identical secrets are rejected",Node test assertions,✔,Pass
+BE-307,Backend phase1,a legitimately issued access token verifies,Node test assertions,✔,Pass
+BE-308,Backend phase1,forged token signed with the OLD hard-coded fallback secret is rejected,Node test assertions,✔,Pass
+BE-309,Backend phase1,forged token signed with any other secret is rejected,Node test assertions,✔,Pass
+BE-310,Backend phase1,alg=none token is rejected,Node test assertions,✔,Pass
+BE-311,Backend phase1,refresh token cannot be used as an access token (and vice versa),Node test assertions,✔,Pass
+BE-312,Backend phase1,expired and tampered tokens are rejected,Node test assertions,✔,Pass
+BE-313,Backend phase1,signing refuses to run without valid config,Node test assertions,✔,Pass
+BE-314,Backend phase1,server startup fails fast (exit 1) when secrets are missing or weak,Node test assertions,✔,Pass
+BE-315,Backend phase1,"logs in once, then generates with the documented query, headers and plain JSON",Node test assertions,✔,Pass
+BE-316,Backend phase1,"production uses its own host and only the exact taxpayer GSTIN, unchanged",Node test assertions,✔,Pass
+BE-317,Backend phase1,"sandbox GSTIN of another state, bad environment and missing settings are refused before any call",Node test assertions,✔,Pass
+BE-318,Backend phase1,an expired session logs in again and resends once,Node test assertions,✔,Pass
+BE-319,Backend phase1,"timeouts, server errors and unconfirmed replies are uncertain and never resent",Node test assertions,✔,Pass
+BE-320,Backend phase1,"provider errors are described, redacted and classified",Node test assertions,✔,Pass
+BE-321,Backend phase1,"lookup by document ignores a cancelled bill, and reads the nested error codes",Node test assertions,✔,Pass
+BE-322,Backend phase1,"vehicle, extension, cancellation and details use the documented fields",Node test assertions,✔,Pass
+BE-323,Backend phase1,provider selection,Node test assertions,✔,Pass
+BE-324,Backend phase1,C-03: franchise admin may only cancel PENDING and confirm receipt of DISPATCHED (own orders),Node test assertions,✔,Pass
+BE-325,Backend phase1,"C-03: HQ may approve, produce, dispatch and cancel before dispatch",Node test assertions,✔,Pass
+BE-326,Backend phase1,"C-03: no repeats, no going back, no cancel after dispatch — for anyone",Node test assertions,✔,Pass
+BE-327,Backend phase1,C-07: legacy payment direction inference matches the creating code paths,Node test assertions,✔,Pass
+BE-328,Backend phase1,"H-13: amount validation rejects NaN, zero, negative, Infinity and junk",Node test assertions,✔,Pass
+BE-329,Backend phase1,"cache login, renew on 401 once, redact credentials",Node test assertions,✔,Pass
+BE-330,Backend phase1,"timeouts, server errors and malformed successes are uncertain",Node test assertions,✔,Pass
+BE-331,Backend phase1,HTTP 200 can be a definite refusal,Node test assertions,✔,Pass
+BE-332,Backend phase1,"IST ordering, unknowns, partial and terminal events",Node test assertions,✔,Pass
+BE-333,Backend phase1,"packed items, missing sizes and suggestions",Node test assertions,✔,Pass
+BE-334,Backend phase1,normalize Indian addresses and reject incomplete fields,Node test assertions,✔,Pass
+BE-335,Backend phase1,an already assigned response requires reconciliation,Node test assertions,✔,Pass
+BE-336,Backend phase1,serviceability returns an empty list when no courier covers the PIN,Node test assertions,✔,Pass
+BE-337,Backend phase1,provider errors retain field details and redact all credentials before truncating,Node test assertions,✔,Pass
+BE-338,Backend phase1,duplicate AWB on a client error is uncertain,Node test assertions,✔,Pass
+BE-339,Backend phase1,empty cancellation is accepted and pickup queue is a success,Node test assertions,✔,Pass
+BE-340,Backend phase1,old assignment cannot undo scheduled pickup even without a status timestamp,Node test assertions,✔,Pass
+BE-341,Backend phase1,fractional quantities use one unit with the full line price,Node test assertions,✔,Pass
+BE-342,Backend phase1,nested AWB refusal explains the courier issue without allowing a duplicate charge,Node test assertions,✔,Pass
+BE-343,Backend phase1,the shown courier charge includes the coverage and WhatsApp fees,Node test assertions,✔,Pass
+play-1,Chrome mocked API,e2e/login.spec.ts:12:7 › ERP login › renders the login form,Playwright assertions,✘,Fail
+play-2,Chrome mocked API,e2e/erp-routes.smoke.spec.ts:156:7 › dashboard screens remain reachable through the authenticated shell,Playwright assertions,✓,Pass
+play-3,Chrome mocked API,e2e/login.spec.ts:20:7 › ERP login › toggles password visibility,Playwright assertions,✓,Pass
+play-4,Chrome mocked API,e2e/login.spec.ts:27:7 › ERP login › rejects invalid credentials without creating a session,Playwright assertions,✓,Pass
+play-5,Chrome mocked API,e2e/login.spec.ts:54:7 › ERP login › stores a valid session and redirects a franchise user,Playwright assertions,✓,Pass
+play-6,Chrome mocked API,e2e/erp-routes.smoke.spec.ts:156:7 › procurement screens remain reachable through the authenticated shell,Playwright assertions,✓,Pass
+play-7,Chrome mocked API,e2e/erp-routes.smoke.spec.ts:156:7 › inventory screens remain reachable through the authenticated shell,Playwright assertions,✓,Pass
+play-8,Chrome mocked API,e2e/erp-routes.smoke.spec.ts:156:7 › production screens remain reachable through the authenticated shell,Playwright assertions,✓,Pass
+play-9,Chrome mocked API,e2e/erp-routes.smoke.spec.ts:156:7 › sales screens remain reachable through the authenticated shell,Playwright assertions,✓,Pass
+play-10,Chrome mocked API,e2e/erp-routes.smoke.spec.ts:156:7 › pos screens remain reachable through the authenticated shell,Playwright assertions,✓,Pass
+play-11,Chrome mocked API,e2e/erp-routes.smoke.spec.ts:156:7 › franchise screens remain reachable through the authenticated shell,Playwright assertions,✓,Pass
+play-12,Chrome mocked API,e2e/erp-routes.smoke.spec.ts:156:7 › accounting screens remain reachable through the authenticated shell,Playwright assertions,✓,Pass
+play-13,Chrome mocked API,e2e/erp-routes.smoke.spec.ts:156:7 › people screens remain reachable through the authenticated shell,Playwright assertions,✓,Pass
+play-14,Chrome mocked API,e2e/erp-routes.smoke.spec.ts:156:7 › administration screens remain reachable through the authenticated shell,Playwright assertions,✓,Pass
+play-15,Chrome mocked API,e2e/erp-routes.smoke.spec.ts:156:7 › gstReports screens remain reachable through the authenticated shell,Playwright assertions,✓,Pass
+login-1,Chrome mocked API,e2e/login.spec.ts:12:7 › ERP login › renders the login form,Playwright assertions,✓,Pass
+P2,POS closeDay,Cash vs UPI refunds with zero float,Drawer 800 vs 1000,cashTotal 1000 in both,Fail
+WEB-1,Online store isolated retry,"a paid order arrives once and holds its stock, however often it is sent",Node test assertions,Passed,Pass
+WEB-2,Online store isolated retry,"unsigned, changed and old messages are refused, and the screen needs a login",Node test assertions,Passed,Pass
+WEB-3,Online store isolated retry,"pack and ship: the invoice is what was paid, the lot goes down, the bank goes up, the store hears it",Node test assertions,Passed,Pass
+WEB-4,Online store isolated retry,two people shipping the same order make one invoice,Node test assertions,Passed,Pass
+WEB-5,Online store isolated retry,unknown SKU and short stock stop packing until they are solved,Node test assertions,Passed,Pass
+WEB-6,Online store isolated retry,"a SKU corrected on the website is used by ""Check again""",Node test assertions,Passed,Pass
+WEB-7,Online store isolated retry,two orders cannot hold the last packet,Node test assertions,Passed,Pass
+WEB-8,Online store isolated retry,a cancel on the website gives the stock back; after shipping it asks for a return,Node test assertions,Passed,Pass
+WEB-9,Online store isolated retry,an ERP cancel waits for the website to refund; a customer who cancelled first wins,Node test assertions,Passed,Pass
+WEB-10,Online store isolated retry,"when the website is down, shipping still works and the status is sent later",Node test assertions,Passed,Pass
+WEB-11,Online store isolated retry,a branch customer with the same phone is not taken over,Node test assertions,Passed,Pass
+WEB-12,Online store isolated retry,stock sent to the website leaves out held and expired packets,Node test assertions,Passed,Pass
+WEB-13,Online store isolated retry,tax inside the price: lines always add up to the amount paid,Node test assertions,Passed,Pass
+WEB-14,Online store isolated retry,a new order is unseen until HQ has had it on screen,Node test assertions,Passed,Pass
+WEB-15,Online store isolated retry,"the website dashboard comes from the store without personal details, and says so when the store is down",Node test assertions,Passed,Pass

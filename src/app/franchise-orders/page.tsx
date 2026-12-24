@@ -1,4 +1,5 @@
 "use client";
+import { pendingReceipt } from "./pendingReceipt";
 import { ShipmentLink, useShipments } from "@/components/shipping/ShipmentLink";
 
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -258,6 +259,7 @@ export default function FranchiseOrdersPage() {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false); // blocks a second click before React re-renders
   const submission = useSubmissionKey();
+  const paymentSubmission = useSubmissionKey();
   const [failedLoads, setFailedLoads] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -654,7 +656,9 @@ export default function FranchiseOrdersPage() {
     setPayModalOrder(order);
     setPayHqError("");
 
-    const isFullySettled = order.hqReceived || (order.paymentStatus === "PAID" && !isSuperAdmin);
+    setSelectedAccountId("");
+    setFranchiseAccounts([]);
+    const isFullySettled = isSuperAdmin ? pendingReceipt(order) <= 0 : order.paymentStatus === "PAID";
     const isUnpaidForHq = isSuperAdmin && (!order.franchisePaid || order.paidAmount <= 0);
 
     if (isFullySettled || isUnpaidForHq) {
@@ -691,7 +695,7 @@ export default function FranchiseOrdersPage() {
 
     const selectedAcc = franchiseAccounts.find((a) => a.id === selectedAccountId);
     const orderTotal = Number(payModalOrder.totalAmount || 0);
-    const paidByFranchise = Number(payModalOrder.paidAmount || 0);
+    const paidByFranchise = pendingReceipt(payModalOrder);
     const balanceDue = payModalOrder.balanceDue !== undefined ? Number(payModalOrder.balanceDue) : orderTotal;
 
     const payAmount = isSuperAdmin ? paidByFranchise : balanceDue;
@@ -711,8 +715,10 @@ export default function FranchiseOrdersPage() {
     try {
       await api.post(`/api/franchise-orders/${payModalOrder.id}/payment`, { 
         amount: payAmount,
-        accountId: selectedAccountId
+        accountId: selectedAccountId,
+        requestId: paymentSubmission.keyFor([payModalOrder.id, selectedAccountId, payAmount])
       });
+      paymentSubmission.done();
       toast.success(
         isSuperAdmin
           ? `HQ Receipt of ₹${payAmount.toFixed(2)} confirmed successfully!`
@@ -1882,7 +1888,8 @@ export default function FranchiseOrdersPage() {
               const outstandingAmount = Math.max(0, payModalOrder.balanceDue !== undefined ? Number(payModalOrder.balanceDue) : (isAlreadyPaid ? 0 : orderTotal - alreadyPaid));
               const paymentsList = Array.isArray(payModalOrder.payments) ? payModalOrder.payments : [];
 
-              const isSuperAdminMarkPayment = isSuperAdmin && payModalOrder.franchisePaid && !payModalOrder.hqReceived;
+              const pending = pendingReceipt(payModalOrder);
+              const isSuperAdminMarkPayment = isSuperAdmin && pending > 0;
               const isFranchisePayingHq = isFranchiseAdmin && !isAlreadyPaid;
 
               return (
@@ -1930,14 +1937,14 @@ export default function FranchiseOrdersPage() {
                       <div className="p-4 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 rounded-xl space-y-3">
                         <div className="flex items-center justify-between">
                           <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-400">
-                            Amount Paid by Franchise
+                            Awaiting HQ confirmation
                           </p>
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300">
                             <CheckCircle2 size={12} /> PAID BY FRANCHISE
                           </span>
                         </div>
                         <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
-                          ₹{alreadyPaid.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                          ₹{pending.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                         </p>
                         <div className="flex justify-between items-center pt-2 border-t border-emerald-200/60 dark:border-emerald-800/30 text-xs text-slate-500 dark:text-slate-400">
                           <span>Order: {payModalOrder.orderNumber}</span>
@@ -2006,7 +2013,7 @@ export default function FranchiseOrdersPage() {
                             const sel = franchiseAccounts.find((a: any) => a.id === selectedAccountId);
                             if (!sel) return null;
                             const currentBal = Number(sel.balance || 0);
-                            const balanceAfter = currentBal + alreadyPaid;
+                            const balanceAfter = currentBal + pending;
                             return (
                               <div className="p-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/60 rounded-xl space-y-2 text-xs">
                                 <div className="flex justify-between items-center text-slate-500 dark:text-slate-400">
@@ -2018,7 +2025,7 @@ export default function FranchiseOrdersPage() {
                                 <div className="flex justify-between items-center text-slate-500 dark:text-slate-400">
                                   <span>Amount Received (+):</span>
                                   <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                                    +₹{alreadyPaid.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                                    +₹{pending.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                                   </span>
                                 </div>
                                 <div className="pt-2 border-t border-slate-200 dark:border-slate-700/60 flex justify-between items-center">
@@ -2054,7 +2061,7 @@ export default function FranchiseOrdersPage() {
                             </>
                           ) : (
                             <>
-                              <Check size={16} /> Confirm Payment Received (₹{alreadyPaid.toLocaleString("en-IN", { minimumFractionDigits: 2 })})
+                              <Check size={16} /> Confirm Payment Received (₹{pending.toLocaleString("en-IN", { minimumFractionDigits: 2 })})
                             </>
                           )}
                         </button>
@@ -2293,7 +2300,7 @@ export default function FranchiseOrdersPage() {
                           <>
                             <CheckCircle2 size={16} className="shrink-0 mt-0.5 text-emerald-600" />
                             <span>
-                              Payment receipt has been confirmed into HQ account. No further actions needed.
+                              {outstandingAmount > 0 ? "HQ confirmed previous payments. A balance is still due." : "HQ has confirmed receipt."}
                             </span>
                           </>
                         ) : alreadyPaid > 0 ? (

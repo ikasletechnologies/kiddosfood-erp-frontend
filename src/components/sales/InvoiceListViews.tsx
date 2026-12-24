@@ -34,6 +34,8 @@ export function InvoiceViewSwitcher({ view, onChange }: { view: InvoiceListView;
 export interface InvoiceCardData {
   id: string;
   number: string;
+  /** Shown when bills of several branches are listed together. */
+  branch?: string;
   date: string;
   partyName: string;
   partyType: string;
@@ -53,7 +55,7 @@ export function InvoiceCards({ items, onOpen, renderActions }: { items: InvoiceC
         <button type="button" onClick={() => onOpen(invoice.id)} className="min-w-0 break-all text-left font-mono text-xs font-bold text-orange-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 dark:text-orange-400">{invoice.number}</button>
         <span className={clsx("inline-flex shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold", invoice.statusClassName)}>{invoice.status}</span>
       </div>
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{invoice.date}</p>
+      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{invoice.date}{invoice.branch && <> · <span className="font-semibold text-slate-700 dark:text-slate-200">{invoice.branch}</span></>}</p>
       <h2 className="mt-4 break-words text-sm font-semibold leading-relaxed text-gray-900 dark:text-white">{invoice.partyName}</h2>
       <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{invoice.partyType}</p>
       <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">

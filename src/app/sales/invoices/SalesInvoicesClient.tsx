@@ -32,6 +32,7 @@ import { basePartyType, markedPrice, optionOfParty, PARTY_OPTION_LABEL, PartyOpt
 import { applyLotSelection, catalogPrice, currentLotQuantities, LotAllocation } from "@/lib/lot-pricing";
 import { canViewCost } from "@/lib/profit-estimate";
 import { calculateSalesInvoiceLine, displayPrice, MASTER_PRICE_HINT, rateWithoutTax, savedLineTaxRate } from "@/lib/sales-invoice-calculations";
+import CashAccountNotice from "@/components/sales/CashAccountNotice";
 import AnchoredDropdown from "@/components/ui/AnchoredDropdown";
 import BulkImportModal from "@/components/common/BulkImportModal";
 import { SALES_INVOICE_IMPORT } from "@/lib/bulk-import";
@@ -329,6 +330,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   const [franchises, setFranchises] = useState<any[]>([]);
   const [dealers, setDealers] = useState<any[]>([]);
   const [selectedFranchiseId, setSelectedFranchiseId] = useState<string>(user?.franchiseId || "");
+  // Whose invoices HQ sees in the list: "hq", "all" or a branch id. Separate
+  // from selectedFranchiseId, the seller of the invoice being made.
+  const [listBranch, setListBranch] = useState("hq");
   const [partyType, setPartyType] = useState<"CUSTOMER" | "DEALER" | "FRANCHISE">("CUSTOMER");
   const [sourceOrderType, setSourceOrderType] = useState<"FRANCHISE" | "DEALER" | "CUSTOMER" | null>(null);
 
@@ -786,19 +790,24 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     loadDeepLinked();
   }, [searchParams, initialView, showToast]);
 
+  const hqId = franchises.find((f: any) => f.isHQ)?.id || "";
+  const listFranchiseId = isFranchiseUser ? user?.franchiseId : listBranch === "all" ? "" : listBranch === "hq" ? hqId : listBranch;
+  const latestFetch = useRef(0);
   const fetchData = useCallback(async () => {
+    const fetchNo = ++latestFetch.current;
     setLoading(true);
     try {
       const activeFranchise = isFranchiseUser ? user?.franchiseId : (selectedFranchiseId || undefined);
       const failed: string[] = [];
       const [invRes, custRes, prodRes, franRes, dealRes, draftRes] = await Promise.allSettled([
-        trackLoad(failed, "Invoices", api.get(`/api/sales/invoices?startDate=${dateFrom}&endDate=${dateTo}${activeFranchise ? `&franchiseId=${activeFranchise}` : ""}`)),
+        trackLoad(failed, "Invoices", api.get(`/api/sales/invoices?startDate=${dateFrom}&endDate=${dateTo}${listFranchiseId ? `&franchiseId=${listFranchiseId}` : ""}`)),
         customersApi.getAll(activeFranchise ? { franchiseId: activeFranchise, includeAll: true } : undefined),
         productsFullApi.getAll(activeFranchise ? { franchiseId: activeFranchise, includeAll: true } : { stockSource: "HQ", includeAll: true }),
         franchiseApi.getAll(),
         dealersApi.getAll().catch(() => ({ data: [] })),
         trackLoad(failed, "Saved drafts", draftsApi.getDrafts("SALES_INVOICE")),
       ]);
+      if (fetchNo !== latestFetch.current) return; // another branch or date was picked meanwhile
       if (custRes.status === "rejected") failed.push("Customers");
       if (prodRes.status === "rejected") failed.push("Products");
       setFailedLoads(failed);
@@ -841,11 +850,11 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
         setDealers(Array.isArray(dData) ? dData : []);
       }
     } catch {
-      showToast("Failed to load invoices", "error");
+      if (fetchNo === latestFetch.current) showToast("Failed to load invoices", "error");
     } finally {
-      setLoading(false);
+      if (fetchNo === latestFetch.current) setLoading(false);
     }
-  }, [dateFrom, dateTo, showToast, isFranchiseUser, user?.franchiseId, selectedFranchiseId]);
+  }, [dateFrom, dateTo, showToast, isFranchiseUser, user?.franchiseId, selectedFranchiseId, listFranchiseId]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -2654,6 +2663,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                     </div>
                   </div>
                   {receivedInvalid && <p className="text-[11px] text-rose-600 dark:text-rose-400 text-right">Enter an amount between ₹0 and the grand total</p>}
+                  {isFranchiseUser && <CashAccountNotice />}
                 </>
               )}
               {!sourceFranchiseOrderId && !receivedInvalid && (
@@ -2856,6 +2866,13 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   // ════════════════════════════════════════════════════════════════════════════
   const fmt = (d: string) => formatDate(d + "T00:00:00");
 
+  /** Which branch made the bill, when bills of several branches are listed together. */
+  const branchLabel = (inv: any): string => {
+    if (isFranchiseUser || listBranch !== "all" || inv.status === "DRAFT") return "";
+    const seller = inv.order?.franchise;
+    return !seller || seller.isHQ ? "Head Office" : seller.name;
+  };
+
   const handleExportExcel = () => {
     if (filtered.length === 0) {
       showToast("No invoices to export", "error");
@@ -2864,6 +2881,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
 
     const columns = [
       { header: "Date", key: "formattedDate" },
+      ...(listBranch === "all" && !isFranchiseUser ? [{ header: "Branch", key: "branch" }] : []),
       { header: "Invoice #", key: "invoiceNumber" },
       { header: "Customer / Party Name", key: "partyName" },
       { header: "Party Type", key: "partyType" },
@@ -2881,6 +2899,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
       const f = invoiceFigures(inv);
       return {
         formattedDate: inv.createdAt ? formatDate(inv.createdAt) : "—",
+        branch: branchLabel(inv),
         invoiceNumber: inv.order?.invoiceNum
           ? formatERPNumber("INV", inv.order.invoiceNum, inv.createdAt)
           : (f.status === "DRAFT" ? "Draft (not numbered)" : "—"),
@@ -3295,6 +3314,21 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             )}
           </div>
 
+          {!isFranchiseUser && (
+            <select
+              aria-label="Branch"
+              value={listBranch}
+              onChange={e => setListBranch(e.target.value)}
+              className="text-xs font-semibold border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 outline-none bg-white dark:bg-[#13151f] text-gray-700 dark:text-slate-200"
+            >
+              <option value="hq" className="dark:bg-card">Head Office</option>
+              {franchises.filter((f: any) => !f.isHQ).map((f: any) => (
+                <option key={f.id} value={f.id} className="dark:bg-card">{f.name}</option>
+              ))}
+              <option value="all" className="dark:bg-card">All branches</option>
+            </select>
+          )}
+
           <InvoiceViewSwitcher view={listView} onChange={value => { setListView(value); setOpenActionMenu(null); setActionMenuRect(null); }} />
 
           <div className="flex w-full items-center gap-2 flex-wrap justify-between min-w-0">
@@ -3383,7 +3417,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
             const figures = invoiceFigures(inv);
             const status = STATUS_STYLES[figures.status] || STATUS_STYLES.DRAFT;
             return { id: inv.id, number: inv.order?.invoiceNum ? formatERPNumber("INV", inv.order.invoiceNum, inv.createdAt) : inv.status === "DRAFT" ? "Not yet numbered" : "Lite Sale",
-              date: formatDate(inv.createdAt), partyName: getPartyDisplayName(inv.order, inv), partyType: inv.order?.partyType || (inv.order?.customerId ? "CUSTOMER" : inv.order?.franchiseId ? "FRANCHISE" : "CUSTOMER"),
+              branch: branchLabel(inv), date: formatDate(inv.createdAt), partyName: getPartyDisplayName(inv.order, inv), partyType: inv.order?.partyType || (inv.order?.customerId ? "CUSTOMER" : inv.order?.franchiseId ? "FRANCHISE" : "CUSTOMER"),
               paymentType: inv.order?.paymentType === "CREDIT" ? "Credit" : "Cash", total: figures.total, balance: figures.balance, status: status.label, statusClassName: clsx(status.color, status.bg, status.border) };
           })} onOpen={id => { const inv = invoiceById.get(id); if (inv) { if (inv.status === "DRAFT") loadDraft(inv); else setViewInvoice(inv); } }} renderActions={id => renderInvoiceActions(invoiceById.get(id))} />
         ) : (
@@ -3426,6 +3460,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                       >
                         <td className="px-2.5 py-3 text-xs text-gray-600 dark:text-slate-400 whitespace-nowrap">
                           {formatDate(inv.createdAt)}
+                          {branchLabel(inv) && <p className="mt-1 whitespace-normal font-semibold text-gray-800 dark:text-slate-200">{branchLabel(inv)}</p>}
                         </td>
                         <td className="px-2.5 py-3 font-mono font-bold text-orange-600 dark:text-orange-400 text-xs break-all">
                           {inv.order?.invoiceNum

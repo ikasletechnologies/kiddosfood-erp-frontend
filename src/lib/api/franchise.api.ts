@@ -1,7 +1,29 @@
 import api from './base';
 
+/** A delivery from HQ that a branch confirmed, as a GRN / purchase order copy. */
+export interface HqReceipt {
+  id: string;
+  receiptNumber: string;
+  purchaseOrderNumber: string | null;
+  challanNumber: string | null;
+  invoiceNum: string | null;
+  orderedAt: string | null;
+  dispatchedAt: string | null;
+  receivedAt: string;
+  receivedBy: string | null;
+  from: string;
+  branch: { name: string; address?: string | null; location?: string | null; pincode?: string | null; contactNum?: string | null; gstNumber?: string | null } | null;
+  subTotal: number;
+  taxAmount: number;
+  deliveryCharges: number;
+  totalAmount: number;
+  items: { name: string; sku: string | null; unit: string | null; quantity: number; rate: number; amount: number }[];
+}
+
 // --- Franchise Management & Governance ---
 export const franchiseApi = {
+  getHqReceipts: (params: { franchiseId?: string; search?: string; page?: number; pageSize?: number }) =>
+    api.get<{ items: HqReceipt[]; total: number }>('/api/franchise/hq-receipts', { params }),
   getAll: (params?: any) => api.get('/api/franchise', { params }),
   getById: (id: string) => api.get(`/api/franchise/${id}`),
   create: (data: any) => api.post('/api/franchise', data),
@@ -25,7 +47,7 @@ export const franchiseApi = {
     items: { inventoryItemId: string; quantity: number }[];
   }) => api.post('/api/logistics/transfers', data),
   dispatchTransfer: (id: string) => api.patch(`/api/logistics/transfers/${id}/dispatch`),
-  completeTransfer: (id: string) => api.patch(`/api/logistics/transfers/${id}/complete`),
+  completeTransfer: (id: string, received: Record<string, number>) => api.patch(`/api/logistics/transfers/${id}/complete`, { received }),
 };
 
 // --- Dedicated Franchise Warehouse Setup & Status Flow ---

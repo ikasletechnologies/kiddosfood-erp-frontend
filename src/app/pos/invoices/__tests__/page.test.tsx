@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   print: vi.fn((_html: string) => true),
   company: vi.fn(async (_id?: string) => ({ data: { name: 'Branch One', gstin: '33ABCDE1234F1Z5' } })),
 }));
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { role: 'FRANCHISE_ADMIN', franchiseId: 'f1' } }) }));
 vi.mock('@/lib/pos-receipt', async (real) => ({ ...(await real<any>()), printReceiptHtml: mocks.print }));
 
 vi.mock('next/navigation', () => ({

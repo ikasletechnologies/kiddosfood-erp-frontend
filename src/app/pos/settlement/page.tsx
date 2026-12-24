@@ -22,7 +22,10 @@ import { formatDate } from "@/lib/utils";
 
 // Mirrors POSService.getDailySummary — server-computed from Order/Payment
 // tables, never guessed from client-side aggregation.
+import { drawerTotals } from "./drawer";
+
 interface DailySummary {
+  cashRefundTotal?: number;
   businessDate: string;
   orderCount: number;
   grandTotal: number;
@@ -59,6 +62,9 @@ const EMPTY_SUMMARY: DailySummary = {
 };
 
 interface SettlementRecord {
+  cashRefundTotal?: number | null;
+  openingCash?: number | null;
+  countedCash?: number | null;
   id: string;
   businessDate: string;
   cashTotal: number;
@@ -81,6 +87,12 @@ export default function SettlementPage() {
   const [todaySettlement, setTodaySettlement] = useState<SettlementRecord | null>(null);
   const [latestSettlement, setLatestSettlement] = useState<SettlementRecord | null>(null);
   const settled = !!todaySettlement;
+  const [opening, setOpening] = useState("");
+  const [counted, setCounted] = useState("");
+  const drawer = { openingCash: Number(opening), countedCash: Number(counted) };
+  const validCount = [opening, counted].every(v => /^\d+(\.\d{1,2})?$/.test(v) && Number.isFinite(Number(v)));
+  const preview = validCount && drawerTotals({ ...summary, ...drawer });
+  const savedDrawer = todaySettlement && drawerTotals(todaySettlement);
 
   useEffect(() => {
     fetchSummary();
@@ -119,7 +131,7 @@ export default function SettlementPage() {
     try {
       // No totals are sent — the backend recomputes and validates them
       // itself from Order/Payment records, then persists that snapshot.
-      const settlement = await posSettlementApi.closeDay();
+      const settlement = await posSettlementApi.closeDay({ drawer });
       setTodaySettlement(settlement.data);
       setLatestSettlement(settlement.data);
       toast.success("Day settled successfully!");
@@ -396,6 +408,17 @@ export default function SettlementPage() {
                 </div>
               ) : (
                 <>
+                  <div className="space-y-3 text-sm">
+                    <p>Cash refunds <strong>{inr(summary.cashRefundTotal ?? 0)}</strong></p>
+                    <label className="block">Opening cash (₹)
+                      <input type="number" min="0" step="0.01" className="block w-full rounded border bg-transparent p-2" value={opening} onChange={e => setOpening(e.target.value)} />
+                    </label>
+                    <label className="block">Cash counted (₹)
+                      <input type="number" min="0" step="0.01" className="block w-full rounded border bg-transparent p-2" value={counted} onChange={e => setCounted(e.target.value)} />
+                    </label>
+                    {preview && <p role="status">Expected cash {inr(preview.expected)} · Difference {inr(preview.variance ?? 0)}</p>}
+                    <p className="text-xs">Check other drawer deposits and payouts separately before closing.</p>
+                  </div>
                   {settleError && (
                     <div className="p-3 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 rounded-lg text-xs font-semibold text-rose-700 dark:text-rose-400">
                       {settleError}
@@ -404,7 +427,7 @@ export default function SettlementPage() {
                   <button
                     onClick={handleSettle}
                     // A refund-only day (no sales, money paid out) still has to be settled.
-                    disabled={settling || loading || (summary.grandTotal === 0 && summary.refundTotal === 0 && summary.collectionTotal === 0) || !summary.reconciled}
+                    disabled={!preview || settling || loading || (summary.grandTotal === 0 && summary.refundTotal === 0 && summary.collectionTotal === 0) || !summary.reconciled}
                     title={!summary.reconciled ? "Payment-mode totals must reconcile with Gross Total before settling" : undefined}
                     className="w-full py-3 bg-orange-500 hover:bg-orange-600 disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 text-white rounded-lg font-bold text-sm transition-all flex items-center justify-center gap-2"
                   >
@@ -477,7 +500,15 @@ export default function SettlementPage() {
               )}
               <tr><td className="py-1 font-bold">Net Collection</td><td className="py-1 text-right font-bold">₹{(todaySettlement.netTotal ?? todaySettlement.grandTotal).toLocaleString()}</td></tr>
               <tr><td colSpan={2} className="pt-3 pb-1 font-bold border-t border-black">Cash Drawer</td></tr>
-              <tr><td className="py-1">System Cash</td><td className="py-1 text-right">₹{todaySettlement.cashTotal.toLocaleString()}</td></tr>
+              {savedDrawer ? <>
+                <tr><td>Opening cash</td><td className="text-right">{inr(todaySettlement.openingCash!)}</td></tr>
+                <tr><td>Cash refunds</td><td className="text-right">{inr(todaySettlement.cashRefundTotal!)}</td></tr>
+                <tr><td>Expected cash</td><td className="text-right">{inr(savedDrawer.expected)}</td></tr>
+                {savedDrawer.variance != null && <>
+                  <tr><td>Counted cash</td><td className="text-right">{inr(todaySettlement.countedCash!)}</td></tr>
+                  <tr><td>Difference</td><td className="text-right">{inr(savedDrawer.variance)}</td></tr>
+                </>}
+              </> : <tr><td colSpan={2}>Drawer breakdown unavailable</td></tr>}
             </tbody>
           </table>
         </div>

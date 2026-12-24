@@ -1,0 +1,144 @@
+route_pattern,area_hint,frontend_file,buttons_inline,forms_inline,inputs_inline,selects_inline,direct_components
+/accounting/balance-sheet,Accounts,src/app/accounting/balance-sheet/page.tsx,8,0,2,0,
+/accounting/cash-flow,Accounts,src/app/accounting/cash-flow/page.tsx,12,0,3,3,
+/accounting/chart,Accounts,src/app/accounting/chart/page.tsx,0,0,0,0,@/components/ui/RefrensEmptyState
+/accounting/cheques,Accounts,src/app/accounting/cheques/page.tsx,11,1,7,3,
+/accounting/day-book,Accounts,src/app/accounting/day-book/page.tsx,12,0,3,3,
+/accounting/expenses,Accounts,src/app/accounting/expenses/page.tsx,24,0,9,1,
+/accounting/groups,Accounts,src/app/accounting/groups/page.tsx,0,0,0,0,@/components/ui/RefrensEmptyState
+/accounting/income-statement,Accounts,src/app/accounting/income-statement/page.tsx,0,0,0,0,
+/accounting/ledgers/customer,Accounts,src/app/accounting/ledgers/customer/page.tsx,0,0,0,0,@/components/ui/badge @/components/ui/button @/components/ui/card @/components/ui/input @/components/ui/table
+/accounting/ledgers,Accounts,src/app/accounting/ledgers/page.tsx,4,0,1,0,
+/accounting/payables,Accounts,src/app/accounting/payables/page.tsx,19,1,7,4,@/components/ui/LoadErrorNotice
+/accounting/payments,Accounts,src/app/accounting/payments/page.tsx,22,0,7,5,
+/accounting/profit-loss,Accounts,src/app/accounting/profit-loss/page.tsx,4,0,3,1,
+/accounting/receivables,Accounts,src/app/accounting/receivables/page.tsx,20,1,7,3,@/components/ui/LoadErrorNotice
+/accounting/trial-balance,Accounts,src/app/accounting/trial-balance/page.tsx,4,0,3,1,
+/accounting/vouchers,Accounts,src/app/accounting/vouchers/page.tsx,0,0,0,0,@/components/ui/RefrensEmptyState
+/admin/approvals,System,src/app/admin/approvals/page.tsx,3,0,0,0,
+/admin/users,System,src/app/admin/users/page.tsx,0,0,0,0,@/components/auth/RequireSuperAdmin @/components/modules/admin/UsersClient
+/alerts,Dashboard,src/app/alerts/page.tsx,4,0,1,0,@/components/ui/LoadErrorNotice
+/audit/logs,System,src/app/audit/logs/page.tsx,11,0,3,3,@/components/auth/RequireSuperAdmin
+/banking/accounts/[id],Accounts,src/app/banking/accounts/[id]/page.tsx,2,0,0,0,
+/banking/accounts,Accounts,src/app/banking/accounts/page.tsx,5,1,2,1,@/components/ui/SlideOver
+/central-warehouse,Warehouse,src/app/central-warehouse/page.tsx,0,0,0,0,
+/chat,System,src/app/chat/page.tsx,0,0,0,0,@/components/chat/ChatInbox @/components/chat/ChatThread
+/customers,Partners,src/app/customers/page.tsx,19,0,7,0,@/components/documents/GSTInvoice @/components/documents/PartyStatement @/components/documents/TransactionActionsMenu @/components/modals/AddPartyModal @/components/ui/LoadErrorNotice
+/delivery,Dispatch,src/app/delivery/page.tsx,5,0,1,0,
+/dispatch/transit-stock,Dispatch,src/app/dispatch/transit-stock/page.tsx,5,0,1,0,
+/franchise/analytics,Franchise,src/app/franchise/analytics/page.tsx,1,0,0,0,@/components/dashboard/DashboardComponents
+/franchise/bank-accounts,Franchise,src/app/franchise/bank-accounts/page.tsx,6,1,2,1,@/components/ui/SlideOver
+/franchise/business-owners,Franchise,src/app/franchise/business-owners/page.tsx,0,0,0,0,@/components/modules/franchise/BusinessPartnersClient
+/franchise/dashboard,Franchise,src/app/franchise/dashboard/page.tsx,2,0,0,0,@/components/franchise/FranchisePhoto
+/franchise/dealers,Franchise,src/app/franchise/dealers/page.tsx,0,0,0,0,@/components/modules/franchise/DealersClient
+/franchise/materials,Franchise,src/app/franchise/materials/page.tsx,9,1,4,3,
+/franchise,Franchise,src/app/franchise/page.tsx,31,0,19,0,@/components/franchise/FranchiseDocuments @/components/franchise/FranchisePhoto @/components/franchise/FranchisePhotoUpload @/components/ui/Modal @/components/ui/SlideOver
+/franchise/payments,Franchise,src/app/franchise/payments/page.tsx,2,0,0,0,
+/franchise/requests,Franchise,src/app/franchise/requests/page.tsx,27,0,7,2,
+/franchise/retailers,Franchise,src/app/franchise/retailers/page.tsx,0,0,0,0,@/components/modules/franchise/BusinessPartnersClient
+/franchise/stock,Franchise,src/app/franchise/stock/page.tsx,14,0,3,1,@/components/modules/inventory/InventoryMetricCard @/components/ui/LoadErrorNotice
+/franchise/supplier-ledger,Franchise,src/app/franchise/supplier-ledger/page.tsx,2,0,1,0,
+/franchise/transfers,Franchise,src/app/franchise/transfers/page.tsx,12,0,3,2,
+/franchise/warehouses,Franchise,src/app/franchise/warehouses/page.tsx,3,0,0,0,@/components/auth/RequireSuperAdmin
+/franchise-orders,Franchise,src/app/franchise-orders/page.tsx,50,0,4,4,@/components/documents/GSTInvoice @/components/shipping/ShipmentLink @/components/ui/LoadErrorNotice
+/hr/attendance,System,src/app/hr/attendance/page.tsx,2,0,1,0,
+/hr/employees,System,src/app/hr/employees/page.tsx,0,0,0,0,@/components/modules/hr/EmployeesClient
+/hr/leaves,System,src/app/hr/leaves/page.tsx,9,2,6,2,
+/hr/payroll/components,System,src/app/hr/payroll/components/page.tsx,7,2,4,3,
+/hr/payroll,System,src/app/hr/payroll/page.tsx,8,1,1,2,
+/hr/payroll/payslips/[id],System,src/app/hr/payroll/payslips/[id]/page.tsx,0,0,0,0,@/components/modules/hr/PayslipClient
+/hr/payroll/payslips/view,System,src/app/hr/payroll/payslips/view/page.tsx,0,0,0,0,@/components/modules/hr/PayslipClient
+/hr/shifts,System,src/app/hr/shifts/page.tsx,6,2,4,2,
+/inventory/batch-expiry,Inventory,src/app/inventory/batch-expiry/page.tsx,4,0,1,0,
+/inventory/dashboard,Inventory,src/app/inventory/dashboard/page.tsx,7,0,2,2,
+/inventory/expiry-tracking,Inventory,src/app/inventory/expiry-tracking/page.tsx,11,0,1,3,@/components/ui/Modal
+/inventory/hsn-gst,Inventory,src/app/inventory/hsn-gst/page.tsx,0,0,0,0,@/components/modules/inventory/HsnGstClient
+/inventory/items,Inventory,src/app/inventory/items/page.tsx,11,0,3,0,
+/inventory,Inventory,src/app/inventory/page.tsx,4,0,4,1,@/components/ui/DataTable @/components/ui/Modal @/components/ui/StatusBadge
+/inventory/party-transactions,Inventory,src/app/inventory/party-transactions/page.tsx,5,0,1,1,
+/inventory/product-pnl,Inventory,src/app/inventory/product-pnl/page.tsx,5,0,0,0,
+/inventory/raw-material-consumption,Inventory,src/app/inventory/raw-material-consumption/page.tsx,0,0,0,0,@/components/modules/inventory/RawMaterialConsumptionClient
+/inventory/raw-material-ledger,Inventory,src/app/inventory/raw-material-ledger/page.tsx,0,0,0,0,@/components/modules/inventory/RawMaterialLedgerClient
+/inventory/raw-material-stock,Inventory,src/app/inventory/raw-material-stock/page.tsx,0,0,0,0,@/components/modules/inventory/RawMaterialStockDashboard
+/inventory/reconciliation,Inventory,src/app/inventory/reconciliation/page.tsx,4,0,1,1,
+/inventory/stock/add,Inventory,src/app/inventory/stock/add/page.tsx,0,0,0,0,@/components/modules/inventory/AddInventoryProductForm
+/inventory/stock/edit,Inventory,src/app/inventory/stock/edit/page.tsx,18,0,24,3,@/components/modals/WarehouseFormModal @/components/ui/Modal
+/inventory/stock,Inventory,src/app/inventory/stock/page.tsx,1,0,0,0,@/components/modules/inventory/FinishedGoodsLowStockSettings @/components/modules/inventory/FinishedGoodsStockClient @/components/modules/inventory/RawMaterialStockClient @/components/modules/inventory/SemiFinishedStockClient
+/inventory/stock-value,Inventory,src/app/inventory/stock-value/page.tsx,3,0,1,0,
+/inventory/warehouses,Inventory,src/app/inventory/warehouses/page.tsx,11,0,1,0,@/components/modals/WarehouseFormSidebar
+/login,System,src/app/login/page.tsx,2,1,2,0,
+/packaging/carton,Production,src/app/packaging/carton/page.tsx,2,0,3,1,
+/packaging/confirm,Production,src/app/packaging/confirm/page.tsx,2,0,5,1,
+/packaging/labels,Production,src/app/packaging/labels/page.tsx,2,0,1,1,@/components/common/Code128Barcode
+/packaging,Production,src/app/packaging/page.tsx,14,0,6,4,@/components/modules/production/ProductionCostPanel @/components/ui/Modal
+/packaging/queue,Production,src/app/packaging/queue/page.tsx,12,0,6,3,@/components/ui/Modal
+/,Dashboard,src/app/page.tsx,9,0,1,0,@/components/dashboard/DashboardComponents @/components/dashboard/DashboardSkeleton @/components/dashboard/DateRangePickerModal @/components/dashboard/DrillDownDrawer @/components/dashboard/FranchiseWaitingCard
+/payroll,System,src/app/payroll/page.tsx,1,0,5,1,
+/pos/cheque-settle,POS,src/app/pos/cheque-settle/page.tsx,6,0,1,1,
+/pos/invoices,POS,src/app/pos/invoices/page.tsx,7,0,2,1,@/components/branch/BranchScope
+/pos,POS,src/app/pos/page.tsx,34,1,7,2,@/components/modules/pos/QuickPartyModal @/components/sales/LotSelector @/components/sales/ProfitEstimate @/components/ui/LoadErrorNotice @/components/ui/Modal @/components/ui/SearchAutocomplete
+/pos/settlement,POS,src/app/pos/settlement/page.tsx,2,0,0,0,
+/production/batch-recall,Production,src/app/production/batch-recall/page.tsx,18,0,7,3,@/components/ui/Modal
+/production/batches,Production,src/app/production/batches/page.tsx,6,0,1,2,@/components/modules/inventory/RawMaterialConsumptionClient @/components/modules/production/ActiveProductionRunsClient @/components/modules/purchases/QCClient
+/production,Production,src/app/production/page.tsx,20,0,4,2,@/components/modules/production/FirstTimeFormulationModal @/components/modules/production/IngredientLotPanel @/components/modules/production/ReferenceFormulationPanel
+/production/recipes/import,Production,src/app/production/recipes/import/page.tsx,9,0,15,5,@/components/ui/LoadErrorNotice
+/production/recipes,Production,src/app/production/recipes/page.tsx,1,0,0,0,@/components/modules/production/RecipeCostingTab @/components/modules/production/RecipeMasterTab
+/production/wastage,Production,src/app/production/wastage/page.tsx,7,1,4,5,
+/products/[id]/edit,Inventory,src/app/products/[id]/edit/page.tsx,0,0,0,0,
+/products/add,Inventory,src/app/products/add/page.tsx,0,0,0,0,@/components/modules/products/AddProductClient
+/products/edit,Inventory,src/app/products/edit/page.tsx,9,0,10,1,
+/products,Inventory,src/app/products/page.tsx,2,0,1,0,
+/profile/agency,System,src/app/profile/agency/page.tsx,4,0,13,1,@/components/franchise/FranchiseDocuments
+/profile,System,src/app/profile/page.tsx,0,0,0,0,
+/purchases/debit-notes,Procurement,src/app/purchases/debit-notes/page.tsx,24,0,6,4,@/components/documents/GSTInvoice @/components/ui/SearchAutocomplete
+/purchases/edit/[id],Procurement,src/app/purchases/edit/[id]/page.tsx,0,0,0,0,@/components/modules/purchases/PurchaseFormContent
+/purchases/grn,Procurement,src/app/purchases/grn/page.tsx,43,0,16,8,@/components/branch/BranchScope @/components/documents/GSTInvoice @/components/modals/WarehouseFormSidebar @/components/modules/purchases/HqReceipts @/components/ui/SearchAutocomplete
+/purchases/hire-vendors,Procurement,src/app/purchases/hire-vendors/page.tsx,0,0,0,0,@/components/ui/RefrensEmptyState
+/purchases/invoices,Procurement,src/app/purchases/invoices/page.tsx,47,0,9,6,@/components/common/Attachments @/components/documents/GSTInvoice @/components/modals/AccountFormModal @/components/modules/purchases/BillOrderFields @/components/ui/Modal @/components/ui/SearchAutocomplete
+/purchases/inward,Procurement,src/app/purchases/inward/page.tsx,8,0,1,0,
+/purchases/new,Procurement,src/app/purchases/new/page.tsx,0,0,0,0,@/components/modules/purchases/PurchaseFormContent
+/purchases/orders,Procurement,src/app/purchases/orders/page.tsx,0,0,0,0,@/components/modules/purchases/PurchaseOrdersClient
+/purchases,Procurement,src/app/purchases/page.tsx,0,0,0,0,@/components/ui/RefrensEmptyState
+/purchases/payout-receipts,Procurement,src/app/purchases/payout-receipts/page.tsx,18,0,2,2,@/components/documents/GSTInvoice @/components/ui/SearchAutocomplete
+/purchases/qc,Procurement,src/app/purchases/qc/page.tsx,0,0,0,0,
+/purchases/requests,Procurement,src/app/purchases/requests/page.tsx,7,1,5,3,@/components/branch/BranchScope
+/purchases/returns,Procurement,src/app/purchases/returns/page.tsx,0,0,0,0,@/components/modules/purchases/PurchaseReturnsClient
+/purchases/rfq,Procurement,src/app/purchases/rfq/page.tsx,8,2,5,2,
+/recipes,Formulation,src/app/recipes/page.tsx,22,0,8,5,@/components/ui/Modal @/components/ui/SearchAutocomplete @/components/ui/SlideOver
+/reports/gst/gstr-1,Reports,src/app/reports/gst/gstr-1/page.tsx,9,0,3,1,
+/reports/gst/gstr-2,Reports,src/app/reports/gst/gstr-2/page.tsx,9,0,3,1,
+/reports/gst/gstr-3b,Reports,src/app/reports/gst/gstr-3b/page.tsx,6,0,3,0,
+/reports/gst/gstr-9,Reports,src/app/reports/gst/gstr-9/page.tsx,6,0,1,1,
+/reports/gst/hsn-summary,Reports,src/app/reports/gst/hsn-summary/page.tsx,7,0,3,1,
+/reports/gst/sac-report,Reports,src/app/reports/gst/sac-report/page.tsx,6,0,3,1,
+/reports,Reports,src/app/reports/page.tsx,9,0,4,1,@/components/branch/BranchScope @/components/reports/PartyStatementReport
+/sales/delivery-challan,Sale,src/app/sales/delivery-challan/page.tsx,41,0,16,4,@/components/documents/GSTInvoice @/components/sales/InvoiceLotAllocation @/components/sales/LotSelector @/components/shipping/ShipmentLink @/components/ui/SearchAutocomplete
+/sales/estimation,Sale,src/app/sales/estimation/page.tsx,0,0,0,0,
+/sales/eway-bill,Sale,src/app/sales/eway-bill/page.tsx,9,0,5,0,
+/sales/invoices/new,Sale,src/app/sales/invoices/new/page.tsx,0,0,0,0,
+/sales/invoices,Sale,src/app/sales/invoices/page.tsx,0,0,0,0,
+/sales/online-orders,Sale,src/app/sales/online-orders/page.tsx,16,0,3,1,@/components/ui/LoadErrorNotice @/components/ui/Modal
+/sales/orders,Sale,src/app/sales/orders/page.tsx,26,0,17,6,@/components/common/Attachments @/components/documents/GSTInvoice @/components/sales/LotSelector @/components/sales/ProfitEstimate @/components/ui/SearchAutocomplete
+/sales/payment-in,Sale,src/app/sales/payment-in/page.tsx,28,0,6,3,@/components/documents/PaymentReceipt @/components/ui/Modal @/components/ui/SearchAutocomplete
+/sales/proforma-invoice,Sale,src/app/sales/proforma-invoice/page.tsx,0,0,0,0,
+/sales/returns,Sale,src/app/sales/returns/page.tsx,25,0,2,2,@/components/documents/GSTInvoice @/components/ui/SearchAutocomplete
+/sales/set-price,Sale,src/app/sales/set-price/page.tsx,0,0,0,0,@/components/modules/sales/SetPriceClient
+/sales/website-dashboard,Sale,src/app/sales/website-dashboard/page.tsx,2,0,0,0,
+/settings/audit,System,src/app/settings/audit/page.tsx,0,0,0,0,
+/settings/company,System,src/app/settings/company/page.tsx,1,1,6,0,@/components/modules/settings/UserAccountLayout
+/settings,System,src/app/settings/page.tsx,0,0,0,0,
+/settings/profile,System,src/app/settings/profile/page.tsx,1,0,0,0,@/components/profile/ProfileHero @/components/profile/ProfileSectionHeader @/components/profile/ProfileStats @/components/profile/ProfileTopBar
+/settings/user/config,System,src/app/settings/user/config/page.tsx,0,0,0,1,@/components/modules/settings/UserAccountLayout
+/settings/user/notifications,System,src/app/settings/user/notifications/page.tsx,0,0,0,0,@/components/modules/settings/UserAccountLayout
+/settings/user/profile,System,src/app/settings/user/profile/page.tsx,1,0,3,1,@/components/modules/settings/UserAccountLayout
+/settings/user/security,System,src/app/settings/user/security/page.tsx,4,0,3,0,@/components/modules/settings/UserAccountLayout
+/setup,System,src/app/setup/page.tsx,0,0,0,0,
+/shipping/[id],Dispatch,src/app/shipping/[id]/page.tsx,0,1,4,0,@/components/ui/Modal @/components/ui/button
+/shipping/new,Dispatch,src/app/shipping/new/page.tsx,0,0,0,0,
+/shipping,Dispatch,src/app/shipping/page.tsx,1,1,2,2,@/components/ui/Modal @/components/ui/button
+/shipping/settings,Dispatch,src/app/shipping/settings/page.tsx,2,2,13,3,@/components/ui/StatusBadge @/components/ui/button
+/vendors/leads,Procurement,src/app/vendors/leads/page.tsx,5,0,0,0,
+/vendors,Procurement,src/app/vendors/page.tsx,0,0,0,0,@/components/modules/vendors/VendorsClient
+/vendors/payments,Procurement,src/app/vendors/payments/page.tsx,0,0,0,0,
+/warehouse/manage,Warehouse,src/app/warehouse/manage/page.tsx,34,4,9,0,@/components/auth/RequireSuperAdmin @/components/modules/inventory/CentralWarehouseClient
+/warehouse,Warehouse,src/app/warehouse/page.tsx,26,3,7,5,

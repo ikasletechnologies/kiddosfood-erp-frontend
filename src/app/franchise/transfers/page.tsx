@@ -5,7 +5,8 @@ import {
   ArrowRightLeft, Plus, Search, RefreshCw, X, ChevronDown, Trash2, CheckCircle2, ArrowLeft, Send, Check
 } from "lucide-react";
 import { clsx } from "clsx";
-import { franchiseApi, logisticsApi, inventoryApi } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
+import { franchiseApi, inventoryApi } from "@/lib/api";
 import { useToast } from "@/context/ToastContext";
 import { formatDate } from "@/lib/utils";
 
@@ -37,7 +38,14 @@ export default function FranchiseTransfersPage() {
   
   const [transfers, setTransfers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [inTransit, setInTransit] = useState<{ totalTransfersInTransit: number; itemTotals: any[] } | null>(null);
+  const { user } = useAuth();
+  const hq = ((user?.role as any)?.name ?? user?.role) === "SUPER_ADMIN";
+  const [loadError, setLoadError] = useState(false);
+  const receiptDialog = useRef<HTMLDialogElement>(null);
+  const [receiving, setReceiving] = useState<any>(null);
+  useEffect(() => {
+    if (receiving) receiptDialog.current?.showModal();
+  }, [receiving]);
   const [actioningId, setActioningId] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
@@ -58,10 +66,11 @@ export default function FranchiseTransfersPage() {
 
   const loadTransfers = useCallback(() => {
     setLoading(true);
-    return Promise.all([
-      franchiseApi.getTransfers().then((res) => setTransfers(res.data ?? [])).catch(() => setTransfers([])),
-      logisticsApi.getInTransit().then((res) => setInTransit(res.data)).catch(() => setInTransit(null)),
-    ]).finally(() => setLoading(false));
+    return franchiseApi.getTransfers().then(res => {
+      if (!Array.isArray(res.data)) throw new Error("Invalid transfer list");
+      setTransfers(res.data);
+      setLoadError(false);
+    }).catch(() => setLoadError(true)).finally(() => setLoading(false));
   }, []);
 
   useEffect(() => { loadTransfers(); }, [loadTransfers]);
@@ -158,12 +167,18 @@ export default function FranchiseTransfersPage() {
     }
   };
 
-  const handleComplete = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleComplete = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const id = receiving.id;
+    const data = new FormData(e.currentTarget);
+    const received = Object.fromEntries(receiving.items.map((line: any) => [
+      line.id, Number(((line.receivedQty ?? 0) + Number(data.get(line.id))).toFixed(8))
+    ]));
     setActioningId(id);
     try {
-      await franchiseApi.completeTransfer(id);
-      showToast("Transfer received", "success");
+      const res = await franchiseApi.completeTransfer(id, received);
+      setReceiving(null);
+      showToast(res.data.status === "COMPLETED" ? "Transfer received" : "Partial receipt saved. Remaining goods are in transit.", "success");
       await loadTransfers();
     } catch (err: any) {
       showToast(err?.response?.data?.error || "Failed to receive transfer.", "error");
@@ -441,6 +456,30 @@ export default function FranchiseTransfersPage() {
       </div>
 
       <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-5 w-full min-w-0">
+        {loadError && <div role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Transfers could not be refreshed. Any displayed rows may be out of date.
+          <button className="ml-3 font-bold underline" onClick={loadTransfers}>Retry</button>
+        </div>}
+        {receiving && <dialog aria-label="Receive stock" className="fixed inset-0 z-50 m-auto w-full max-w-md rounded-xl bg-white p-5 shadow-xl dark:bg-slate-900 dark:text-white"
+          ref={receiptDialog}
+          onCancel={() => setReceiving(null)}>
+          <form onSubmit={handleComplete} className="space-y-4 max-h-[80vh] overflow-auto">
+            <h2 className="font-bold">Receive from {receiving.fromBranch?.name}</h2>
+            <p className="text-sm">Enter only the goods accepted now. Enter 0 for missing or damaged goods. These stay in transit.</p>
+            {receiving.items.map((line: any) => {
+              const remaining = Number((line.quantity - (line.receivedQty ?? 0)).toFixed(8));
+              return <label key={line.id} className="block text-sm">
+                {line.inventoryItem?.name} · {remaining} {line.inventoryItem?.unit} remaining
+                <input className="mt-1 block w-full rounded border p-2 dark:bg-slate-800" name={line.id} type="number"
+                  required min="0" step="any" max={remaining} defaultValue={remaining ? undefined : 0} readOnly={!remaining} />
+              </label>;
+            })}
+            <div className="flex justify-end gap-4">
+              <button type="button" disabled={!!actioningId} onClick={() => setReceiving(null)}>Cancel</button>
+              <button className="rounded-lg bg-emerald-700 px-3 py-2 text-white" disabled={!!actioningId}>Save receipt</button>
+            </div>
+          </form>
+        </dialog>}
         {/* ── Summary Strip ── */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full min-w-0">
           {[
@@ -453,7 +492,7 @@ export default function FranchiseTransfersPage() {
               <div className={clsx("w-2.5 h-2.5 rounded-full shrink-0", s.dot)} />
               <div className="min-w-0">
                 <p className="text-[11px] sm:text-xs text-gray-500 dark:text-slate-400 truncate">{s.label}</p>
-                <p className={clsx("text-base sm:text-lg font-bold truncate", s.color)}>{s.value}</p>
+                <p className={clsx("text-base sm:text-lg font-bold truncate", s.color)}>{loadError || loading ? "—" : s.value}</p>
               </div>
             </div>
           ))}
@@ -479,7 +518,7 @@ export default function FranchiseTransfersPage() {
           </div>
 
           <div className="flex items-center border border-gray-200 dark:border-white/10 rounded-xl overflow-x-auto max-w-full custom-scrollbar bg-white dark:bg-card p-0.5">
-            {["ALL", "PENDING", "SHIPPED", "COMPLETED"].map(s => (
+            {["ALL", "PENDING", "APPROVED", "SHIPPED", "COMPLETED", "CANCELLED"].map(s => (
               <button
                 key={s}
                 onClick={() => setStatusFilter(s)}
@@ -507,7 +546,7 @@ export default function FranchiseTransfersPage() {
         {/* ── Empty State ── */}
         {loading ? (
           <div className="py-20 flex justify-center"><RefreshCw className="h-8 w-8 animate-spin text-[#f58220] opacity-50" /></div>
-        ) : filtered.length === 0 ? (
+        ) : loadError && !transfers.length ? null : filtered.length === 0 ? (
           <div className="bg-white dark:bg-card border border-gray-200 dark:border-white/5 rounded-2xl py-16 sm:py-20 flex flex-col items-center justify-center text-center space-y-4 px-4 shadow-2xs">
             <div className="w-16 h-16 bg-orange-50 dark:bg-orange-500/10 rounded-full flex items-center justify-center">
               <ArrowRightLeft className="h-8 w-8 text-[#f58220]" />
@@ -535,7 +574,7 @@ export default function FranchiseTransfersPage() {
                     <th className="text-left px-4 py-3 whitespace-nowrap">Source</th>
                     <th className="text-left px-4 py-3 whitespace-nowrap">Destination</th>
                     <th className="text-center px-4 py-3 whitespace-nowrap">Items</th>
-                    <th className="text-center px-4 py-3 whitespace-nowrap">Total Quantity</th>
+                    <th className="text-center px-4 py-3 whitespace-nowrap">Quantity</th>
                     <th className="text-center px-4 py-3 whitespace-nowrap">Status</th>
                     <th className="text-right px-4 py-3 whitespace-nowrap">Actions</th>
                   </tr>
@@ -565,12 +604,12 @@ export default function FranchiseTransfersPage() {
                             const byUnit = new Map<string, number>();
                             (t.items || []).forEach((it: any) => {
                               const unit = it.inventoryItem?.unit || "UNT";
-                              byUnit.set(unit, (byUnit.get(unit) || 0) + Number(it.quantity || 0));
+                              byUnit.set(unit, (byUnit.get(unit) || 0) + Number(it.quantity || 0) - (t.status === "SHIPPED" ? Number(it.receivedQty ?? 0) : 0));
                             });
                             if (byUnit.size === 0) return "—";
                             return Array.from(byUnit.entries())
                               .map(([unit, qty]) => `${qty} ${unit}`)
-                              .join(", ");
+                              .join(", ") + (t.status === "SHIPPED" ? " remaining" : "");
                           })()}
                         </td>
                         <td className="px-4 py-3 text-center whitespace-nowrap">
@@ -580,7 +619,7 @@ export default function FranchiseTransfersPage() {
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-2">
-                            {t.status === "PENDING" && (
+                            {!loadError && ["PENDING", "APPROVED"].includes(t.status) && (hq || user?.franchiseId === t.fromBranchId) && (
                               <button
                                 onClick={(e) => handleDispatch(t.id, e)}
                                 disabled={actioningId === t.id}
@@ -589,16 +628,16 @@ export default function FranchiseTransfersPage() {
                                 <Send size={12} /> {actioningId === t.id ? "..." : "Dispatch"}
                               </button>
                             )}
-                            {t.status === "SHIPPED" && (
+                            {!loadError && t.status === "SHIPPED" && (hq || user?.franchiseId === t.toBranchId) && (
                               <button
-                                onClick={(e) => handleComplete(t.id, e)}
+                                onClick={() => setReceiving(t)}
                                 disabled={actioningId === t.id}
                                 className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50"
                               >
                                 <CheckCircle2 size={12} /> {actioningId === t.id ? "..." : "Receive"}
                               </button>
                             )}
-                            {t.status !== "PENDING" && t.status !== "SHIPPED" && (
+                            {!["PENDING", "APPROVED", "SHIPPED"].includes(t.status) && (
                               <span className="text-gray-300 dark:text-slate-600 text-xs">—</span>
                             )}
                           </div>

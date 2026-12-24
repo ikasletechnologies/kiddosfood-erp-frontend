@@ -18,6 +18,7 @@ import {
   MoreVertical as MoreVerticalIcon,
   History as HistoryIcon
 } from "lucide-react";
+import Link from "next/link";
 import api, { salesApi } from "@/lib/api";
 import toast from "react-hot-toast";
 import { clsx } from "clsx";
@@ -210,6 +211,7 @@ export default function IncomingStockPage() {
           <div className="space-y-4">
             <h2 className="text-[11px] font-black uppercase tracking-widest text-slate-400 px-2 flex items-center gap-2">
               <HistoryIcon size={14} /> Recent Inwards
+              {user?.franchiseId && <Link href="/purchases/grn?view=hq" className="ml-auto text-orange-500 hover:underline">GRN / PO copies</Link>}
             </h2>
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2rem] overflow-hidden shadow-sm">
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
