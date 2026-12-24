@@ -16,7 +16,6 @@ import { loadFailed, trackLoad } from "@/lib/load-sources";
 import { customersApi, salesApi } from "@/lib/api/sales.api";
 import { accountingApi } from "@/lib/api/accounting.api";
 import { useAuth } from "@/context/AuthContext";
-import { isHqUser } from "@/components/branch/BranchScope";
 import { CollectOnline, PayWayPicker } from "@/components/payments/PayWay";
 import type { PayWay } from "@/lib/online-payment";
 import api from "@/lib/api/base";
@@ -1329,7 +1328,7 @@ export default function ReceivablesPage() {
                 <label className="text-[11px] font-bold text-gray-700 dark:text-slate-300">
                   Payment Mode
                 </label>
-                <PayWayPicker value={paymentMode} onChange={setPaymentMode} online={isHqUser(user)} />
+                <PayWayPicker value={paymentMode} onChange={setPaymentMode} online />
               </div>
               {paymentMode === "ONLINE" && (
                 <CollectOnline

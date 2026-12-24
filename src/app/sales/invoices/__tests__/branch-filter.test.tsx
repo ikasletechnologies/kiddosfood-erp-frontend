@@ -56,12 +56,12 @@ it('HQ sees its own invoices first, then a branch, then all with the branch name
   expect(screen.getByDisplayValue('Main')).toBeVisible();
 });
 
-it('a branch login sees no branch filter, and only Cash or Credit', async () => {
+it('a branch login sees no branch filter, and can bill Cash, Online or Credit', async () => {
   mocks.user = { role: 'FRANCHISE_ADMIN', franchiseId: 'f1' };
   render(<SalesInvoicesClient />);
   await screen.findByText('Buyer 2');
   expect(screen.queryByLabelText('Branch')).toBeNull();
   fireEvent.click(screen.getByText('New Invoice'));
   expect(await screen.findByRole('option', { name: 'Credit' })).toBeInTheDocument();
-  expect(screen.queryByRole('option', { name: /Online/ })).toBeNull();
+  expect(screen.getByRole('option', { name: /Online/ })).toBeInTheDocument();
 });

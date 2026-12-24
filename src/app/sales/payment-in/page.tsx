@@ -743,7 +743,7 @@ export default function PaymentInPage() {
         : []
     );
     setAmount(raw.amount || (p.paidAmount ? String(p.paidAmount) : ""));
-    setPaymentMode(raw.paymentMode === "ONLINE" && !isBranchUser ? "ONLINE" : "CASH");
+    setPaymentMode(raw.paymentMode === "ONLINE" ? "ONLINE" : "CASH");
     setDescription(raw.description || p.remarks || p.notes || "");
     setIdempotencyKey(safeRandomUUID());
     setView("create");
@@ -1044,7 +1044,7 @@ export default function PaymentInPage() {
               {/* Payment Mode */}
               <div>
                 <label className="text-xs text-gray-500 dark:text-slate-400 mb-1 block">Payment Mode</label>
-                <PayWayPicker value={paymentMode} onChange={setPaymentMode} online={!isBranchUser} />
+                <PayWayPicker value={paymentMode} onChange={setPaymentMode} online />
               </div>
 
               {/* Description */}

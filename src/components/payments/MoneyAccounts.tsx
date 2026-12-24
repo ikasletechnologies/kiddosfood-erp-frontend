@@ -7,6 +7,7 @@ import { Banknote, Globe, RefreshCw } from "lucide-react";
 import toast from "react-hot-toast";
 import { accountsApi } from "@/lib/api";
 import { errorText, useOnlineConfig } from "@/lib/online-payment";
+import { BranchRazorpay } from "./BranchRazorpay";
 import { OnlinePaymentsList } from "./OnlinePaymentsList";
 
 interface MoneyAccount { id: string; name: string; type: string; balance: number; operation: "CASH" | "ONLINE" | null; hasHistory?: boolean }
@@ -53,7 +54,7 @@ function RazorpayStatus() {
   );
 }
 
-/** The only places money is kept: Cash for HQ and every branch, Online (Razorpay) for HQ. */
+/** The only places money is kept: Cash and Online (Razorpay), each owner its own. */
 export function MoneyAccounts({ hq }: { hq: boolean }) {
   const [accounts, setAccounts] = useState<MoneyAccount[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
@@ -70,8 +71,8 @@ export function MoneyAccounts({ hq }: { hq: boolean }) {
     <div className="p-4 sm:p-6 space-y-5 text-gray-800 dark:text-slate-100">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-white">{hq ? "Cash & Online" : "Branch Cash"}</h1>
-          <p className="text-sm text-gray-500 dark:text-slate-400">{hq ? "Cash in hand and money received through Razorpay. Credit is not an account: it stays as balance due." : "Cash in hand at this branch. HQ orders can also be paid online."}</p>
+          <h1 className="text-xl font-bold text-gray-900 dark:text-white">Cash & Online</h1>
+          <p className="text-sm text-gray-500 dark:text-slate-400">{hq ? "Cash in hand and money received through Razorpay. Credit is not an account: it stays as balance due." : "Cash in hand and money your customers paid online. Credit is not an account: it stays as balance due."}</p>
         </div>
         <button type="button" onClick={load} disabled={state === "loading"} aria-label="Refresh" className="rounded-lg border border-gray-200 dark:border-white/10 p-2 text-gray-500 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-white/5">
           <RefreshCw size={16} className={clsx(state === "loading" && "animate-spin")} />
@@ -93,7 +94,7 @@ export function MoneyAccounts({ hq }: { hq: boolean }) {
                 {hq && <Link href={`/banking/accounts/${a.id}`} className="text-sm font-semibold text-[#c25e0a] dark:text-orange-400 hover:underline">Transactions</Link>}
               </div>
               {a.operation === "CASH" && !a.hasHistory && <OpeningCash key={a.balance} account={a} onSaved={load} />}
-              {a.operation === "ONLINE" && <RazorpayStatus />}
+              {a.operation === "ONLINE" && hq && <RazorpayStatus />}
             </section>
           ))}
         </div>
@@ -108,6 +109,8 @@ export function MoneyAccounts({ hq }: { hq: boolean }) {
           </ul>
         </section>
       )}
+
+      <BranchRazorpay hq={hq} onChanged={load} />
 
       <OnlinePaymentsList hq={hq} onChanged={load} />
     </div>

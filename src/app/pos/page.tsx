@@ -20,7 +20,6 @@ import { toast } from "react-hot-toast";
 import { formatDate } from "@/lib/utils";
 import { Modal } from "@/components/ui/Modal";
 import { useAuth } from "@/context/AuthContext";
-import { isHqUser } from "@/components/branch/BranchScope";
 import { OnlineNotice, PayWayPicker } from "@/components/payments/PayWay";
 import { errorText, notBooked, payOnline, PayWay, useOnlineConfig } from "@/lib/online-payment";
 import { canViewCost, signedMoney, toneOf, useProfitEstimate } from "@/lib/profit-estimate";
@@ -633,7 +632,7 @@ export default function POSPage() {
   // Only for roles allowed to see cost; never changes the price or the bill.
   // Franchise-party bills go through Franchise Orders, not POS checkout.
   const { user: authUser } = useAuth();
-  const onlineConfig = useOnlineConfig();
+  const onlineConfig = useOnlineConfig(true);
   const showProfit = canViewCost(authUser) && partyType !== "FRANCHISE";
   const [profitOpen, setProfitOpen] = useState(false);
   const profitPayload = {
@@ -1407,7 +1406,7 @@ export default function POSPage() {
           </div>
 
           {/* Payment modes */}
-          <PayWayPicker value={payMode} onChange={setPayMode} online={isHqUser(authUser)} />
+          <PayWayPicker value={payMode} onChange={setPayMode} online />
 
           {/* Amount received → change to return, or balance receivable */}
           {partyType !== "FRANCHISE" && payMode === "ONLINE" && (

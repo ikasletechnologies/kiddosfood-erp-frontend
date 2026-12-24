@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), getAll: vi.fn(), update: vi.fn(), error: vi.fn(), success: vi.fn() }));
-vi.mock('@/lib/api', () => ({ default: { get: mocks.get, post: mocks.post }, accountsApi: { getAll: mocks.getAll, update: mocks.update } }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), getAll: vi.fn(), update: vi.fn(), error: vi.fn(), success: vi.fn() }));
+vi.mock('@/lib/api', () => ({ default: { get: mocks.get, post: mocks.post, put: mocks.put, delete: mocks.del }, accountsApi: { getAll: mocks.getAll, update: mocks.update } }));
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { error: mocks.error, success: mocks.success }) }));
 import HqPage from '../page';
 import BranchPage from '../../../franchise/bank-accounts/page';
@@ -10,12 +10,13 @@ import BranchPage from '../../../franchise/bank-accounts/page';
 const cash = { id: 'c', name: 'Cash', type: 'CASH', balance: 0, operation: 'CASH', hasHistory: false };
 const online = { id: 'o', name: 'Online (Razorpay)', type: 'BANK', balance: 900, operation: 'ONLINE', hasHistory: true };
 const stuck = { id: 'p1', purpose: 'INVOICE', status: 'PAID', mode: 'test', amount: 500, description: 'Invoice 7', problem: 'Invoice is cancelled', createdAt: '2026-12-24T10:00:00Z' };
-let payments: any[];
+let payments: any[], branches: any[];
 beforeEach(() => {
-  payments = [];
+  payments = []; branches = [];
   mocks.getAll.mockResolvedValue({ data: [online, cash] });
   mocks.update.mockResolvedValue({});
   mocks.get.mockImplementation(async (url: string) => url.endsWith('/config') ? { data: { enabled: true, mode: 'test', webhook: false } }
+    : url.endsWith('/branches') ? { data: branches }
     : { data: { items: payments, total: payments.length, pageSize: 25, problems: payments.length } });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
@@ -62,10 +63,37 @@ it('a payment that was taken but not saved can be retried or refunded by HQ', as
   await waitFor(() => expect(mocks.post).toHaveBeenLastCalledWith('/api/online-payments/p1/refund'));
 });
 
-it('a branch cannot refund', async () => {
+it('a branch cannot refund what it paid HQ, only what its own Razorpay took', async () => {
   mocks.getAll.mockResolvedValue({ data: [cash] });
   payments = [stuck];
   render(<BranchPage />);
   expect(await screen.findByText('Invoice is cancelled')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Refund' })).toBeNull();
+  cleanup();
+  payments = [{ ...stuck, collectorId: 'b1', collectedBy: 'Raj' }];
+  render(<BranchPage />);
+  expect(await screen.findByRole('button', { name: 'Refund' })).toBeVisible();
+});
+
+it('a branch connects its own Razorpay, and can disconnect it', async () => {
+  const row = { franchiseId: 'b1', name: 'Raj', connected: false, mode: null, keyId: null, webhook: false };
+  branches = [row];
+  mocks.put.mockRejectedValueOnce({ response: { data: { error: 'Razorpay refused the keys.' } } }).mockResolvedValue({ data: {} });
+  mocks.del.mockResolvedValue({ data: {} });
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  render(<BranchPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+  fireEvent.change(screen.getByLabelText('Key ID'), { target: { value: 'rzp_test_abcdef' } });
+  const secret = screen.getByLabelText('Key secret');
+  expect(secret).toHaveAttribute('type', 'password');
+  fireEvent.change(secret, { target: { value: 's3cret' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+  await waitFor(() => expect(mocks.error).toHaveBeenCalledWith('Razorpay refused the keys.', expect.anything()));
+  branches = [{ ...row, connected: true, mode: 'test', keyId: 'rzp_test_abcdef' }];
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+  expect(await screen.findByText(/rzp_test_abcdef/)).toBeVisible();
+  expect(mocks.put).toHaveBeenLastCalledWith('/api/online-payments/branches', { franchiseId: 'b1', keyId: 'rzp_test_abcdef', keySecret: 's3cret', webhookSecret: '' });
+  fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+  await waitFor(() => expect(mocks.del).toHaveBeenCalledWith('/api/online-payments/branches', { params: { franchiseId: 'b1' } }));
 });

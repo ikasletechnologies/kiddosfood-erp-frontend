@@ -18,12 +18,20 @@ export interface OnlinePayment {
   resultId: string | null;
   resultNumber: string | null;
   createdBy: string | null;
+  /** The branch whose own Razorpay took it; empty = HQ's. */
+  collectorId?: string | null;
+  collectedBy?: string;
   createdAt: string;
 }
-export interface OnlineConfig { enabled: boolean; mode: "test" | "live" | null; webhook: boolean }
+/** `branch`: these are the branch's own keys, not HQ's. */
+export interface OnlineConfig { enabled: boolean; mode: "test" | "live" | null; webhook: boolean; branch?: boolean }
+export interface BranchRazorpayRow { franchiseId: string; name: string; connected: boolean; mode: "test" | "live" | null; keyId: string | null; webhook: boolean }
 
 export const onlinePaymentsApi = {
-  config: () => api.get("/api/online-payments/config"),
+  config: (ownCustomers = false) => api.get("/api/online-payments/config", ownCustomers ? { params: { collect: 1 } } : undefined),
+  branches: () => api.get("/api/online-payments/branches"),
+  connectBranch: (body: { franchiseId: string; keyId: string; keySecret: string; webhookSecret: string }) => api.put("/api/online-payments/branches", body),
+  disconnectBranch: (franchiseId: string) => api.delete("/api/online-payments/branches", { params: { franchiseId } }),
   list: (params: { status?: string; page?: number } = {}) => api.get("/api/online-payments", { params }),
   start: (body: Record<string, unknown>) => api.post("/api/online-payments", body),
   confirm: (id: string, body: { razorpayPaymentId: string; razorpaySignature: string }) => api.post(`/api/online-payments/${id}/confirm`, body),
@@ -31,13 +39,14 @@ export const onlinePaymentsApi = {
   refund: (id: string) => api.post(`/api/online-payments/${id}/refund`),
 };
 
-export function useOnlineConfig(): OnlineConfig | null {
+/** HQ's Razorpay, or with `ownCustomers` the one that takes money from this login's customers. */
+export function useOnlineConfig(ownCustomers = false): OnlineConfig | null {
   const [config, setConfig] = useState<OnlineConfig | null>(null);
   useEffect(() => {
     let live = true;
-    (async () => { const res = await onlinePaymentsApi.config(); if (live && res?.data) setConfig(res.data); })().catch(() => {});
+    (async () => { const res = await onlinePaymentsApi.config(ownCustomers); if (live && res?.data) setConfig(res.data); })().catch(() => {});
     return () => { live = false; };
-  }, []);
+  }, [ownCustomers]);
   return config;
 }
 
@@ -86,15 +95,15 @@ export async function payOnline(body: Record<string, unknown>, prefill?: { name?
     if (now.status !== "CREATED" && now.status !== "CLOSED") return now;
   } catch (e) {
     throw new Error(answer
-      ? "The payment went through but could not be saved just now. Do not pay again: it is checked again automatically. See Banking > Online Payments."
-      : "Could not check the payment. If money was taken, do not pay again. See Banking > Online Payments.");
+      ? "The payment went through but could not be saved just now. Do not pay again: it is checked again automatically. See Cash & Online."
+      : "Could not check the payment. If money was taken, do not pay again. See Cash & Online.");
   }
   throw new PaymentCancelled();
 }
 
 /** Text for a payment that was taken but could not be booked. */
 export const notBooked = (p: OnlinePayment) =>
-  p.status === "PAID" ? `₹${p.amount} was received, but could not be saved: ${p.problem || "try again"}. HQ can retry or refund it in Banking > Online Payments.` : null;
+  p.status === "PAID" ? `₹${p.amount} was received, but could not be saved: ${p.problem || "try again"}. It can be retried or refunded in Cash & Online.` : null;
 
 export const errorText = (e: any, fallback: string): string =>
   e?.response?.data?.error || e?.response?.data?.message || e?.message || fallback;

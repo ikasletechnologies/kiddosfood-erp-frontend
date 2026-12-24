@@ -980,10 +980,10 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   const payableTotal = Math.round(finalTotal * 100) / 100;
   // A franchise order's payments are kept on the order itself, not collected here.
   const collectsCash = paymentType === "CASH" && !sourceFranchiseOrderId;
-  const sellerIsBranch = isFranchiseUser || franchises.some((f: any) => f.id === selectedFranchiseId && !f.isHQ);
-  // Razorpay pays into HQ's bank, so it is offered on HQ's own invoices only.
-  const canCollectOnline = !sellerIsBranch;
-  useEffect(() => { if (paymentType === "ONLINE" && sellerIsBranch) setPaymentType("CASH"); }, [paymentType, sellerIsBranch]);
+  // Online money goes to the seller's own Razorpay, so a login collects it only for what it sells itself.
+  const sellsForBranch = !isFranchiseUser && franchises.some((f: any) => f.id === selectedFranchiseId && !f.isHQ);
+  const canCollectOnline = !sellsForBranch;
+  useEffect(() => { if (paymentType === "ONLINE" && sellsForBranch) setPaymentType("CASH"); }, [paymentType, sellsForBranch]);
   const receivedNow = !collectsCash ? 0 : receivedInput === null ? payableTotal : Math.round((Number(receivedInput) || 0) * 100) / 100;
   const receivedInvalid = receivedNow < 0 || receivedNow > payableTotal;
 
@@ -3580,7 +3580,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
 
                 <div>
                   <label className="block font-semibold text-gray-700 dark:text-slate-300 mb-1">Payment Mode</label>
-                  <PayWayPicker value={paymentMode} onChange={setPaymentMode} online={!isFranchiseUser && !(paymentModalInv.order?.franchise && !paymentModalInv.order.franchise.isHQ)} />
+                  <PayWayPicker value={paymentMode} onChange={setPaymentMode} online={isFranchiseUser || !(paymentModalInv.order?.franchise && !paymentModalInv.order.franchise.isHQ)} />
                 </div>
 
                 {paymentMode === "ONLINE" ? (

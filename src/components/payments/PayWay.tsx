@@ -11,7 +11,7 @@ const WAYS: Array<{ value: PayWay; label: string; icon: typeof Banknote; on: str
   { value: "ONLINE", label: "Online", icon: Globe, on: "bg-blue-600 border-blue-600" },
 ];
 
-/** How money is taken. A branch sees Cash only: Razorpay pays into HQ's bank. */
+/** How money is taken. */
 export function PayWayPicker({ value, onChange, online }: { value: PayWay; onChange: (way: PayWay) => void; online: boolean }) {
   return (
     <div role="group" aria-label="Payment mode" className="grid grid-cols-2 gap-2">
@@ -28,7 +28,7 @@ export function PayWayPicker({ value, onChange, online }: { value: PayWay; onCha
 
 export function OnlineNotice({ config, text }: { config: OnlineConfig | null; text?: string }) {
   if (config && !config.enabled) {
-    return <p role="alert" className="text-xs rounded-lg px-3 py-2 bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-300">Online payment is not set up yet. Add the Razorpay keys on the server.</p>;
+    return <p role="alert" className="text-xs rounded-lg px-3 py-2 bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-300">{config.branch ? "Online payment is not set up yet. Connect your own Razorpay in Accounts > Cash & Online." : "Online payment is not set up yet. Add the Razorpay keys on the server."}</p>;
   }
   return (
     <p className="text-xs text-gray-500 dark:text-slate-400">
@@ -80,7 +80,7 @@ export function PayFrom({ accounts, accountId, onChange, need = 0, reference, on
 export function CollectOnline({ invoiceId, amount, disabled, prefill, onDone }: {
   invoiceId?: string | null; amount: number; disabled?: boolean; prefill?: { name?: string; contact?: string }; onDone: (payment: OnlinePayment) => void;
 }) {
-  const config = useOnlineConfig();
+  const config = useOnlineConfig(true);
   const [busy, setBusy] = useState<"now" | "link" | "check" | null>(null);
   const [link, setLink] = useState<OnlinePayment | null>(null);
   useEffect(() => setLink(null), [invoiceId, amount]);

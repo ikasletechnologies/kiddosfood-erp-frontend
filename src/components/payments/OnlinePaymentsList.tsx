@@ -61,14 +61,14 @@ export function OnlinePaymentsList({ hq, onChanged }: { hq: boolean; onChanged?:
             <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm">
               <div className="min-w-0 flex-1 basis-56">
                 <p className="font-semibold text-gray-900 dark:text-white">{p.resultNumber || p.description || PURPOSE[p.purpose]}{p.mode === "test" && <span className="ml-2 rounded bg-amber-100 dark:bg-amber-500/20 px-1.5 py-0.5 text-xs text-amber-900 dark:text-amber-300">TEST</span>}</p>
-                <p className="text-xs text-gray-500 dark:text-slate-400">{[PURPOSE[p.purpose], new Date(p.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }), p.razorpayPaymentId].filter(Boolean).join(" · ")}</p>
+                <p className="text-xs text-gray-500 dark:text-slate-400">{[PURPOSE[p.purpose], new Date(p.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }), p.razorpayPaymentId, p.collectedBy && `to ${p.collectedBy}`].filter(Boolean).join(" · ")}</p>
                 {p.status === "PAID" && <p className="text-xs text-rose-700 dark:text-rose-300">{p.problem || "Received, but not saved yet"}</p>}
               </div>
               <span className="font-bold tabular-nums">₹{p.amount.toLocaleString("en-IN")}</span>
               <span className={clsx("rounded-full px-2.5 py-0.5 text-xs font-semibold", STATUS[p.status]?.[1])}>{STATUS[p.status]?.[0] || p.status}</span>
               <span className="flex gap-2">
                 {(p.status === "PAID" || p.status === "CREATED") && <button type="button" disabled={!!busy} className={button} onClick={() => retry(p)}>{p.status === "PAID" ? "Retry" : "Check"}</button>}
-                {hq && (p.status === "PAID" || p.status === "POSTED") && <button type="button" disabled={!!busy} className={clsx(button, "text-rose-700 dark:text-rose-300")} onClick={() => refund(p)}>Refund</button>}
+                {(hq || p.collectorId) && (p.status === "PAID" || p.status === "POSTED") && <button type="button" disabled={!!busy} className={clsx(button, "text-rose-700 dark:text-rose-300")} onClick={() => refund(p)}>Refund</button>}
               </span>
             </li>
           ))}

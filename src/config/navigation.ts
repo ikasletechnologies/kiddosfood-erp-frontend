@@ -514,7 +514,7 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
       },
       {
         icon: Landmark,
-        label: "Cash",
+        label: "Cash & Online",
         href: "/franchise/bank-accounts",
         roles: FRANCHISE_ONLY,
       },
@@ -720,7 +720,7 @@ export const franchiseMenuSections: MenuSection[] = [
       // The branch's own vendor bills. What it owes HQ is paid on Product Orders.
       { icon: Landmark, label: "Payables", href: "/accounting/payables", roles: FRANCHISE_ONLY },
       { icon: TrendingUp, label: "Expenses", href: "/accounting/expenses", roles: FRANCHISE_ONLY },
-      { icon: Landmark, label: "Cash", href: "/franchise/bank-accounts", roles: FRANCHISE_ONLY },
+      { icon: Landmark, label: "Cash & Online", href: "/franchise/bank-accounts", roles: FRANCHISE_ONLY },
     ],
   },
   {
