@@ -50,71 +50,24 @@ async function openNewExpenseForm() {
   });
 }
 
-it('sends BANK_TRANSFER when Bank Transfer is selected', async () => {
+it('pays from Cash by itself, and Online needs the bank reference', async () => {
   await openNewExpenseForm();
-
-  fireEvent.change(screen.getByLabelText('Payment Type'), {
-    target: { value: 'Bank Transfer' },
-  });
-
   const saveBtn = screen.getByRole('button', { name: /Save Expense/i });
   await waitFor(() => expect(saveBtn).not.toBeDisabled());
+  expect(screen.getByRole('button', { name: /Petty Cash/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByLabelText('Bank reference (UTR)')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: /HDFC Bank/ }));
   fireEvent.click(saveBtn);
-
-  await waitFor(() => expect(mocks.recordExpense).toHaveBeenCalledTimes(1));
-  expect(mocks.recordExpense).toHaveBeenCalledWith(
-    expect.objectContaining({
-      accountId: 'acc-bank-1',
-      paymentMode: 'BANK_TRANSFER',
-    })
-  );
-});
-
-it('shows cheque inputs when Cheque is selected, requires number and date, and sends cheque fields', async () => {
-  await openNewExpenseForm();
-
-  expect(screen.queryByLabelText(/Cheque Number/i)).not.toBeInTheDocument();
-
-  fireEvent.change(screen.getByLabelText('Payment Type'), {
-    target: { value: 'Cheque' },
-  });
-
-  const chequeNoInput = screen.getByLabelText(/Cheque Number/i);
-  const chequeDateInput = screen.getByLabelText(/Cheque Date/i);
-  const bankNameInput = screen.getByLabelText(/Bank Name/i);
-
-  expect(chequeNoInput).toBeRequired();
-  expect(chequeDateInput).toBeRequired();
-  expect(bankNameInput).not.toBeRequired();
-
-  const saveBtn = screen.getByRole('button', { name: /Save Expense/i });
-  await waitFor(() => expect(saveBtn).not.toBeDisabled());
-
-  // Missing cheque number
-  fireEvent.click(saveBtn);
-  expect(mocks.toastError).toHaveBeenCalledWith('Enter cheque number');
+  expect(mocks.toastError).toHaveBeenCalledWith('Enter the bank reference (UTR)');
   expect(mocks.recordExpense).not.toHaveBeenCalled();
 
-  // Missing cheque date
-  fireEvent.change(chequeNoInput, { target: { value: 'CHQ-456' } });
+  fireEvent.change(screen.getByLabelText('Bank reference (UTR)'), { target: { value: 'UTR9' } });
   fireEvent.click(saveBtn);
-  expect(mocks.toastError).toHaveBeenCalledWith('Select cheque date');
-  expect(mocks.recordExpense).not.toHaveBeenCalled();
-
-  // Valid cheque submission
-  fireEvent.change(chequeDateInput, { target: { value: '2026-12-17' } });
-  fireEvent.change(bankNameInput, { target: { value: 'HDFC Bank' } });
-  fireEvent.click(saveBtn);
-
   await waitFor(() => expect(mocks.recordExpense).toHaveBeenCalledTimes(1));
-  expect(mocks.recordExpense).toHaveBeenCalledWith(
-    expect.objectContaining({
-      paymentMode: 'CHEQUE',
-      chequeNumber: 'CHQ-456',
-      chequeDate: '2026-12-17',
-      bankName: 'HDFC Bank',
-    })
-  );
+  const sent = (mocks.recordExpense.mock.calls as any)[0][0];
+  expect(sent).toMatchObject({ accountId: 'acc-bank-1', paymentMode: 'ONLINE' });
+  expect(JSON.parse(sent.note).noteText).toBe('UTR UTR9');
 });
 
 it('a new category can be added from the form, and saved ones are offered again without repeats', async () => {

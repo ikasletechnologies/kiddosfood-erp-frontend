@@ -56,15 +56,12 @@ it('HQ sees its own invoices first, then a branch, then all with the branch name
   expect(screen.getByDisplayValue('Main')).toBeVisible();
 });
 
-it('a branch login sees no branch filter and can add its missing cash account', async () => {
+it('a branch login sees no branch filter, and only Cash or Credit', async () => {
   mocks.user = { role: 'FRANCHISE_ADMIN', franchiseId: 'f1' };
-  mocks.post.mockImplementation(async () => { accounts = [...accounts, { id: 'c', type: 'CASH', status: 'ACTIVE' }]; return { data: {} }; });
   render(<SalesInvoicesClient />);
   await screen.findByText('Buyer 2');
   expect(screen.queryByLabelText('Branch')).toBeNull();
   fireEvent.click(screen.getByText('New Invoice'));
-  const add = await screen.findByRole('button', { name: 'Add cash account' });
-  await act(async () => { fireEvent.click(add); });
-  expect(mocks.post).toHaveBeenCalledWith('/api/accounts', { name: 'Cash', type: 'CASH', balance: 0 });
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Add cash account' })).toBeNull());
+  expect(await screen.findByRole('option', { name: 'Credit' })).toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: /Online/ })).toBeNull();
 });

@@ -57,7 +57,7 @@ export default function OnlineOrdersPage() {
   const [failed, setFailed] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"ship" | "cancel" | null>(null);
-  const [parcel, setParcel] = useState({ courierName: "", trackingNumber: "", accountId: "" });
+  const [parcel, setParcel] = useState({ courierName: "", trackingNumber: "" });
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
 
@@ -111,7 +111,6 @@ export default function OnlineOrdersPage() {
   }, [search]);
 
   const order = data?.orders.find((o) => o.id === openId) || null;
-  const accounts = data?.accounts || [];
   const unlinked = data?.lastStockSync?.unlinked || [];
   const closeDialog = () => { if (!busy) setDialog(null); };
 
@@ -132,7 +131,7 @@ export default function OnlineOrdersPage() {
   };
 
   const startShipping = () => {
-    setParcel({ courierName: "", trackingNumber: "", accountId: accounts.length === 1 ? accounts[0].id : "" });
+    setParcel({ courierName: "", trackingNumber: "" });
     setDialog("ship");
   };
 
@@ -309,15 +308,13 @@ export default function OnlineOrdersPage() {
 
       <Modal isOpen={!!order && dialog === "ship"} onClose={closeDialog} title="Ship order" footer={<>
         <button type="button" className={plain} disabled={busy} onClick={closeDialog}>Back</button>
-        <button type="button" className={primary} disabled={busy || accounts.length === 0 || !parcel.accountId} onClick={() => order && run(() => onlineOrdersApi.ship(order.id, parcel), `${order.orderNumber} is shipped and its invoice is made`)}><Truck size={15} /> {busy ? "Shipping..." : "Ship and make invoice"}</button>
+        <button type="button" className={primary} disabled={busy} onClick={() => order && run(() => onlineOrdersApi.ship(order.id, parcel), `${order.orderNumber} is shipped and its invoice is made`)}><Truck size={15} /> {busy ? "Shipping..." : "Ship and make invoice"}</button>
       </>}>
         <div className="space-y-4 text-sm text-gray-700 dark:text-slate-200">
           <p>This makes the invoice for {rupees(order?.total || 0)}, takes the goods out of HQ stock and tells the customer&apos;s order page that it is shipped.</p>
           <label className="block">Courier (optional)<input className={clsx(field, "mt-1")} maxLength={80} value={parcel.courierName} onChange={(e) => setParcel({ ...parcel, courierName: e.target.value })} /></label>
           <label className="block">Tracking number (optional)<input className={clsx(field, "mt-1")} maxLength={80} value={parcel.trackingNumber} onChange={(e) => setParcel({ ...parcel, trackingNumber: e.target.value })} /></label>
-          {accounts.length === 0
-            ? <p role="alert" className="rounded-xl border border-red-200 dark:border-red-500/20 bg-red-50 dark:bg-red-500/10 p-3 text-red-700 dark:text-red-300">Add a bank account for HQ first. The online payment is posted to it.</p>
-            : <label className="block">Online payment goes to<select className={clsx(field, "mt-1")} value={parcel.accountId} onChange={(e) => setParcel({ ...parcel, accountId: e.target.value })}><option value="">Choose a bank account</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+          <p className="text-gray-500 dark:text-slate-400">The payment is entered in the Online (Razorpay) account.</p>
         </div>
       </Modal>
 

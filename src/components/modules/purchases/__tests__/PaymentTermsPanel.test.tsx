@@ -45,8 +45,8 @@ describe("PaymentTermsPanel", () => {
 
     fireEvent.change(screen.getByLabelText(/Paid from account/), { target: { value: "bank1" } });
     const modes = Array.from((screen.getByLabelText(/Payment mode/) as HTMLSelectElement).options).filter(o => o.value && !o.disabled).map(o => o.value);
-    expect(modes).toEqual(["BANK_TRANSFER", "NEFT", "UPI"]);
-    expect(ctx.advancePlan).toMatchObject({ accountId: "bank1", paymentMode: "BANK_TRANSFER", accountBalance: 50000 });
+    expect(modes).toEqual(["ONLINE"]);
+    expect(ctx.advancePlan).toMatchObject({ accountId: "bank1", paymentMode: "ONLINE", accountBalance: 50000 });
     expect(ctx.errors.filter(e => /advance|account/i.test(e))).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: "50%" }));
@@ -70,10 +70,10 @@ describe("PaymentTermsPanel", () => {
     await waitFor(() => expect(screen.getByRole("option", { name: /Main Bank/ })).toBeInTheDocument());
     const modeSelect = screen.getByLabelText(/Payment mode/) as HTMLSelectElement;
     expect(modeSelect.disabled).toBe(false);
-    expect(Array.from(modeSelect.options).map(o => o.value)).toEqual(["", "CASH", "BANK_TRANSFER", "NEFT", "UPI"]);
+    expect(Array.from(modeSelect.options).map(o => o.value)).toEqual(["", "CASH", "ONLINE"]);
 
-    fireEvent.change(modeSelect, { target: { value: "NEFT" } });
-    expect(ctx.advancePlan).toMatchObject({ paymentMode: "NEFT", accountId: "bank1" });
+    fireEvent.change(modeSelect, { target: { value: "ONLINE" } });
+    expect(ctx.advancePlan).toMatchObject({ paymentMode: "ONLINE", accountId: "bank1" });
     expect((screen.getByRole("option", { name: /Petty Cash/ }) as HTMLOptionElement).disabled).toBe(true);
 
     fireEvent.change(modeSelect, { target: { value: "CASH" } });

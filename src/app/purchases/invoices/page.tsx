@@ -12,7 +12,8 @@ import { vendorsApi, vendorInvoicesApi, grnApi, purchaseOrdersApi, accountsApi, 
 import { toast } from "react-hot-toast";
 import { formatDate, shareText } from "@/lib/utils";
 import { Modal } from "@/components/ui/Modal";
-import AccountFormModal from "@/components/modals/AccountFormModal";
+import { PayFrom } from "@/components/payments/PayWay";
+import type { PayWay } from "@/lib/online-payment";
 import GSTInvoice from "@/components/documents/GSTInvoice";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeById, matchesSearch } from "@/lib/search";
@@ -288,10 +289,10 @@ export default function PurchaseBillsPage() {
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentNote, setPaymentNote] = useState("");
   const [paymentAccount, setPaymentAccount] = useState("");
-  const [paymentMode, setPaymentMode] = useState("CASH");
+  const [paymentMode, setPaymentMode] = useState<PayWay>("CASH");
+  const [paymentReference, setPaymentReference] = useState("");
   const [accounts, setAccounts] = useState<any[]>([]);
   const [submittingPayment, setSubmittingPayment] = useState(false);
-  const [showAccountModal, setShowAccountModal] = useState(false);
   const [paymentIdempotencyKey, setPaymentIdempotencyKey] = useState("");
 
   // form
@@ -794,35 +795,9 @@ export default function PurchaseBillsPage() {
     } finally { setSaving(false); }
   };
 
-  const getFilteredAccounts = () => {
-    if (paymentMode === "CASH") {
-      return accounts.filter(a => a.type === "CASH");
-    } else {
-      return accounts.filter(a => a.type === "BANK" || a.type === "UPI");
-    }
-  };
-
-  const handlePaymentModeChange = (mode: string) => {
-    setPaymentMode(mode);
-    const filtered = mode === "CASH" 
-      ? accounts.filter(a => a.type === "CASH")
-      : accounts.filter(a => a.type === "BANK" || a.type === "UPI");
-    
-    const isStillValid = filtered.some(a => a.id === paymentAccount);
-    if (!isStillValid) {
-      setPaymentAccount("");
-    }
-  };
-
   const handleMakePayment = async () => {
-    if (!paymentBill || !paymentAccount) {
-      if (accounts.length === 0) {
-        toast.error("No account found. Please add a financial account first.");
-        setShowAccountModal(true);
-        return;
-      }
-      return toast.error("Please select an account.");
-    }
+    if (!paymentBill || !paymentAccount) return toast.error("Select where it is paid from.");
+    if (paymentMode === "ONLINE" && !paymentReference.trim()) return toast.error("Enter the bank reference (UTR).");
     if (!paymentAmount || isNaN(Number(paymentAmount)) || Number(paymentAmount) <= 0) return toast.error("Valid amount required.");
 
     const outstanding = paymentBill.outstanding ?? Math.max(0, (paymentBill.amount || 0) - (paymentBill.advanceApplied || 0) - (paymentBill.paidAmount || 0));
@@ -837,6 +812,7 @@ export default function PurchaseBillsPage() {
         note: paymentNote || `Payment for ${paymentBill.invoiceNumber || 'Bill'}`,
         accountId: paymentAccount,
         paymentMode,
+        transactionRef: paymentReference.trim() || undefined,
         type: "PAYMENT",
         vendorInvoiceId: paymentBill.id,
         idempotencyKey: paymentIdempotencyKey
@@ -857,8 +833,8 @@ export default function PurchaseBillsPage() {
     const outstanding = bill.outstanding ?? Math.max(0, (bill.amount || 0) - (bill.advanceApplied || 0) - (bill.paidAmount || 0));
     setPaymentAmount(outstanding.toString());
     setPaymentNote(`Payment for ${bill.invoiceNumber || 'Bill'}`);
-    setPaymentMode("CASH");
-    if (accounts.length > 0) setPaymentAccount(accounts[0].id);
+    setPaymentAccount("");
+    setPaymentReference("");
     setShowPaymentModal(true);
   };
 
@@ -1713,75 +1689,21 @@ export default function PurchaseBillsPage() {
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase mb-1">Payment Mode</label>
-              <select value={paymentMode} onChange={e => handlePaymentModeChange(e.target.value)} className="w-full px-3 py-2 border border-gray-200 dark:border-white/10 rounded-lg outline-none focus:border-orange-500 bg-gray-50 dark:bg-white/5 text-gray-800 dark:text-white">
-                <option value="CASH" className="dark:bg-[#13151f]">Cash</option>
-                <option value="BANK_TRANSFER" className="dark:bg-[#13151f]">Bank Transfer</option>
-                <option value="UPI" className="dark:bg-[#13151f]">UPI</option>
-                <option value="CARD" className="dark:bg-[#13151f]">Card</option>
-                <option value="CHEQUE" className="dark:bg-[#13151f]">Cheque</option>
-              </select>
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase">Source Account</label>
-                <button
-                  type="button"
-                  onClick={() => setShowAccountModal(true)}
-                  className="text-[10px] font-bold text-orange-600 hover:text-orange-700 flex items-center gap-0.5"
-                >
-                  + Add New
-                </button>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <select
-                  value={paymentAccount}
-                  onChange={e => {
-                    if (e.target.value === "ADD_NEW") {
-                      setShowAccountModal(true);
-                    } else {
-                      setPaymentAccount(e.target.value);
-                    }
-                  }}
-                  className="w-full px-3 py-2 border border-gray-200 dark:border-white/10 rounded-lg outline-none focus:border-orange-500 bg-gray-50 dark:bg-white/5 text-sm font-medium text-gray-700 dark:text-white"
-                >
-                  <option value="" className="dark:bg-[#13151f]">Select Account</option>
-                  {getFilteredAccounts().map(a => (
-                    <option key={a.id} value={a.id} className="dark:bg-[#13151f]">{a.name} ({a.type})</option>
-                  ))}
-                  <option value="ADD_NEW" className="font-bold text-orange-600 dark:bg-[#13151f]">+ Add New Account...</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={() => setShowAccountModal(true)}
-                  className="p-2 border border-gray-200 dark:border-white/10 hover:border-orange-500 hover:bg-orange-50 dark:hover:bg-white/5 text-gray-500 dark:text-slate-400 hover:text-orange-600 rounded-lg transition-all"
-                  title="Add New Account"
-                >
-                  +
-                </button>
-              </div>
-            </div>
+          <div>
+            <p className="block text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase mb-1">Paid from</p>
+            <PayFrom accounts={accounts} accountId={paymentAccount} need={Number(paymentAmount) || 0} reference={paymentReference} onReference={setPaymentReference}
+              onChange={(id, way) => { setPaymentAccount(id); setPaymentMode(way); }} />
           </div>
           <div>
             <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase mb-1">Payment Note</label>
             <input type="text" value={paymentNote} onChange={e => setPaymentNote(e.target.value)}
               className="w-full px-3 py-2 border border-gray-200 dark:border-white/10 rounded-lg outline-none focus:border-orange-500 bg-gray-50 dark:bg-white/5 text-gray-800 dark:text-white"
-              placeholder="e.g. Cleared via Cheque #1234"
+              placeholder="Optional note"
             />
           </div>
         </div>
       </Modal>
 
-      <AccountFormModal
-        isOpen={showAccountModal}
-        onClose={() => setShowAccountModal(false)}
-        onSuccess={(acc) => {
-          setAccounts(prev => [...prev, acc]);
-          setPaymentAccount(acc.id);
-        }}
-      />
     </div>
   );
 }

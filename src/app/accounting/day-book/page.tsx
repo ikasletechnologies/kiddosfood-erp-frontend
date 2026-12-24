@@ -437,7 +437,7 @@ export default function DayBookPage() {
   const getPaymentModeIcon = (mode: string) => {
     const m = (mode || "").toUpperCase();
     if (m.includes("CASH")) return <Banknote className="h-3.5 w-3.5 text-emerald-600" />;
-    if (m.includes("UPI")) return <Smartphone className="h-3.5 w-3.5 text-blue-600" />;
+    if (m.includes("UPI") || m === "ONLINE") return <Smartphone className="h-3.5 w-3.5 text-blue-600" />;
     if (m.includes("CARD")) return <CreditCard className="h-3.5 w-3.5 text-purple-600" />;
     if (m.includes("BANK") || m.includes("NEFT")) return <Building2 className="h-3.5 w-3.5 text-indigo-600" />;
     return <FileText className="h-3.5 w-3.5 text-gray-500" />;
@@ -637,10 +637,13 @@ export default function DayBookPage() {
             >
               <option value="ALL">All Payment Modes</option>
               <option value="CASH">Cash</option>
-              <option value="UPI">UPI</option>
-              <option value="CARD">Card</option>
-              <option value="BANK_TRANSFER">Bank Transfer</option>
-              <option value="CHEQUE">Cheque</option>
+              <option value="ONLINE">Online</option>
+              <optgroup label="Old entries">
+                <option value="UPI">UPI</option>
+                <option value="CARD">Card</option>
+                <option value="BANK_TRANSFER">Bank Transfer</option>
+                <option value="CHEQUE">Cheque</option>
+              </optgroup>
             </select>
             <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500 pointer-events-none" />
           </div>

@@ -24,9 +24,10 @@ import { clsx } from "clsx";
 import { accountingApi } from "@/lib/api";
 import { toast } from "react-hot-toast";
 import { formatDate } from "@/lib/utils";
+import { PayFrom } from "@/components/payments/PayWay";
 
 type FlowType = "ALL" | "IN" | "OUT";
-type PaymentMethod = "CASH" | "UPI" | "BANK_TRANSFER" | "CHEQUE" | "CARD" | "NEFT";
+type PaymentMethod = "CASH" | "ONLINE";
 type PaymentStatus = "PAID" | "PENDING" | "FAILED";
 
 interface Payment {
@@ -49,11 +50,7 @@ interface Payment {
 
 const METHOD_OPTIONS: { key: PaymentMethod; label: string; icon: React.ReactNode }[] = [
   { key: "CASH",          label: "Cash",          icon: <Banknote size={15} /> },
-  { key: "UPI",           label: "UPI",           icon: <Smartphone size={15} /> },
-  { key: "BANK_TRANSFER", label: "Bank Transfer", icon: <Building2 size={15} /> },
-  { key: "CHEQUE",        label: "Cheque",        icon: <FileText size={15} /> },
-  { key: "CARD",          label: "Card",          icon: <CreditCard size={15} /> },
-  { key: "NEFT",          label: "NEFT",          icon: <ArrowUpRight size={15} /> },
+  { key: "ONLINE",        label: "Online",        icon: <Building2 size={15} /> },
 ];
 
 const MODULE_COLORS: Record<string, string> = {
@@ -78,7 +75,7 @@ const EMPTY_FORM = {
   flow: "IN" as "IN" | "OUT",
   amount: "",
   method: "CASH" as PaymentMethod,
-  sourceAccount: "CASH_ACCOUNT" as "CASH_ACCOUNT" | "BANK_ACCOUNT" | "UPI_WALLET",
+  sourceAccount: "",
   linkedToType: "DIRECT" as "INVOICE" | "PO" | "DIRECT",
   linkedToId: "",
   date: new Date().toISOString().split("T")[0],
@@ -165,6 +162,7 @@ export default function PaymentsPage() {
   const handleSubmit = async () => {
     if (!form.entity.trim()) { setSubmitError("Customer/Vendor Entity is required."); return; }
     if (!form.amount || parseFloat(form.amount) <= 0) { setSubmitError("Enter a valid amount."); return; }
+    if (!form.sourceAccount) { setSubmitError("Choose Cash or Online."); return; }
     if (!form.date) { setSubmitError("Payment Date is strictly required."); return; }
     if (form.linkedToType !== "DIRECT" && !form.linkedToId.trim()) { setSubmitError(`Please provide the ${form.linkedToType} reference ID.`); return; }
 
@@ -288,7 +286,7 @@ export default function PaymentsPage() {
       </div>
 
       {/* Elegant Metrics Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-8 px-1 sm:px-2 w-full min-w-0">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-8 px-1 sm:px-2 w-full min-w-0">
         <div className="space-y-1 min-w-0">
           <p className="text-[10px] font-black text-slate-300 dark:text-slate-500 uppercase tracking-widest truncate">Total Inflow</p>
           <p className="text-lg sm:text-xl font-black tabular-nums text-emerald-500 dark:text-emerald-400 truncate">₹{totalIn.toLocaleString()}</p>
@@ -302,12 +300,8 @@ export default function PaymentsPage() {
           <p className="text-lg sm:text-xl font-black tabular-nums text-slate-900 dark:text-white truncate">₹{cashFlow?.breakdown?.cash.toLocaleString() || "0"}</p>
         </div>
         <div className="space-y-1 min-w-0">
-          <p className="text-[10px] font-black text-slate-300 dark:text-slate-500 uppercase tracking-widest truncate">Bank Balance</p>
+          <p className="text-[10px] font-black text-slate-300 dark:text-slate-500 uppercase tracking-widest truncate">Online Balance</p>
           <p className="text-lg sm:text-xl font-black tabular-nums text-slate-900 dark:text-white truncate">₹{cashFlow?.breakdown?.bank.toLocaleString() || "0"}</p>
-        </div>
-        <div className="space-y-1 min-w-0 col-span-2 sm:col-span-1">
-          <p className="text-[10px] font-black text-slate-300 dark:text-slate-500 uppercase tracking-widest truncate">UPI Wallet</p>
-          <p className="text-lg sm:text-xl font-black tabular-nums text-slate-900 dark:text-white truncate">₹{cashFlow?.breakdown?.upi.toLocaleString() || "0"}</p>
         </div>
       </div>
 
@@ -795,43 +789,11 @@ export default function PaymentsPage() {
                 </div>
               </div>
 
-              {/* Source Account */}
               <div className="space-y-3">
-                <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest ml-1">Source Account <span className="text-red-400">*</span></label>
-                <div className="grid grid-cols-2 gap-2">
-                  {accounts.map(acc => (
-                    <button key={acc.id} onClick={() => setForm(p => ({ ...p, sourceAccount: acc.id }))}
-                      className={clsx("px-4 py-3 rounded-2xl border-2 text-[9px] font-black uppercase tracking-[0.1em] transition-all flex items-center gap-3",
-                        form.sourceAccount === acc.id
-                          ? "border-blue-500 bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400"
-                          : "border-slate-100 dark:border-white/10 text-slate-400 hover:border-slate-200 dark:hover:border-white/20 bg-white dark:bg-white/5"
-                      )}>
-                      {acc.type === "CASH" ? <Banknote size={16} /> : acc.type === "BANK" ? <Building2 size={16} /> : <Smartphone size={16} />}
-                      <div className="text-left">
-                        <p className="text-slate-900 dark:text-white">{acc.name}</p>
-                        <p className="text-[7px] opacity-60">Bal: ₹{acc.balance.toLocaleString()}</p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Payment Method */}
-              <div className="space-y-3">
-                <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest ml-1">Payment Method</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {METHOD_OPTIONS.map(m => (
-                    <button key={m.key} onClick={() => setForm(p => ({ ...p, method: m.key }))}
-                      className={clsx("py-3 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition-all text-[9px] font-black uppercase tracking-widest",
-                        form.method === m.key
-                          ? "border-slate-900 dark:border-white bg-slate-900 dark:bg-white text-white dark:text-slate-900"
-                          : "border-slate-100 dark:border-white/10 text-slate-400 dark:text-slate-400 hover:border-slate-200 dark:hover:border-white/20 bg-white dark:bg-white/5"
-                      )}>
-                      {m.icon}
-                      <span>{m.label}</span>
-                    </button>
-                  ))}
-                </div>
+                <p className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest ml-1">{form.flow === "IN" ? "Received into" : "Paid from"} <span className="text-red-400">*</span></p>
+                {/* Money received online is entered by Razorpay itself, never by hand. */}
+                <PayFrom accounts={form.flow === "IN" ? accounts.filter(a => a.type === "CASH") : accounts} accountId={form.sourceAccount}
+                  need={form.flow === "OUT" ? parseFloat(form.amount) || 0 : 0} onChange={(sourceAccount, method) => setForm(p => ({ ...p, sourceAccount, method }))} />
               </div>
 
               {/* Status */}
@@ -861,7 +823,7 @@ export default function PaymentsPage() {
                 <input
                   value={form.reference}
                   onChange={e => setForm(p => ({ ...p, reference: e.target.value }))}
-                  placeholder="e.g. UPI-TXNID, CHQ-00123"
+                  placeholder="e.g. UTR number"
                   className="w-full px-4 py-4 bg-slate-50 dark:bg-[#13151f] border border-transparent dark:border-white/10 rounded-2xl text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-300 dark:placeholder:text-slate-600 focus:outline-none focus:bg-white dark:focus:bg-card focus:ring-4 focus:ring-slate-100 dark:focus:ring-white/5 transition-all"
                 />
               </div>

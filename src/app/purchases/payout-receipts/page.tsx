@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 import { vendorsApi, accountsApi, accountingApi, settingsApi } from "@/lib/api";
+import { PayFrom } from "@/components/payments/PayWay";
+import type { PayWay } from "@/lib/online-payment";
 import { toast } from "react-hot-toast";
 import { formatDate, shareText } from "@/lib/utils";
 import GSTInvoice from "@/components/documents/GSTInvoice";
@@ -25,7 +27,6 @@ const FALLBACK_COMPANY = {
   state: "Tamil Nadu"
 };
 
-const PAYMENT_MODES = ["Cash", "Bank Transfer", "UPI", "Cheque", "Card"];
 
 const STATUS_STYLES: Record<string, { label: string; color: string; bg: string; border: string }> = {
   PAID:    { label: "Paid",    color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-950/30", border: "border-emerald-200 dark:border-emerald-900/40" },
@@ -90,7 +91,8 @@ export default function PaymentOutPage() {
   // form
   const [selectedVendor, setSelectedVendor] = useState<any>(null);
   const [vendorSearch, setVendorSearch] = useState("");
-  const [paymentMode, setPaymentMode] = useState("Cash");
+  const [paymentMode, setPaymentMode] = useState<PayWay>("CASH");
+  const [reference, setReference] = useState("");
   const [receiptNo] = useState("Auto");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [amount, setAmount] = useState("");
@@ -132,7 +134,6 @@ export default function PaymentOutPage() {
       
       setVendors(allVendors);
       setAccounts(allAccounts);
-      if (allAccounts.length > 0 && !accountId) setAccountId(allAccounts[0].id);
 
       const vendorMap = new Map(allVendors.map((v: any) => [v.id, v.name]));
 
@@ -154,7 +155,7 @@ export default function PaymentOutPage() {
 
       setPayments(txns);
     } finally { setLoading(false); }
-  }, [date, accountId]);
+  }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -181,7 +182,7 @@ export default function PaymentOutPage() {
   );
 
   const openCreate = () => {
-    setSelectedVendor(null); setVendorSearch(""); setPaymentMode("Cash");
+    setSelectedVendor(null); setVendorSearch(""); setAccountId(""); setReference("");
     setDate(new Date().toISOString().split("T")[0]); setAmount(""); setNote(""); setShowNote(false);
     setView("create");
   };
@@ -192,7 +193,7 @@ export default function PaymentOutPage() {
       "Payment Out",
       `Vendor: ${selectedVendor?.name || "—"}`,
       `Amount: ₹${(parseFloat(amount) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
-      `Payment Mode: ${paymentMode}`,
+      `Payment Mode: ${paymentMode === "CASH" ? "Cash" : "Online"}`,
       `Date: ${formatDate(date)}`,
       note ? `Note: ${note}` : null
     ].filter(Boolean).join("\n");
@@ -206,13 +207,16 @@ export default function PaymentOutPage() {
     if (!selectedVendor) { toast.error("Please select a vendor"); return; }
     const amt = parseFloat(amount);
     if (!amt || amt <= 0) { toast.error("Enter a valid amount"); return; }
+    if (!accountId) { toast.error("Select where it is paid from"); return; }
+    if (paymentMode === "ONLINE" && !reference.trim()) { toast.error("Enter the bank reference (UTR)"); return; }
     setSaving(true);
     try {
       await vendorsApi.recordPayment(selectedVendor.id, {
         amount: amt,
         note: note || `Payment-Out — ${date}`,
         accountId: accountId,
-        paymentMode: paymentMode.replace(/\s/g, "_").toUpperCase(),
+        paymentMode,
+        transactionRef: reference.trim() || undefined,
       });
       toast.success("Payment-Out recorded");
       fetchData(); setView("list");
@@ -287,25 +291,9 @@ export default function PaymentOutPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1.5">Payment Mode</label>
-                  <select
-                    value={paymentMode}
-                    onChange={e => setPaymentMode(e.target.value)}
-                    className="w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-700 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-white/5 transition-colors"
-                  >
-                    {PAYMENT_MODES.map(m => <option key={m} value={m} className="dark:bg-[#13151f]">{m}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1.5">Source Account *</label>
-                  <select
-                    value={accountId}
-                    onChange={e => setAccountId(e.target.value)}
-                    className="w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-gray-700 dark:text-white outline-none focus:border-orange-400 bg-white dark:bg-white/5 transition-colors"
-                  >
-                    <option value="" disabled className="dark:bg-[#13151f]">Select an account</option>
-                    {accounts.map(a => <option key={a.id} value={a.id} className="dark:bg-[#13151f]">{a.name} ({a.type})</option>)}
-                  </select>
+                  <p className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1.5">Paid from *</p>
+                  <PayFrom accounts={accounts} accountId={accountId} need={parseFloat(amount) || 0} reference={reference} onReference={setReference}
+                    onChange={(id, way) => { setAccountId(id); setPaymentMode(way); }} />
                 </div>
               </div>
 

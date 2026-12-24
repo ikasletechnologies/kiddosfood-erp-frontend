@@ -21,6 +21,8 @@ import { formatDate } from "@/lib/utils";
 import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
 import { loadFailed, trackLoad } from "@/lib/load-sources";
 import { useSubmissionKey } from "@/lib/hooks/useSubmissionKey";
+import { OnlineNotice } from "@/components/payments/PayWay";
+import { errorText, notBooked, PaymentCancelled, payOnline, useOnlineConfig } from "@/lib/online-payment";
 
 const FALLBACK_COMPANY = {
   name: "Kiddos Food Headquarters",
@@ -329,7 +331,10 @@ export default function FranchiseOrdersPage() {
     if (user?.franchiseId) setSelectedFranchise(user.franchiseId);
   }, [user]);
 
-  const handleCreate = async () => {
+  const onlineConfig = useOnlineConfig();
+  const isFranchiseLogin = !!user?.franchiseId && !isSuperAdmin;
+
+  const handleCreate = async (payNow = false) => {
     if (savingRef.current) return;
     setError("");
     const validItems = orderItems.filter(i => i.productId && i.quantity > 0);
@@ -360,10 +365,19 @@ export default function FranchiseOrdersPage() {
         notes: notes || undefined,
         items: validItems,
       };
-      const res = await api.post("/api/franchise-orders", { ...payload, idempotencyKey: submission.keyFor(payload) });
-      submission.done();
-
-      const createdOrder = res?.data;
+      let createdOrder: any;
+      if (payNow) {
+        // The server prices the order, and places it only after Razorpay confirms the payment.
+        const paid = await payOnline({ purpose: "FRANCHISE_ORDER", order: payload });
+        const stuck = notBooked(paid);
+        if (stuck) { setShowCreate(false); toast.error(stuck, { duration: 15000 }); fetchAll(); return; }
+        toast.success(`₹${paid.amount} paid. Order ${paid.resultNumber || ""} placed.`, { duration: 6000 });
+        createdOrder = { id: paid.resultId, orderNumber: paid.resultNumber };
+      } else {
+        const res = await api.post("/api/franchise-orders", { ...payload, idempotencyKey: submission.keyFor(payload) });
+        submission.done();
+        createdOrder = res?.data;
+      }
       const orderNum = createdOrder?.orderNumber || `FO-${Date.now().toString().slice(-4)}`;
       const selectedF = franchises.find(f => f.id === selectedFranchise);
       const fName = selectedF?.name || (user as any)?.franchiseName || "Blackbulls";
@@ -394,7 +408,7 @@ export default function FranchiseOrdersPage() {
       setNotes(""); setPreferredDelivery(""); setPriority("NORMAL");
       fetchAll();
     } catch (e: any) {
-      setError(e?.response?.data?.error ?? "Failed to create order.");
+      setError(errorText(e, "Failed to create order."));
     } finally { savingRef.current = false; setSaving(false); }
   };
 
@@ -669,7 +683,8 @@ export default function FranchiseOrdersPage() {
     setLoadingAccounts(true);
     try {
       const res = await accountsApi.getAll();
-      const accList = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+      // Paid by hand means cash; online payments are booked by Razorpay without this screen.
+      const accList = (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : [])).filter((a: any) => a.type === "CASH");
       setFranchiseAccounts(accList);
       const defaultAcc = accList.find((a: any) => a.isDefault) || accList[0];
       if (defaultAcc) {
@@ -682,6 +697,23 @@ export default function FranchiseOrdersPage() {
       setPayHqError("Failed to fetch accounts. Please check your connection.");
     } finally {
       setLoadingAccounts(false);
+    }
+  };
+
+  const payDueOnline = async () => {
+    if (!payModalOrder || payingHq) return;
+    setPayingHq(true);
+    setPayHqError("");
+    try {
+      const paid = await payOnline({ purpose: "FRANCHISE_DUE", orderId: payModalOrder.id });
+      const stuck = notBooked(paid);
+      if (stuck) toast.error(stuck, { duration: 15000 }); else toast.success(`₹${paid.amount} paid online to HQ`, { duration: 6000 });
+      setPayModalOrder(null);
+      fetchAll();
+    } catch (e) {
+      if (e instanceof PaymentCancelled) toast(e.message); else setPayHqError(errorText(e, "Online payment failed"));
+    } finally {
+      setPayingHq(false);
     }
   };
 
@@ -1709,13 +1741,25 @@ export default function FranchiseOrdersPage() {
                   Cancel
                 </button>
                 <button
-                  onClick={handleCreate}
+                  onClick={() => handleCreate(false)}
                   disabled={saving}
-                  className="flex-[2] py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-sm font-bold shadow-sm disabled:opacity-50 transition-all"
+                  className={clsx("flex-[2] py-2.5 rounded-lg text-sm font-bold shadow-sm disabled:opacity-50 transition-all", isFranchiseLogin
+                    ? "border border-orange-500 text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10"
+                    : "bg-orange-500 hover:bg-orange-600 text-white")}
                 >
-                  {saving ? "Placing Order..." : "Place Order"}
+                  {isFranchiseLogin ? "Place Order (pay later)" : saving ? "Placing Order..." : "Place Order"}
                 </button>
+                {isFranchiseLogin && (
+                  <button
+                    onClick={() => handleCreate(true)}
+                    disabled={saving || !onlineConfig?.enabled}
+                    className="flex-[2] py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-sm font-bold shadow-sm disabled:opacity-50 transition-all"
+                  >
+                    {saving ? "Please wait..." : "Pay & Place Order"}
+                  </button>
+                )}
               </div>
+              {isFranchiseLogin && <OnlineNotice config={onlineConfig} text="Pay & Place Order: the order is placed only after the payment succeeds." />}
             </div>
           </div>
         </div>,
@@ -1969,28 +2013,12 @@ export default function FranchiseOrdersPage() {
                           <p className="text-xs font-medium">Fetching HQ Accounts...</p>
                         </div>
                       ) : franchiseAccounts.length === 0 ? (
-                        <div className="p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 rounded-xl space-y-3">
-                          <div className="flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-300 font-medium">
-                            <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600" />
-                            <div>
-                              <p className="font-bold">No HQ Accounts Configured</p>
-                              <p className="mt-0.5 text-amber-700 dark:text-amber-400 text-[11px]">
-                                Please configure an HQ Cash or Bank account in Banking & Accounts to receive payments.
-                              </p>
-                            </div>
-                          </div>
-                          <Link
-                            href="/banking/accounts"
-                            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm"
-                          >
-                            <Plus size={14} /> Configure Bank Accounts
-                          </Link>
-                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">The HQ accounts could not be loaded.</p>
                       ) : (
                         <div className="space-y-3">
                           <div>
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                              Select HQ Receiving Account (Cash / Bank / UPI)
+                              Received into HQ cash
                             </label>
                             <select
                               value={selectedAccountId}
@@ -2098,6 +2126,13 @@ export default function FranchiseOrdersPage() {
                         </div>
                       )}
 
+                      {/* Online payment needs no confirmation from HQ */}
+                      <button type="button" disabled={payingHq || !onlineConfig?.enabled} onClick={payDueOnline}
+                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                        Pay Online (₹{outstandingAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })})
+                      </button>
+                      <OnlineNotice config={onlineConfig} text="Or pay from the branch cash below. HQ then confirms it." />
+
                       {/* Account Selection */}
                       {loadingAccounts ? (
                         <div className="py-8 flex flex-col items-center justify-center gap-2 text-slate-400">
@@ -2105,28 +2140,12 @@ export default function FranchiseOrdersPage() {
                           <p className="text-xs font-medium">Fetching Franchise Accounts...</p>
                         </div>
                       ) : franchiseAccounts.length === 0 ? (
-                        <div className="p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 rounded-xl space-y-3">
-                          <div className="flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-300 font-medium">
-                            <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600" />
-                            <div>
-                              <p className="font-bold">No Franchise Accounts Configured</p>
-                              <p className="mt-0.5 text-amber-700 dark:text-amber-400 text-[11px]">
-                                You must add a Franchise Cash or Bank account before making payments to HQ.
-                              </p>
-                            </div>
-                          </div>
-                          <Link
-                            href="/franchise/bank-accounts"
-                            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm"
-                          >
-                            <Plus size={14} /> Configure Bank Accounts
-                          </Link>
-                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">The branch cash account could not be loaded.</p>
                       ) : (
                         <div className="space-y-3">
                           <div>
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                              Select Payment Account (Franchise Source)
+                              Pay from branch cash
                             </label>
                             <select
                               value={selectedAccountId}
@@ -2175,7 +2194,7 @@ export default function FranchiseOrdersPage() {
                                 {isInsufficient && (
                                   <div className="mt-2 p-2 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/50 rounded-lg text-rose-600 dark:text-rose-400 text-[11px] font-bold flex items-center gap-1.5">
                                     <AlertTriangle size={14} className="shrink-0" />
-                                    <span>Insufficient Franchise Account Balance. Please fund account or pick another source.</span>
+                                    <span>Not enough cash in the branch. Pay online instead.</span>
                                   </div>
                                 )}
                               </div>
@@ -2211,7 +2230,7 @@ export default function FranchiseOrdersPage() {
                             </>
                           ) : (
                             <>
-                              <Check size={16} /> Confirm & Pay HQ (₹{outstandingAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })})
+                              <Check size={16} /> Pay by Cash (₹{outstandingAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })})
                             </>
                           )}
                         </button>

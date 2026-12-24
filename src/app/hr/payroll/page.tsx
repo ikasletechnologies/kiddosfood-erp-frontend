@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Plus, Play, FileText, IndianRupee, Settings, X } from "lucide-react";
 import Link from "next/link";
 import api, { accountsApi } from "@/lib/api";
+import { PayFrom } from "@/components/payments/PayWay";
 import { toast } from "react-hot-toast";
 
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -37,7 +38,6 @@ export default function PayrollPage() {
     loadData();
     accountsApi.getAll().then((res) => {
       setAccounts(res.data || []);
-      if (res.data?.length > 0) setSelectedAccountId(res.data[0].id);
     }).catch(() => {});
   }, []);
 
@@ -223,16 +223,8 @@ export default function PayrollPage() {
             <div className="p-5 space-y-4">
               <p className="text-sm text-gray-500 dark:text-slate-400">To {payingPayslip.employee?.user?.fullName}</p>
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Pay From Account</label>
-                <select
-                  value={selectedAccountId}
-                  onChange={(e) => setSelectedAccountId(e.target.value)}
-                  className="w-full border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm bg-white dark:bg-[#13151f] text-gray-800 dark:text-white"
-                >
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id} className="dark:bg-card">{a.name} (₹{(a.balance || 0).toLocaleString()})</option>
-                  ))}
-                </select>
+                <p className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Paid from</p>
+                <PayFrom accounts={accounts} accountId={selectedAccountId} need={payingPayslip.netSalary || 0} onChange={setSelectedAccountId} />
               </div>
               <div className="flex gap-3">
                 <button

@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import {
-  Plus, Minus, Trash2, Search, CreditCard, Banknote, QrCode,
+  Plus, Minus, Trash2, Search,
   User, X, Percent, ShoppingBag, ArrowRight, Tag,
   Building2, Store, Printer, History, RefreshCw, Scan, Barcode, RotateCcw,
   CheckCircle2, AlertCircle, FileText, Loader2, ArrowUpRight
 } from "lucide-react";
 import { clsx } from "clsx";
-import { customersApi, franchiseApi, accountsApi, posApi, salesApi, franchiseOrdersApi, dealersApi, settingsApi } from "@/lib/api";
+import { customersApi, franchiseApi, posApi, salesApi, franchiseOrdersApi, dealersApi, settingsApi } from "@/lib/api";
 import QuickPartyModal, { type QuickPartyData } from "@/components/modules/pos/QuickPartyModal";
 import { buildReceiptHtml, changeFor, printReceiptHtml, type ReceiptSeller } from "@/lib/pos-receipt";
 import api from "@/lib/api/base";
@@ -20,6 +20,9 @@ import { toast } from "react-hot-toast";
 import { formatDate } from "@/lib/utils";
 import { Modal } from "@/components/ui/Modal";
 import { useAuth } from "@/context/AuthContext";
+import { isHqUser } from "@/components/branch/BranchScope";
+import { OnlineNotice, PayWayPicker } from "@/components/payments/PayWay";
+import { errorText, notBooked, payOnline, PayWay, useOnlineConfig } from "@/lib/online-payment";
 import { canViewCost, signedMoney, toneOf, useProfitEstimate } from "@/lib/profit-estimate";
 import { LineProfit, LossWarning, ProfitSummaryPanel } from "@/components/sales/ProfitEstimate";
 import LotSelector, { LotLineControl } from "@/components/sales/LotSelector";
@@ -138,18 +141,10 @@ export default function POSPage() {
   const setPaidAmount = (v: string) => { setPaidExact(false); setTypedPaid(v); };
 
   // Payment
-  const [payMode, setPayMode]             = useState<"CASH" | "UPI" | "CARD">("CASH");
-  const [accounts, setAccounts]           = useState<any[]>([]);
-  const [accountId, setAccountId]         = useState("");
-  const [accountOpen, setAccountOpen]     = useState(false);
-  const [showAddAccountModal, setShowAddAccountModal] = useState(false);
+  const [payMode, setPayMode]             = useState<PayWay>("CASH");
   // Other/Credit Payments [Ctrl+M]
   const [showCreditModal, setShowCreditModal] = useState(false);
   const [creditPaidNow, setCreditPaidNow]     = useState("");
-  const [newAccName, setNewAccName]       = useState("");
-  const [newAccType, setNewAccType]       = useState<"CASH" | "BANK" | "UPI">("CASH");
-  const [newAccBalance, setNewAccBalance] = useState("");
-  const [creatingAccount, setCreatingAccount] = useState(false);
 
   // Return Product Modal state
   const [showReturnModal, setShowReturnModal] = useState(false);
@@ -160,37 +155,6 @@ export default function POSPage() {
   const [returnSearchError, setReturnSearchError] = useState("");
   const [returnSearchFailed, setReturnSearchFailed] = useState<string[]>([]);
   const returnSearchDebounceRef = useRef<NodeJS.Timeout | null>(null);
-
-  const handleCreateAccount = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newAccName.trim()) {
-      toast.error("Please enter account name");
-      return;
-    }
-    setCreatingAccount(true);
-    try {
-      const res = await accountsApi.create({
-        name: newAccName.trim(),
-        type: newAccType,
-        balance: newAccBalance ? Number(newAccBalance) : 0,
-      });
-      toast.success("Account created successfully");
-      setShowAddAccountModal(false);
-      setNewAccName("");
-      setNewAccBalance("");
-      await fetchAccounts();
-      if (res.data?.id) {
-        setAccountId(res.data.id);
-        if (newAccType === "CASH") setPayMode("CASH");
-        else if (newAccType === "UPI") setPayMode("UPI");
-        else if (newAccType === "BANK") setPayMode("CARD");
-      }
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error || "Failed to create account");
-    } finally {
-      setCreatingAccount(false);
-    }
-  };
 
   const [selectedRowIndex, setSelectedRowIndex] = useState(0);
 
@@ -404,37 +368,13 @@ export default function POSPage() {
       .finally(() => setProdsLoad(false));
   }, []);
 
-  const fetchAccounts = useCallback(() => {
-    accountsApi.getAll().then(res => {
-      const data: any[] = res.data?.data || res.data || [];
-      setAccounts(data);
-      if (data.length) setAccountId(data[0].id);
-    }).catch(() => {});
-  }, []);
-
-  useEffect(() => { fetchProducts(); fetchAccounts(); }, [fetchProducts, fetchAccounts]);
+  useEffect(() => { fetchProducts(); }, [fetchProducts]);
   // Prices changed in Set Price (another tab) show up when the cashier comes back.
   useEffect(() => {
     const onFocus = () => fetchProducts();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [fetchProducts]);
-
-  // Auto-select matching account for payment mode
-  useEffect(() => {
-    if (!accounts.length) return;
-    const typeMap: Record<string, string> = { CASH: "CASH", UPI: "UPI", CARD: "BANK" };
-    const target = typeMap[payMode];
-    const cur = accounts.find(a => a.id === accountId);
-    if (!cur || cur.type !== target) {
-      const match = accounts.find(a => a.type === target);
-      if (match) {
-        setAccountId(match.id);
-      } else {
-        setAccountId("");
-      }
-    }
-  }, [payMode, accounts, accountId]);
 
   // ── Party search ──────────────────────────────────────────────────────────
 
@@ -526,7 +466,7 @@ export default function POSPage() {
     return () => document.removeEventListener("mousedown", fn);
   }, []);
 
-  const popupOpen = showCreditModal || showAddParty || showScanner || showReturnModal || showAddAccountModal || Boolean(lotPicker);
+  const popupOpen = showCreditModal || showAddParty || showScanner || showReturnModal || Boolean(lotPicker);
 
   // ESC clears cart
   useEffect(() => {
@@ -693,6 +633,7 @@ export default function POSPage() {
   // Only for roles allowed to see cost; never changes the price or the bill.
   // Franchise-party bills go through Franchise Orders, not POS checkout.
   const { user: authUser } = useAuth();
+  const onlineConfig = useOnlineConfig();
   const showProfit = canViewCost(authUser) && partyType !== "FRANCHISE";
   const [profitOpen, setProfitOpen] = useState(false);
   const profitPayload = {
@@ -712,14 +653,18 @@ export default function POSPage() {
   // collect only `paidNow` (0..total) now; the rest stays outstanding.
   const handleCheckout = async (credit?: { paidNow: number }) => {
     if (!cart.length) { toast.error("Cart is empty"); return; }
-    if (!accountId && !(credit && credit.paidNow === 0)) { toast.error("Select a payment account"); return; }
     if (partyOption === "WHITE_LABEL" && !selectedParty) {
       toast.error("Select a White Label customer first — a walk-in bill uses the Customer price.");
       return;
     }
+    const online = payMode === "ONLINE" && partyType !== "FRANCHISE";
+    if (online && credit && credit.paidNow > 0) {
+      toast.error("Take the part payment in Cash, or save the bill as credit and collect it online from the invoice.");
+      return;
+    }
     // Less money than the bill: the rest is saved as receivable from the
     // selected customer. A walk-in has nobody to collect it from later.
-    if (!credit && partyType !== "FRANCHISE" && received < total - 0.01) {
+    if (!credit && !online && partyType !== "FRANCHISE" && received < total - 0.01) {
       if (received <= 0) {
         toast.error("Enter the amount received, or press Exact.");
         return;
@@ -772,7 +717,7 @@ export default function POSPage() {
         const userStr = typeof window !== "undefined" ? localStorage.getItem("user") : null;
         const user = userStr ? JSON.parse(userStr) : null;
         const displayName = selectedParty?.name || "Walk-in Customer";
-        const res = await posApi.checkout({
+        const bill = {
           franchiseId: user?.franchiseId || null,
           customerId: partyType === "CUSTOMER" ? selectedParty?.id : undefined,
           // Dealer sales have no Customer.id, but they do have a real
@@ -781,10 +726,9 @@ export default function POSPage() {
           // instead of silently discarding the selection (see BUG 1).
           partyType,
           partyId: partyType === "DEALER" ? selectedParty?.id : undefined,
-          accountId,
           customerName: displayName,
           customerPhone: selectedParty?.phone || selectedParty?.contactNum,
-          paymentMode: payMode,
+          paymentMode: "CASH",
           orderType: partyType === "DEALER" ? "wholesale" : "counter",
           subTotal: subtotal,
           taxAmount: gst,
@@ -811,7 +755,16 @@ export default function POSPage() {
           ...(credit
             ? { creditSale: true, paidAmount: credit.paidNow }
             : { paidAmount: paidAmount.trim() === "" ? undefined : Number(paidAmount) }),
-        });
+        };
+        let res: any;
+        if (online && !credit) {
+          const paid = await payOnline({ purpose: "COUNTER_BILL", bill }, { name: selectedParty?.name, contact: selectedParty?.phone || selectedParty?.contactNum });
+          const stuck = notBooked(paid);
+          if (stuck) { toast.error(stuck, { duration: 15000 }); return; }
+          res = await posApi.getOrderById(paid.resultId!);
+        } else {
+          res = await posApi.checkout(bill);
+        }
         orderId = res.data?.id || res.data?.orderId || "";
         invoiceNum = res.data?.invoiceNum || orderId;
         receiptSubtotal = res.data?.subTotal ?? subtotal;
@@ -846,7 +799,7 @@ export default function POSPage() {
         creditSale: !!credit || (!isCredit && paidNow < receiptTotal - 0.01),
         paidNow: isCredit ? 0 : paidNow,
         balanceDue: isCredit ? receiptTotal : Math.max(0, receiptTotal - paidNow),
-        tendered: isCredit ? 0 : credit ? credit.paidNow : received,
+        tendered: isCredit ? 0 : credit ? credit.paidNow : online ? receiptTotal : received,
         timestamp: new Date(),
       };
       setReceipt(saved);
@@ -861,7 +814,7 @@ export default function POSPage() {
         window.dispatchEvent(new CustomEvent("erp:refresh-inventory"));
       }
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || "Checkout failed");
+      toast.error(errorText(err, "Checkout failed"));
     } finally {
       setLoading(false);
     }
@@ -986,7 +939,7 @@ export default function POSPage() {
       }
       if (e.ctrlKey && e.key.toLowerCase() === "p") {
         e.preventDefault();
-        if (cart.length > 0 && accountId && !loading) handleCheckout();
+        if (cart.length > 0 && !loading && (payMode !== "ONLINE" || partyType === "FRANCHISE" || onlineConfig?.enabled)) handleCheckout();
       }
       if (e.ctrlKey && e.key.toLowerCase() === "m") {
         e.preventDefault();
@@ -995,7 +948,7 @@ export default function POSPage() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleF2, handleF3, handleF4, discount, cart.length, accountId, loading, handleCheckout, openCreditModal, popupOpen, receipt, printReceipt]);
+  }, [handleF2, handleF3, handleF4, discount, cart.length, payMode, partyType, onlineConfig, loading, handleCheckout, openCreditModal, popupOpen, receipt, printReceipt]);
 
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1454,35 +1407,16 @@ export default function POSPage() {
           </div>
 
           {/* Payment modes */}
-          <div className="grid grid-cols-3 gap-2">
-            {(["CASH", "UPI", "CARD"] as const).map(mode => {
-              const Icon = mode === "CASH" ? Banknote : mode === "UPI" ? QrCode : CreditCard;
-              const active = payMode === mode;
-              return (
-                <button
-                  key={mode}
-                  onClick={() => setPayMode(mode)}
-                  className={clsx(
-                    "flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-semibold transition-all",
-                    active
-                      ? mode === "CASH" ? "bg-green-500 text-white border-green-500"
-                        : mode === "UPI" ? "bg-blue-500 text-white border-blue-500"
-                          : "bg-violet-500 text-white border-violet-500"
-                      : "bg-white dark:bg-white/5 text-gray-500 dark:text-slate-300 border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20"
-                  )}
-                >
-                  <Icon size={16} />
-                  {mode}
-                </button>
-              );
-            })}
-          </div>
+          <PayWayPicker value={payMode} onChange={setPayMode} online={isHqUser(authUser)} />
 
           {/* Amount received → change to return, or balance receivable */}
-          {partyType !== "FRANCHISE" && (
+          {partyType !== "FRANCHISE" && payMode === "ONLINE" && (
+            <OnlineNotice config={onlineConfig} text="Razorpay opens for the full bill. The bill is saved after the customer pays." />
+          )}
+          {partyType !== "FRANCHISE" && payMode === "CASH" && (
             <div className="space-y-2">
               <label htmlFor="pos-received" className="block text-xs font-semibold text-gray-600 dark:text-slate-300">
-                {payMode === "CASH" ? "Cash received" : `Received by ${payMode}`}
+                Cash received
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500 text-lg font-semibold">₹</span>
@@ -1498,7 +1432,7 @@ export default function POSPage() {
               </div>
               <div className="flex gap-1.5">
                 <button type="button" onClick={() => setPaidExact(true)} disabled={!cart.length} aria-pressed={paidExact} className={clsx(quickCash, paidExact && "!bg-blue-600 !text-white !border-blue-600")}>Exact</button>
-                {payMode === "CASH" && [100, 200, 500].map(note => (
+                {[100, 200, 500].map(note => (
                   <button key={note} type="button" disabled={!cart.length} onClick={() => setPaidAmount(String((paidExact ? 0 : received) + note))} className={quickCash}>+₹{note}</button>
                 ))}
                 <button type="button" onClick={() => setPaidAmount("")} disabled={!paidAmount} className={quickCash}>Clear</button>
@@ -1506,61 +1440,11 @@ export default function POSPage() {
             </div>
           )}
 
-          {/* Account the money goes into: picked by the payment mode, one line unless changed */}
-          {accountId && !accountOpen ? (
-            <div className="flex items-center justify-between gap-2 text-[11px] text-gray-500 dark:text-slate-400">
-              <span className="truncate">Money goes to <b className="text-gray-700 dark:text-slate-200">{accounts.find(a => a.id === accountId)?.name || "—"}</b></span>
-              <button type="button" onClick={() => setAccountOpen(true)} className="shrink-0 font-semibold text-blue-600 dark:text-blue-400">Change</button>
-            </div>
-          ) : (
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <p className="text-[10px] font-medium text-gray-400 dark:text-slate-500">MONEY GOES TO</p>
-              <button
-                onClick={() => fetchAccounts()}
-                className="text-[10px] text-blue-600 dark:text-blue-400 hover:text-blue-700 font-medium cursor-pointer"
-              >
-                Refresh
-              </button>
-            </div>
-            <div className="flex items-center gap-2">
-              <select
-                value={accountId}
-                onChange={e => {
-                  setAccountId(e.target.value);
-                  setAccountOpen(false);
-                  const acc = accounts.find(a => a.id === e.target.value);
-                  if (acc?.type === "CASH") setPayMode("CASH");
-                  else if (acc?.type === "UPI") setPayMode("UPI");
-                  else if (acc?.type === "BANK") setPayMode("CARD");
-                }}
-                className="flex-1 min-w-0 bg-white dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs font-medium text-gray-700 dark:text-slate-200 outline-none focus:border-blue-500 transition-colors"
-              >
-                {(() => {
-                  const targetType = payMode === "CASH" ? "CASH" : payMode === "UPI" ? "UPI" : "BANK";
-                  const filteredAccounts = accounts.filter(a => a.type === targetType);
-                  if (accounts.length === 0) return <option value="">No accounts — set up in Finance</option>;
-                  if (filteredAccounts.length === 0) return <option value="">No {payMode} accounts available</option>;
-                  return filteredAccounts.map(a => <option key={a.id} value={a.id} className="dark:bg-card">{a.name} ({a.type}) · ₹{a.balance?.toLocaleString()}</option>);
-                })()}
-              </select>
-              <button
-                type="button"
-                onClick={() => setShowAddAccountModal(true)}
-                className="p-2 bg-[#f58220] hover:bg-[#e8740e] text-white rounded-xl transition-all shadow-2xs shrink-0 flex items-center justify-center cursor-pointer"
-                title="Add New Source Account"
-              >
-                <Plus size={16} />
-              </button>
-            </div>
-          </div>
-          )}
-
         </div>
 
         {/* Balance and Save stay in view while the panel above scrolls */}
         <div className="border-t border-gray-200 dark:border-white/10 px-4 py-3 space-y-2 shrink-0">
-          {partyType !== "FRANCHISE" && cart.length > 0 && received > 0 && (
+          {partyType !== "FRANCHISE" && payMode === "CASH" && cart.length > 0 && received > 0 && (
             <div role="status" className={clsx(
               "rounded-xl px-3 py-2 border",
               receivable > 0 ? "bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-400"
@@ -1579,11 +1463,11 @@ export default function POSPage() {
           )}
           <button
             onClick={() => handleCheckout()}
-            disabled={cart.length === 0 || loading || !accountId}
+            disabled={cart.length === 0 || loading || (payMode === "ONLINE" && partyType !== "FRANCHISE" && !onlineConfig?.enabled)}
             className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50 py-3 pr-12 pl-4 rounded-xl text-base font-bold transition-colors"
           >
             {loading ? <Loader2 size={18} className="animate-spin" /> : <Printer size={18} />}
-            <span>Save & Print Bill</span>
+            <span>{payMode === "ONLINE" && partyType !== "FRANCHISE" ? `Collect ${fmt(total)} Online` : "Save & Print Bill"}</span>
           </button>
           <button
             onClick={openCreditModal}
@@ -1615,7 +1499,7 @@ export default function POSPage() {
         size="sm"
         footer={(() => {
           const paid = Math.max(0, Number(creditPaidNow) || 0);
-          const invalid = paid > total || (paid > 0 && !accountId);
+          const invalid = paid > total;
           return (
             <div className="flex justify-end gap-2">
               <button
@@ -1672,7 +1556,7 @@ export default function POSPage() {
                 {paid > total && <p className="text-[11px] text-red-500 mt-1">Cannot exceed the bill total.</p>}
                 {paid > 0 && (
                   <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-1">
-                    Collected via <b>{payMode}</b> into {accounts.find(a => a.id === accountId)?.name || <span className="text-red-500">no account selected</span>}.
+                    Collected in <b>Cash</b>.
                   </p>
                 )}
               </div>
@@ -1795,102 +1679,6 @@ export default function POSPage() {
         </div>
       )}
 
-      {/* Create Financial Account Full-Height Side Panel */}
-      {showAddAccountModal && typeof window !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[9999] flex justify-end">
-          {/* Backdrop Overlay */}
-          <div 
-            className="absolute inset-0 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
-            onClick={() => setShowAddAccountModal(false)}
-          />
-
-          {/* Full-Height Right Side Panel */}
-          <div className="relative w-full max-w-md bg-white dark:bg-[#020617] h-full shadow-2xl border-l border-slate-100 dark:border-slate-800 flex flex-col z-10 animate-in slide-in-from-right duration-300">
-            {/* Panel Header */}
-            <div className="px-6 py-5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <h2 className="text-lg font-black text-slate-900 dark:text-white uppercase tracking-tight">CREATE FINANCIAL ACCOUNT</h2>
-                <p className="text-xs font-semibold text-slate-400 mt-0.5">Add a new payment account for Counter Billing</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddAccountModal(false)}
-                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-400 dark:text-slate-500 transition-all cursor-pointer"
-                title="Close Panel"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Panel Body Form */}
-            <form onSubmit={handleCreateAccount} className="flex-1 flex flex-col justify-between p-6 overflow-y-auto">
-              <div className="space-y-6">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                    Account Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Counter Cash Box, HDFC Bank"
-                    value={newAccName}
-                    onChange={e => setNewAccName(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none focus:border-[#f58220] transition-colors"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                    Account Type
-                  </label>
-                  <select
-                    value={newAccType}
-                    onChange={e => setNewAccType(e.target.value as any)}
-                    className="w-full bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none focus:border-[#f58220] transition-colors cursor-pointer"
-                  >
-                    <option value="CASH">CASH</option>
-                    <option value="BANK">BANK</option>
-                    <option value="UPI">UPI</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                    Opening Balance (₹)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="0"
-                    value={newAccBalance}
-                    onChange={e => setNewAccBalance(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none focus:border-[#f58220] transition-colors"
-                  />
-                </div>
-              </div>
-
-              {/* Panel Footer */}
-              <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-100 dark:border-slate-800 mt-6">
-                <button
-                  type="button"
-                  onClick={() => setShowAddAccountModal(false)}
-                  className="px-6 py-2.5 text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={creatingAccount}
-                  className="px-6 py-3 bg-[#f58220] hover:bg-[#e8740e] text-white text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer"
-                >
-                  {creatingAccount ? "Saving..." : "Save Account"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
 
       {/* ── Return Product / Sale Modal ── */}
       {showReturnModal && createPortal(

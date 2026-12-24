@@ -20,6 +20,7 @@ import { useAuth } from "@/context/AuthContext";
 import AddPartyModal from "@/components/modals/AddPartyModal";
 import { Modal } from "@/components/ui/Modal";
 import { formatDate, formatCurrency } from "@/lib/utils";
+import { PayFrom } from "@/components/payments/PayWay";
 import MaterialHistoryTable from "./MaterialHistoryTable";
 
 function toLocalDateStr(d: Date): string {
@@ -762,28 +763,6 @@ export default function VendorsClient() {
   const vendorNetPayable = Number(selectedVendor?.totalPurchased || 0) - Number(selectedVendor?.totalPaid || 0);
   const vendorReceivable = Number(selectedVendor?.balance || 0) < 0 ? Math.abs(Number(selectedVendor?.balance || 0)) : 0;
 
-  const getFilteredAccounts = () => {
-    if (paymentForm.paymentMode === "CASH") {
-      return accounts.filter(a => a.type === "CASH");
-    } else {
-      return accounts.filter(a => a.type === "BANK");
-    }
-  };
-
-  const handlePaymentModeChange = (mode: string) => {
-    setPaymentForm(prev => {
-      const filtered = mode === "CASH"
-        ? accounts.filter(a => a.type === "CASH")
-        : accounts.filter(a => a.type === "BANK");
-      const isStillValid = filtered.some(a => a.id === prev.accountId);
-      return {
-        ...prev,
-        paymentMode: mode,
-        accountId: isStillValid ? prev.accountId : ""
-      };
-    });
-  };
-
   const handlePayment = async () => {
     const isRefRequired = paymentForm.paymentMode !== 'CASH';
     if (!selectedVendorId || !paymentForm.amount || !paymentForm.accountId) {
@@ -791,7 +770,7 @@ export default function VendorsClient() {
       return;
     }
     if (isRefRequired && !paymentForm.transactionRef.trim()) {
-      showToast("Reference Number is required for non-cash payments", "error");
+      showToast("Enter the bank reference (UTR)", "error");
       return;
     }
     if (paymentForm.type === 'PAYMENT' && amountNum > vendorNetPayable + 0.01) {
@@ -1789,37 +1768,13 @@ export default function VendorsClient() {
                 </div>
               </div>
 
+              <div>
+                <p className="text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">{paymentForm.type === 'REFUND' ? 'Received into *' : 'Paid from *'}</p>
+                <PayFrom accounts={accounts} accountId={paymentForm.accountId} need={paymentForm.type === 'REFUND' ? 0 : amountNum}
+                  onChange={(accountId, paymentMode) => setPaymentForm(prev => ({ ...prev, accountId, paymentMode }))} />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="text-xs font-medium text-gray-500 dark:text-slate-400 mb-1 block">
-                    {paymentForm.type === 'REFUND' ? 'Receive Into Account *' : 'Debit Account *'}
-                  </label>
-                  <select
-                    value={paymentForm.accountId}
-                    onChange={e => setPaymentForm({ ...paymentForm, accountId: e.target.value })}
-                    className="w-full px-3 py-2 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-xs font-medium outline-none focus:border-[#f58220]"
-                  >
-                    <option value="">Select Account</option>
-                    {getFilteredAccounts().map(a => (
-                      <option key={a.id} value={a.id}>{a.name} ({a.type}) — ₹{a.balance.toLocaleString()}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-medium text-gray-500 dark:text-slate-400 mb-1 block">Payment Mode</label>
-                  <select
-                    value={paymentForm.paymentMode}
-                    onChange={e => handlePaymentModeChange(e.target.value)}
-                    className="w-full px-3 py-2 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-xs font-medium outline-none focus:border-[#f58220]"
-                  >
-                    <option value="CASH">Cash</option>
-                    <option value="UPI">UPI</option>
-                    <option value="BANK_TRANSFER">Bank Transfer</option>
-                    <option value="CHEQUE">Cheque</option>
-                  </select>
-                </div>
-
                 <div>
                   <label className="text-xs font-medium text-gray-500 dark:text-slate-400 mb-1 block">Date</label>
                   <input

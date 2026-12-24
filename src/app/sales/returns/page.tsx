@@ -1055,7 +1055,8 @@ export default function SalesReturnsPage() {
                       className="w-full border border-gray-200 dark:border-white/10 rounded-xl p-3 text-xs text-gray-800 dark:text-white bg-gray-50 dark:bg-white/5 outline-none focus:border-[#f58220]"
                     >
                       <option value="Original Method">Original Method / Cash Voucher</option>
-                      <option value="Cheque / UPI">Bank Transfer / UPI</option>
+                      <option value="Online">Online</option>
+                      {refundMethod === "Cheque / UPI" && <option value="Cheque / UPI">Bank Transfer / UPI (old)</option>}
                       <option value="Credit Ledger">Credit Ledger (Adjust Customer/Dealer Balance)</option>
                     </select>
                     <p className="text-[11px] text-gray-400 mt-2 leading-relaxed">

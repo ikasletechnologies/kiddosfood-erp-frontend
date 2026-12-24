@@ -1697,7 +1697,7 @@ export default function SalesOrdersPage() {
               <div>
                 <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 mb-1.5">Payment Type</label>
                 <div className="flex flex-wrap items-center gap-2">
-                  {["Cash", "Credit", "Cheque", "Online"].map(type => (
+                  {Array.from(new Set(["Cash", "Online", "Credit", paymentType])).map(type => (
                     <button
                       key={type}
                       type="button"
@@ -1709,7 +1709,7 @@ export default function SalesOrdersPage() {
                           : "bg-white dark:bg-card text-gray-600 dark:text-slate-300 border-gray-200 dark:border-white/10 hover:border-orange-300"
                       )}
                     >
-                      {type === "Online" ? "Online/UPI" : type}
+                      {type}
                     </button>
                   ))}
                 </div>

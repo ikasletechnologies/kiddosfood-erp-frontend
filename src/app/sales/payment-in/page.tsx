@@ -19,10 +19,10 @@ import api from "@/lib/api/base";
 import SearchAutocomplete from "@/components/ui/SearchAutocomplete";
 import { dedupeById, matchesSearch } from "@/lib/search";
 import { safeRandomUUID } from "@/lib/uuid";
+import { CollectOnline, PayWayPicker } from "@/components/payments/PayWay";
+import type { PayWay } from "@/lib/online-payment";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
-
-const PAYMENT_MODES = ["Cash", "Cheque", "Online Transfer", "UPI", "Card", "Bank Transfer"];
 
 // Normalizes Customer / Dealer / Franchise master rows (different shapes)
 // into the one shape the party dropdown needs — same pattern as
@@ -230,17 +230,14 @@ export default function PaymentInPage() {
   const [addInvoiceSel, setAddInvoiceSel] = useState<string>("");
   const [receiptDate, setReceiptDate] = useState(new Date().toISOString().split("T")[0]);
   const [amount, setAmount] = useState<string>("");
-  const [paymentMode, setPaymentMode] = useState("Cash");
+  const [paymentMode, setPaymentMode] = useState<PayWay>("CASH");
   const [description, setDescription] = useState("");
-  const [chequeNo, setChequeNo] = useState("");
   const [showShareDrop, setShowShareDrop] = useState(false);
   const [formEntry, setFormEntry] = useState(0); // bumped by Save & New, which stays on the form
   // Receipt document opened from a row's Print / Share action.
   const [receiptView, setReceiptView] = useState<{ receipt: ReceiptData; autoPrint: boolean } | null>(null);
   const [companyProfile, setCompanyProfile] = useState<any>(null);
   const [draftId, setDraftId] = useState<string | null>(null);
-  const [accounts, setAccounts] = useState<any[]>([]);
-  const [selectedAccountId, setSelectedAccountId] = useState<string>("");
 
   const periodDropRef = useRef<HTMLDivElement>(null);
   const shareDropRef = useRef<HTMLDivElement>(null);
@@ -332,50 +329,14 @@ export default function PaymentInPage() {
   }, [partyKey]);
   useEffect(() => { fetchInvoices(); }, [fetchInvoices]);
 
-  // Cash/Bank/UPI accounts a payment can actually be posted to — the same
-  // list AccountService.validateAccountForPayment checks against server-side.
-  // Without collecting this, the backend has no account to post to for any
-  // mode other than a franchise's sole CASH account, and rejects the save.
-  const fetchAccounts = useCallback(async () => {
-    try {
-      const res = await api.get("/api/accounts");
-      const list = Array.isArray((res as any).data) ? (res as any).data : ((res as any).data?.data || []);
-      setAccounts(list.filter((a: any) => a.status === "ACTIVE"));
-    } catch {}
-  }, []);
-
   // Company header for printed/shared receipts.
   useEffect(() => {
     settingsApi.getCompanyProfile().then(res => setCompanyProfile(res.data || null)).catch(() => {});
   }, []);
 
   useEffect(() => {
-    fetchPayments(); fetchCustomers(); fetchDealers(); fetchFranchises(); fetchAccounts();
-  }, [fetchPayments, fetchCustomers, fetchDealers, fetchFranchises, fetchAccounts]);
-
-  // Mirrors AccountService.validateAccountForPayment's mode→account-type
-  // eligibility exactly, so the dropdown never offers an account the
-  // backend would reject.
-  const eligibleAccountTypes = (mode: string): string[] => {
-    if (mode === "Cash") return ["CASH"];
-    if (mode === "UPI" || mode === "Card") return ["UPI", "BANK"];
-    // Cheque, Online Transfer, Bank Transfer all resolve to BANK_TRANSFER/CHEQUE
-    // server-side, both of which require a BANK-type account.
-    return ["BANK"];
-  };
-  const eligibleAccounts = accounts.filter((a: any) => eligibleAccountTypes(paymentMode).includes(a.type));
-
-  // Auto-pick the obvious choice (one eligible account) and clear the
-  // selection when it's no longer valid for the newly-chosen mode, instead
-  // of silently carrying over an account of the wrong type.
-  useEffect(() => {
-    if (eligibleAccounts.length === 1) {
-      setSelectedAccountId(eligibleAccounts[0].id);
-    } else if (!eligibleAccounts.some((a: any) => a.id === selectedAccountId)) {
-      setSelectedAccountId("");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paymentMode, accounts, view, formEntry]);
+    fetchPayments(); fetchCustomers(); fetchDealers(); fetchFranchises();
+  }, [fetchPayments, fetchCustomers, fetchDealers, fetchFranchises]);
 
   const partySourceList = partyType === "DEALER" ? dealers : partyType === "FRANCHISE" ? franchises : customers;
 
@@ -519,15 +480,6 @@ export default function PaymentInPage() {
         showToast(`Total allocation (₹${totalAllocation.toFixed(2)}) must equal the payment amount (₹${Number(amount).toFixed(2)})`, "error");
         return;
       }
-      if (!selectedAccountId) {
-        showToast(
-          eligibleAccounts.length === 0
-            ? `No active ${paymentMode === "Cash" ? "Cash" : paymentMode === "UPI" || paymentMode === "Card" ? "UPI/Bank" : "Bank"} account is configured. Please add one under Banking before receiving this payment.`
-            : "Select the account this payment should be received into",
-          "error"
-        );
-        return;
-      }
     }
 
     if (isDraft && !selectedCustomer && (!amount || Number(amount) <= 0)) {
@@ -553,9 +505,7 @@ export default function PaymentInPage() {
               amount,
               paymentMode,
               description,
-              chequeNo,
               receiptDate,
-              selectedAccountId
             }
           }
         });
@@ -577,9 +527,9 @@ export default function PaymentInPage() {
       // resolved server-side via a fixed map), `linkedDocType: 'INVOICE'`
       // (the only value the LinkedDocType enum actually has for this —
       // 'CUSTOMER_RECEIPT' and 'CUSTOMER_PAYMENT' below are not valid enum
-      // values and would fail), and `sourceAccount` — AccountService.
-      // validateAccountForPayment rejects every mode except a franchise's
-      // sole CASH account without one.
+      // values and would fail). No account is sent: cash always goes into the
+      // seller's own Cash account. Online money is not saved here at all: see
+      // CollectOnline, which books it once Razorpay confirms the payment.
       //
       // `allocations` [{invoiceId, amount}] is how the receipt is split
       // across one or more Tax Invoices — FinanceService.createPayment
@@ -587,20 +537,11 @@ export default function PaymentInPage() {
       // `invoiceId` field (see its `singleInvoiceId` normalization), so a
       // one-invoice payment here behaves identically to before; only a
       // 2+-entry list takes the new PaymentAllocation path server-side.
-      const methodMap: Record<string, string> = {
-        Cash: "CASH",
-        Cheque: "CHEQUE",
-        "Online Transfer": "BANK_TRANSFER",
-        UPI: "UPI",
-        Card: "CARD",
-        "Bank Transfer": "BANK_TRANSFER",
-      };
       const savedRes = await api.post("/api/accounting/payments", {
         amount: Number(amount),
         flow: "IN",
         status: "PAID",
-        method: methodMap[paymentMode] || "CASH",
-        sourceAccount: selectedAccountId || undefined,
+        method: "CASH",
         entityId: selectedCustomer.id,
         entityType: partyType,
         entity: selectedCustomer.name,
@@ -611,15 +552,12 @@ export default function PaymentInPage() {
         linkedDocId: allocationRows.length === 1 ? allocationRows[0].invoice.orderId : undefined,
         type: "INVOICE_LINKED",
         sourceModule: "MANUAL",
-        reference: chequeNo || description || undefined,
+        reference: description || undefined,
         note: description || undefined,
         createdBy: "SYSTEM",
         // The receipt date the user actually picked — previously never sent,
         // so every payment silently recorded at submit-time instead.
         createdAt: receiptDate ? new Date(receiptDate).toISOString() : undefined,
-        // AccountService.validateAccountForPayment's CHEQUE branch requires
-        // both, in addition to sourceAccount above.
-        ...(paymentMode === "Cheque" ? { chequeNumber: chequeNo, chequeDate: receiptDate } : {}),
         // One key per logical "Record Payment" submission — a retry/
         // double-click that races past the `disabled={saving}` guard hits
         // FinanceService.createPayment's idempotency check and returns the
@@ -643,8 +581,8 @@ export default function PaymentInPage() {
         partyName: selectedCustomer.name,
         entityType: partyType,
         invoiceNums: allocationRows.map(row => row.invoice.order?.invoiceNum).filter(Boolean),
-        reference: chequeNo || description || null,
-        accountName: accounts.find((a: any) => a.id === selectedAccountId)?.name,
+        reference: description || null,
+        accountName: "Cash",
       };
       setJustSavedPaymentId(saved?.id || null);
       resetForm();
@@ -698,21 +636,18 @@ export default function PaymentInPage() {
     setAllocations([]);
     setAddInvoiceSel("");
     setAmount("");
-    setPaymentMode("Cash");
+    setPaymentMode("CASH");
     setDescription("");
-    setChequeNo("");
     setReceiptDate(new Date().toISOString().split("T")[0]);
-    setSelectedAccountId("");
     setIdempotencyKey(safeRandomUUID());
   };
 
   // ── Leaving the form (Back / Payment History / Cancel) ─────────────────
   // Unsaved changes = the form differs from how it looked when it opened
-  // (fresh or a loaded draft). The auto-picked account is left out — it is
-  // selected by the page itself, not typed by the user.
+  // (fresh or a loaded draft).
   const formSnapshot = JSON.stringify({
     partyType, party: selectedCustomer?.id || null, customerSearch, allocations,
-    amount, paymentMode, description, chequeNo, receiptDate,
+    amount, paymentMode, description, receiptDate,
   });
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
   useEffect(() => {
@@ -808,10 +743,8 @@ export default function PaymentInPage() {
         : []
     );
     setAmount(raw.amount || (p.paidAmount ? String(p.paidAmount) : ""));
-    setPaymentMode(raw.paymentMode || p.paymentMode || "Cash");
+    setPaymentMode(raw.paymentMode === "ONLINE" && !isBranchUser ? "ONLINE" : "CASH");
     setDescription(raw.description || p.remarks || p.notes || "");
-    setChequeNo(raw.chequeNo || p.referenceNo || p.chequeNo || "");
-    setSelectedAccountId(raw.selectedAccountId || p.accountId || "");
     setIdempotencyKey(safeRandomUUID());
     setView("create");
   };
@@ -1111,57 +1044,11 @@ export default function PaymentInPage() {
               {/* Payment Mode */}
               <div>
                 <label className="text-xs text-gray-500 dark:text-slate-400 mb-1 block">Payment Mode</label>
-                <select
-                  value={paymentMode}
-                  onChange={e => setPaymentMode(e.target.value)}
-                  className="w-full border border-gray-300 dark:border-white/10 rounded px-3 py-2 text-sm text-gray-700 dark:text-white outline-none bg-white dark:bg-[#13151f] focus:border-[#f58220]"
-                >
-                  {PAYMENT_MODES.map(m => <option key={m} value={m}>{m}</option>)}
-                </select>
+                <PayWayPicker value={paymentMode} onChange={setPaymentMode} online={!isBranchUser} />
               </div>
-
-              {/* Account — which Cash/Bank/UPI account this payment lands in.
-                  Required by AccountService.validateAccountForPayment for
-                  every mode except a franchise's sole CASH account. */}
-              <div>
-                <label className="text-xs text-gray-500 dark:text-slate-400 mb-1 block">
-                  {paymentMode === "Cash" ? "Cash Account" : paymentMode === "UPI" || paymentMode === "Card" ? "UPI / Bank Account" : "Bank Account"} *
-                </label>
-                {eligibleAccounts.length === 0 ? (
-                  <div className="w-full border border-rose-200 dark:border-rose-500/20 bg-rose-50 dark:bg-rose-500/10 rounded px-3 py-2 text-xs text-rose-600 dark:text-rose-400">
-                    No active {paymentMode === "Cash" ? "Cash" : paymentMode === "UPI" || paymentMode === "Card" ? "UPI or Bank" : "Bank"} account is set up for {paymentMode} payments.
-                    {paymentMode !== "Cash" && " Choose Cash if received in cash, or"} Add one under Banking → Accounts.
-                  </div>
-                ) : (
-                  <select
-                    value={selectedAccountId}
-                    onChange={e => setSelectedAccountId(e.target.value)}
-                    className="w-full border border-gray-300 dark:border-white/10 rounded px-3 py-2 text-sm text-gray-700 dark:text-white outline-none bg-white dark:bg-[#13151f] focus:border-[#f58220]"
-                  >
-                    <option value="" disabled>Select account...</option>
-                    {eligibleAccounts.map((a: any) => (
-                      <option key={a.id} value={a.id}>{a.name} ({a.type}) — ₹{(a.balance ?? 0).toLocaleString("en-IN")}</option>
-                    ))}
-                  </select>
-                )}
-              </div>
-
-              {/* Cheque No (shown if Cheque mode) */}
-              {paymentMode === "Cheque" && (
-                <div>
-                  <label className="text-xs text-gray-500 dark:text-slate-400 mb-1 block">Cheque No.</label>
-                  <input
-                    type="text"
-                    placeholder="Enter cheque number"
-                    value={chequeNo}
-                    onChange={e => setChequeNo(e.target.value)}
-                    className="w-full border border-gray-300 dark:border-white/10 rounded px-3 py-2 text-sm text-gray-700 dark:text-white outline-none focus:border-[#f58220] bg-white dark:bg-[#13151f]"
-                  />
-                </div>
-              )}
 
               {/* Description */}
-              <div className={paymentMode === "Cheque" ? "md:col-span-2" : ""}>
+              <div>
                 <label className="text-xs text-gray-500 dark:text-slate-400 mb-1 block">Description / Narration</label>
                 <input
                   type="text"
@@ -1181,6 +1068,24 @@ export default function PaymentInPage() {
               <span className="text-lg font-bold text-[#f58220]">₹{Number(amount).toFixed(2)}</span>
             </div>
           )}
+
+          {paymentMode === "ONLINE" && (
+            <div className="bg-white dark:bg-card rounded-2xl border border-slate-100 dark:border-white/5 shadow-sm px-6 py-4 space-y-2">
+              {allocationRows.length !== 1 && <p className="text-sm text-gray-600 dark:text-slate-300">Select one Sale Invoice to collect online.</p>}
+              <CollectOnline
+                invoiceId={allocationRows.length === 1 ? allocationRows[0].invoiceId : null}
+                amount={Number(amount) || 0}
+                disabled={allocationRows.length !== 1 || Number(amount) > allocationRows[0].outstanding + 0.01 || Math.abs(totalAllocation - Number(amount)) > 0.01}
+                prefill={{ name: selectedCustomer?.name, contact: selectedCustomer?.phone }}
+                onDone={async () => {
+                  if (draftId) await draftsApi.deleteDraft(draftId).catch(() => {});
+                  resetForm();
+                  fetchPayments();
+                  setView("list");
+                }}
+              />
+            </div>
+          )}
         </div>
 
         {/* Bottom action bar */}
@@ -1190,7 +1095,7 @@ export default function PaymentInPage() {
           </button>
 
           {/* Share dropdown */}
-          <div className="relative" ref={shareDropRef}>
+          {paymentMode === "CASH" && <div className="relative" ref={shareDropRef}>
             <div className="flex">
               <button
                 onClick={() => setShowShareDrop(v => !v)}
@@ -1221,7 +1126,7 @@ export default function PaymentInPage() {
                 ))}
               </div>
             )}
-          </div>
+          </div>}
 
           <button
             onClick={() => handleSave(true)}
@@ -1230,13 +1135,13 @@ export default function PaymentInPage() {
           >
             Save Draft
           </button>
-          <button
+          {paymentMode === "CASH" && <button
             onClick={() => handleSave(false)}
             disabled={saving}
             className="px-6 py-1.5 text-sm font-semibold text-white bg-[#f58220] hover:bg-[#e8740e] rounded disabled:opacity-60 shadow-sm"
           >
             {saving ? "Saving..." : "Save"}
-          </button>
+          </button>}
         </div>
 
         {/* Unsaved-changes confirmation (Back / Payment History / Cancel) */}

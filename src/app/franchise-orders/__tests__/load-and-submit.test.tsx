@@ -19,6 +19,7 @@ beforeEach(() => {
     if (down.some(d => url.startsWith(d))) throw new Error('server down');
     if (url === '/api/franchise-orders') return { data: [order] };
     if (url.startsWith('/api/products')) return { data: [product] };
+    if (url === '/api/online-payments/config') return { data: { enabled: true, mode: 'test', webhook: true } };
     return { data: null };
   });
 });
@@ -42,7 +43,7 @@ it('does not claim there are no orders when the order list fails, and recovers o
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-it('sends one order for a double click, and reuses the key when the answer was lost', async () => {
+const fillOrder = async () => {
   render(<Page />);
   await screen.findByText('FO-001');
   fireEvent.click(screen.getByRole('button', { name: /New Order/ }));
@@ -51,18 +52,48 @@ it('sends one order for a double click, and reuses the key when the answer was l
   fireEvent.change(search, { target: { value: 'Mango' } });
   fireEvent.mouseDown(await screen.findByText(/Mango Pickle/));
   fireEvent.click(screen.getByText(/Mango Pickle/));
+};
 
+it('sends one order for a double click, and reuses the key when the answer was lost', async () => {
+  await fillOrder();
   let failFirst: (e: Error) => void = () => {};
   mocks.post.mockImplementationOnce(() => new Promise((_, reject) => { failFirst = reject; }));
-  const place = screen.getByRole('button', { name: 'Place Order' });
+  const place = screen.getByRole('button', { name: 'Place Order (pay later)' });
   act(() => { place.click(); place.click(); });
   expect(mocks.post).toHaveBeenCalledTimes(1);
   await act(async () => { failFirst(new Error('Network Error')); });
 
   mocks.post.mockResolvedValue({ data: { id: 'n', orderNumber: 'FO-002' } });
-  fireEvent.click(await screen.findByRole('button', { name: 'Place Order' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Place Order (pay later)' }));
   await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(2));
   const [first, retry] = mocks.post.mock.calls.map(c => c[1].idempotencyKey);
   expect(first).toBeTruthy();
   expect(retry).toBe(first);
+});
+
+it('Pay & Place Order: closing Razorpay places nothing, paying places the order', async () => {
+  let checkout: any;
+  (window as any).Razorpay = class { constructor(o: any) { checkout = o; } open() {} };
+  mocks.post.mockImplementation(async (url: string) => {
+    if (url === '/api/online-payments') return { data: { id: 'op1', status: 'CREATED', amount: 10, amountPaise: 1000, keyId: 'k', razorpayOrderId: 'order_1', description: 'New order to HQ' } };
+    if (url.endsWith('/refresh')) return { data: { id: 'op1', status: 'CREATED', amount: 10 } };
+    return { data: { id: 'op1', status: 'POSTED', amount: 10, resultId: 'n', resultNumber: 'FO-009' } };
+  });
+  try {
+    await fillOrder();
+    const pay = screen.getByRole('button', { name: 'Pay & Place Order' });
+    await waitFor(() => expect(pay).toBeEnabled());
+    fireEvent.click(pay);
+    await waitFor(() => expect(checkout).toBeTruthy());
+    await act(async () => { checkout.modal.ondismiss(); });
+    expect(await screen.findByText(/Payment was not completed/)).toBeVisible();
+
+    checkout = null;
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay & Place Order' }));
+    await waitFor(() => expect(checkout).toBeTruthy());
+    await act(async () => { checkout.handler({ razorpay_payment_id: 'pay_1', razorpay_signature: 'sig' }); });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Pay & Place Order' })).toBeNull());
+    expect(mocks.post).toHaveBeenCalledWith('/api/online-payments/op1/confirm', { razorpayPaymentId: 'pay_1', razorpaySignature: 'sig' });
+    expect(mocks.post.mock.calls.some(c => c[0] === '/api/franchise-orders')).toBe(false);
+  } finally { delete (window as any).Razorpay; }
 });

@@ -195,7 +195,7 @@ export default function SettlementPage() {
               borderColor: "border-emerald-200 dark:border-emerald-900/30",
             },
             {
-              label: "UPI Collection",
+              label: "Online Collection",
               value: summary.upiTotal,
               icon: QrCodeIcon,
               color: "text-blue-600",
@@ -269,7 +269,7 @@ export default function SettlementPage() {
                 </div>
                 <div className="flex justify-between items-center text-sm font-semibold text-slate-600 dark:text-slate-300">
                   <span className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-full bg-blue-500" /> UPI
+                    <div className="w-2 h-2 rounded-full bg-blue-500" /> Online
                   </span>
                   <span className="text-slate-900 dark:text-white font-bold tabular-nums">
                     ₹{summary.upiTotal.toLocaleString()}
@@ -349,7 +349,7 @@ export default function SettlementPage() {
                   </h4>
                 </div>
                 <p className="text-[11px] font-medium text-orange-600/60 dark:text-orange-400/60 max-w-[200px]">
-                  Cash + UPI + Card{summary.refundTotal > 0 ? " − Refunds" : ""}. Ensure physical cash matches before settling.
+                  Cash + Online + Card{summary.refundTotal > 0 ? " − Refunds" : ""}. Ensure physical cash matches before settling.
                 </p>
               </div>
             </div>
@@ -376,7 +376,7 @@ export default function SettlementPage() {
                   <div className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
                     2
                   </div>
-                  <p>Check all UPI/Card slips</p>
+                  <p>Check the online payments</p>
                 </div>
                 <div className="flex items-center gap-3 text-sm font-semibold text-slate-600 dark:text-slate-300">
                   <div className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
@@ -488,7 +488,7 @@ export default function SettlementPage() {
               <tr><td className="py-1 font-semibold">Total Orders</td><td className="py-1 text-right">{todaySettlement.orderCount}</td></tr>
               <tr><td colSpan={2} className="pt-3 pb-1 font-bold border-t border-black">Payment Mode Breakdown</td></tr>
               <tr><td className="py-1">Cash Collection</td><td className="py-1 text-right">₹{todaySettlement.cashTotal.toLocaleString()}</td></tr>
-              <tr><td className="py-1">UPI Collection</td><td className="py-1 text-right">₹{todaySettlement.upiTotal.toLocaleString()}</td></tr>
+              <tr><td className="py-1">Online Collection</td><td className="py-1 text-right">₹{todaySettlement.upiTotal.toLocaleString()}</td></tr>
               <tr><td className="py-1">Card Collection</td><td className="py-1 text-right">₹{todaySettlement.cardTotal.toLocaleString()}</td></tr>
               {!!todaySettlement.otherTotal && (
                 <tr><td className="py-1">Other</td><td className="py-1 text-right">₹{todaySettlement.otherTotal.toLocaleString()}</td></tr>

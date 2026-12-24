@@ -42,12 +42,7 @@ export function netDueDate(baseDate: string, terms?: string | null): string | nu
 /** Payment modes the backend can record, per account type (must match AccountService rules). */
 export const PAYMENT_MODES_BY_ACCOUNT: Record<string, { value: string; label: string }[]> = {
   CASH: [{ value: "CASH", label: "Cash" }],
-  BANK: [
-    { value: "BANK_TRANSFER", label: "Bank Transfer" },
-    { value: "NEFT", label: "NEFT" },
-    { value: "UPI", label: "UPI" },
-  ],
-  UPI: [{ value: "UPI", label: "UPI" }],
+  BANK: [{ value: "ONLINE", label: "Online" }],
 };
 
 export function paymentModesFor(accountType?: string | null) {
@@ -57,12 +52,10 @@ export function paymentModesFor(accountType?: string | null) {
 /** Every mode an advance can be paid with (backend ADVANCE_PAYMENT_MODES). */
 export const ADVANCE_PAYMENT_MODE_OPTIONS = [
   { value: "CASH", label: "Cash" },
-  { value: "BANK_TRANSFER", label: "Bank Transfer" },
-  { value: "NEFT", label: "NEFT" },
-  { value: "UPI", label: "UPI" },
+  { value: "ONLINE", label: "Online" },
 ] as const;
 
-/** Account types that can pay with `mode` (e.g. UPI → UPI or BANK accounts). */
+/** Account types that can pay with `mode` (Online → the Online account). */
 export function accountTypesForMode(mode?: string | null): string[] {
   const m = String(mode || "").toUpperCase();
   if (!m) return Object.keys(PAYMENT_MODES_BY_ACCOUNT);

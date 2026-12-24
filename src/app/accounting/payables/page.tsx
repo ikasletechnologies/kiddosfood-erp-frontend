@@ -15,6 +15,8 @@ import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
 import { loadFailed, trackLoad } from "@/lib/load-sources";
 import { vendorsApi, vendorInvoicesApi, purchaseOrdersApi } from "@/lib/api/procurement.api";
 import { accountsApi, accountingApi } from "@/lib/api/accounting.api";
+import { PayFrom } from "@/components/payments/PayWay";
+import type { PayWay } from "@/lib/online-payment";
 import api from "@/lib/api/base";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -143,7 +145,7 @@ export default function PayablesPage() {
   const [paymentKey, setPaymentKey] = useState("");
   const [paymentAmount, setPaymentAmount] = useState<string>("");
   const [paymentAccountId, setPaymentAccountId] = useState<string>("");
-  const [paymentMode, setPaymentMode] = useState<string>("BANK");
+  const [paymentMode, setPaymentMode] = useState<PayWay>("CASH");
   const [paymentDate, setPaymentDate] = useState<string>(() => new Date().toISOString().split("T")[0]);
   const [paymentReference, setPaymentReference] = useState<string>("");
   const [paymentNotes, setPaymentNotes] = useState<string>("");
@@ -184,9 +186,6 @@ export default function PayablesPage() {
 
       setVendorsList(rawVendors);
       setAccountsList(rawAccounts);
-      if (rawAccounts.length > 0 && !paymentAccountId) {
-        setPaymentAccountId(rawAccounts[0].id || rawAccounts[0]._id);
-      }
 
       // Vendor map
       const vendorMap = new Map<string, any>();
@@ -325,7 +324,7 @@ export default function PayablesPage() {
     } finally {
       setLoading(false);
     }
-  }, [paymentAccountId]);
+  }, []);
 
   useEffect(() => {
     fetchPayables();
@@ -447,7 +446,8 @@ export default function PayablesPage() {
     setPaymentModalBill(bill);
     setPaymentKey(`payable-${bill.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     setPaymentAmount(bill.outstandingAmount.toFixed(2));
-    setPaymentMode("BANK");
+    // The mode follows the account picked in PayFrom.
+    setPaymentAccountId("");
     setPaymentDate(new Date().toISOString().split("T")[0]);
     setPaymentReference("");
     setPaymentNotes(`Payment for ${bill.billNumber}`);
@@ -474,7 +474,7 @@ export default function PayablesPage() {
         await vendorsApi.recordPayment(paymentModalBill.vendorId, {
           amount,
           note: paymentNotes || `Supplier payment for ${paymentModalBill.billNumber}`,
-          accountId: paymentAccountId || (accountsList[0]?.id || accountsList[0]?._id),
+          accountId: paymentAccountId,
           paymentMode,
           ...(paymentModalBill.isOrder ? { referenceId: paymentModalBill.id } : { vendorInvoiceId: paymentModalBill.id }),
           idempotencyKey: paymentKey,
@@ -1329,51 +1329,10 @@ export default function PayablesPage() {
                 />
               </div>
 
-              {/* Account Selection */}
-              {accountsList.length > 0 && (
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-gray-700 dark:text-slate-300">
-                    Paid From Account
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={paymentAccountId}
-                      onChange={(e) => setPaymentAccountId(e.target.value)}
-                      className="w-full appearance-none px-3 py-2 bg-gray-50 dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-xl text-xs font-semibold text-gray-800 dark:text-white outline-none cursor-pointer focus:border-rose-500"
-                    >
-                      {accountsList.map((acc: any) => (
-                        <option key={acc.id || acc._id} value={acc.id || acc._id}>
-                          {acc.name} ({acc.type}) — Balance: {fmtINR(acc.balance || 0)}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                  </div>
-                </div>
-              )}
-
-              {/* Payment Mode */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-gray-700 dark:text-slate-300">
-                  Payment Mode
-                </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {["BANK", "CASH", "UPI", "CHEQUE"].map((mode) => (
-                    <button
-                      type="button"
-                      key={mode}
-                      onClick={() => setPaymentMode(mode)}
-                      className={clsx(
-                        "py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer",
-                        paymentMode === mode
-                          ? "bg-rose-600 text-white border-rose-600 shadow-2xs"
-                          : "bg-gray-50 dark:bg-white/5 border-gray-200 dark:border-white/10 text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"
-                      )}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
+                <p className="text-[11px] font-bold text-gray-700 dark:text-slate-300">Paid from</p>
+                <PayFrom accounts={accountsList} accountId={paymentAccountId} need={Number(paymentAmount) || 0}
+                  onChange={(id, way) => { setPaymentAccountId(id); setPaymentMode(way); }} />
               </div>
 
               {/* Payment Date & Reference */}
@@ -1389,10 +1348,10 @@ export default function PayablesPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-gray-700 dark:text-slate-300">Ref / Cheque #</label>
+                  <label className="text-[11px] font-bold text-gray-700 dark:text-slate-300">Bank reference (UTR)</label>
                   <input
                     type="text"
-                    placeholder="e.g. CHQ-98765"
+                    placeholder={paymentMode === "ONLINE" ? "UTR number" : "Optional"}
                     value={paymentReference}
                     onChange={(e) => setPaymentReference(e.target.value)}
                     className="w-full px-3 py-2 bg-gray-50 dark:bg-[#13151f] border border-gray-200 dark:border-white/10 rounded-xl text-xs text-gray-900 dark:text-white outline-none focus:border-rose-500"

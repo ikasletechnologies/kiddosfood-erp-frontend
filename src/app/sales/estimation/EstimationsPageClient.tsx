@@ -2546,11 +2546,7 @@ export default function EstimationsPageClient({
                   onChange={e => setPaymentType(e.target.value)}
                   className="w-full px-3 py-2 bg-white dark:bg-[#13151f] border border-gray-300 dark:border-white/10 rounded-lg text-sm text-gray-800 dark:text-white outline-none focus:border-[#f58220]"
                 >
-                  <option value="Cash">Cash</option>
-                  <option value="Cheque">Cheque</option>
-                  <option value="UPI">UPI</option>
-                  <option value="Net Banking">Net Banking</option>
-                  <option value="Credit">Credit</option>
+                  {Array.from(new Set(["Cash", "Online", "Credit", paymentType])).filter(Boolean).map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
 

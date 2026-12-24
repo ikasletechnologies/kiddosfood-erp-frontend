@@ -6,7 +6,7 @@ import { ADVANCE_PAYMENT_MODE_OPTIONS, accountTypesForMode, isModeAllowedForAcco
 
 export interface AdvanceAccount { id: string; name: string; type: string; balance: number; status?: string }
 
-const TYPE_LABEL: Record<string, string> = { CASH: "Cash", BANK: "Bank", UPI: "UPI" };
+const TYPE_LABEL: Record<string, string> = { CASH: "Cash", BANK: "Online" };
 
 interface Props {
   idPrefix: string;
@@ -25,8 +25,7 @@ interface Props {
 /**
  * "Payment mode" + "Paid from account" dropdowns for a vendor advance.
  * Both can be picked in any order: a mode narrows the accounts to the types
- * that can pay with it (Cash → cash drawer, NEFT / Bank Transfer → bank,
- * UPI → UPI or bank), and an account switches the mode to one it supports.
+ * that can pay with it, and an account switches the mode to one it supports.
  */
 export default function AdvanceAccountFields({
   idPrefix, accounts, accountId, paymentMode, onChange, loading, loadError, onReload, inputCls, labelCls, required = true,
@@ -80,15 +79,14 @@ export default function AdvanceAccountFields({
             const fits = !paymentMode || allowedTypes.includes(a.type);
             return (
               <option key={a.id} value={a.id} disabled={!fits}>
-                {a.name} ({TYPE_LABEL[a.type] || a.type}) · {formatCurrency(a.balance)}
+                {a.name} · {formatCurrency(a.balance)}
               </option>
             );
           })}
         </select>
         {(loadError || (!loading && !accounts.length)) && (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 mt-1">
-            <span className={loadError ? "text-rose-600" : undefined}>{loadError || "Add a Cash / Bank / UPI account to pay advances."}</span>
-            <a href="/banking/accounts" target="_blank" rel="noreferrer" className="font-bold text-[#f58220] hover:underline">+ Add account</a>
+            <span className={loadError ? "text-rose-600" : undefined}>{loadError || "The accounts could not be loaded."}</span>
             {onReload && (
               <button type="button" onClick={onReload} className="inline-flex items-center gap-1 font-bold text-[#f58220] hover:underline">
                 <RefreshCw size={11} /> Refresh

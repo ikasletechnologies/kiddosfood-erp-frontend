@@ -14,7 +14,11 @@ import { formatDate } from "@/lib/utils";
 import LoadErrorNotice from "@/components/ui/LoadErrorNotice";
 import { loadFailed, trackLoad } from "@/lib/load-sources";
 import { customersApi, salesApi } from "@/lib/api/sales.api";
-import { accountingApi, accountsApi } from "@/lib/api/accounting.api";
+import { accountingApi } from "@/lib/api/accounting.api";
+import { useAuth } from "@/context/AuthContext";
+import { isHqUser } from "@/components/branch/BranchScope";
+import { CollectOnline, PayWayPicker } from "@/components/payments/PayWay";
+import type { PayWay } from "@/lib/online-payment";
 import api from "@/lib/api/base";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -63,12 +67,6 @@ const fmtINR = (amount: number) => {
     maximumFractionDigits: 2,
   })}`;
 };
-
-function compatibleAccountType(mode: string): "CASH" | "BANK" | "UPI" {
-  if (mode === "CASH") return "CASH";
-  if (mode === "UPI") return "UPI";
-  return "BANK";
-}
 
 // ── Date Preset Helpers ────────────────────────────────────────────────────────
 
@@ -146,12 +144,11 @@ export default function ReceivablesPage() {
   const [selectedInvoice, setSelectedInvoice] = useState<ReceivableItem | null>(null);
   const [paymentModalInvoice, setPaymentModalInvoice] = useState<ReceivableItem | null>(null);
   const [paymentAmount, setPaymentAmount] = useState<string>("");
-  const [paymentMode, setPaymentMode] = useState<string>("CASH");
+  const [paymentMode, setPaymentMode] = useState<PayWay>("CASH");
   const [paymentDate, setPaymentDate] = useState<string>(() => new Date().toISOString().split("T")[0]);
   const [paymentReference, setPaymentReference] = useState<string>("");
   const [paymentNotes, setPaymentNotes] = useState<string>("");
-  const [accounts, setAccounts] = useState<any[]>([]);
-  const [selectedAccountId, setSelectedAccountId] = useState<string>("");
+  const { user } = useAuth();
   const [recordingPayment, setRecordingPayment] = useState(false);
   const [failedLoads, setFailedLoads] = useState<string[]>([]);
   const balancesUnknown = loadFailed(failedLoads, "Invoices") || loadFailed(failedLoads, "Sales orders");
@@ -344,25 +341,7 @@ export default function ReceivablesPage() {
 
   useEffect(() => {
     fetchReceivables();
-    accountsApi
-      .getAll()
-      .then((res) => {
-        const list = Array.isArray(res?.data) ? res.data : res?.data?.data ?? [];
-        setAccounts(list);
-      })
-      .catch(() => {});
   }, [fetchReceivables]);
-
-  const compatibleAccounts = useMemo(
-    () => accounts.filter((a) => a.status === "ACTIVE" && a.type === compatibleAccountType(paymentMode)),
-    [accounts, paymentMode]
-  );
-
-  useEffect(() => {
-    if (!compatibleAccounts.some((a) => a.id === selectedAccountId)) {
-      setSelectedAccountId(compatibleAccounts[0]?.id || "");
-    }
-  }, [compatibleAccounts, selectedAccountId]);
 
   // ── Filtered Receivables ─────────────────────────────────────────────────────
 
@@ -483,7 +462,7 @@ export default function ReceivablesPage() {
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!paymentModalInvoice) return;
+    if (!paymentModalInvoice || paymentMode !== "CASH") return;
 
     const amount = Number(paymentAmount);
     if (!amount || amount <= 0) {
@@ -496,25 +475,13 @@ export default function ReceivablesPage() {
       return;
     }
 
-    if (!selectedAccountId) {
-      toast.error(`No active ${compatibleAccountType(paymentMode)} account available for ${paymentMode}`);
-      return;
-    }
-
     setRecordingPayment(true);
     try {
-      const methodMap: Record<string, string> = {
-        CASH: "CASH",
-        UPI: "UPI",
-        BANK: "BANK_TRANSFER",
-        CARD: "CARD",
-      };
       await accountingApi.recordPayment({
         amount,
         flow: "IN",
         status: "PAID",
-        method: methodMap[paymentMode] || paymentMode,
-        sourceAccount: selectedAccountId,
+        method: "CASH",
         entityId: paymentModalInvoice.entityId || undefined,
         entityType: paymentModalInvoice.partyType || "CUSTOMER",
         entity: paymentModalInvoice.customerName,
@@ -1362,65 +1329,17 @@ export default function ReceivablesPage() {
                 <label className="text-[11px] font-bold text-gray-700 dark:text-slate-300">
                   Payment Mode
                 </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {["CASH", "UPI", "BANK", "CARD"].map((mode) => (
-                    <button
-                      type="button"
-                      key={mode}
-                      onClick={() => setPaymentMode(mode)}
-                      className={clsx(
-                        "py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer",
-                        paymentMode === mode
-                          ? "bg-[#f58220] text-white border-[#f58220] shadow-2xs"
-                          : "bg-gray-50 dark:bg-white/5 border-gray-200 dark:border-white/10 text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"
-                      )}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
+                <PayWayPicker value={paymentMode} onChange={setPaymentMode} online={isHqUser(user)} />
               </div>
-
-              {/* Account Picker */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-gray-700 dark:text-slate-300">
-                  Deposit To
-                </label>
-                {compatibleAccounts.length === 0 ? (
-                  <p className="text-xs text-rose-500 bg-rose-50 dark:bg-rose-500/10 border border-rose-100 dark:border-rose-500/20 rounded-xl px-3 py-2">
-                    No active {compatibleAccountType(paymentMode)} account found. Create one under Business Accounts.
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {compatibleAccounts.map((acc) => {
-                      const isSelected = acc.id === selectedAccountId;
-                      return (
-                        <button
-                          key={acc.id}
-                          type="button"
-                          onClick={() => setSelectedAccountId(acc.id)}
-                          className={clsx(
-                            "w-full flex items-center justify-between px-3 py-2 rounded-xl border text-left transition-colors",
-                            isSelected
-                              ? "border-[#f58220] bg-orange-50 dark:bg-orange-500/10"
-                              : "border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20"
-                          )}
-                        >
-                          <div>
-                            <p className="text-xs font-semibold text-gray-800 dark:text-white">{acc.name}</p>
-                            {acc.accountCode && (
-                              <p className="text-[10px] text-gray-400 dark:text-slate-500">{acc.accountCode}</p>
-                            )}
-                          </div>
-                          <p className="text-xs font-semibold font-mono text-gray-700 dark:text-slate-300">
-                            ₹{Number(acc.balance ?? 0).toLocaleString("en-IN")}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              {paymentMode === "ONLINE" && (
+                <CollectOnline
+                  invoiceId={paymentModalInvoice.id}
+                  amount={Number(paymentAmount) || 0}
+                  disabled={(Number(paymentAmount) || 0) > paymentModalInvoice.outstandingAmount + 0.01}
+                  prefill={{ name: paymentModalInvoice.customerName, contact: paymentModalInvoice.customerPhone }}
+                  onDone={() => { setPaymentModalInvoice(null); fetchReceivables(); }}
+                />
+              )}
 
               {/* Payment Date & Reference */}
               <div className="grid grid-cols-2 gap-2.5">
@@ -1467,7 +1386,7 @@ export default function ReceivablesPage() {
               >
                 Cancel
               </button>
-              <button
+              {paymentMode === "CASH" && <button
                 type="submit"
                 disabled={recordingPayment}
                 className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
@@ -1483,7 +1402,7 @@ export default function ReceivablesPage() {
                     <span>Confirm Payment</span>
                   </>
                 )}
-              </button>
+              </button>}
             </div>
           </form>
         </div>

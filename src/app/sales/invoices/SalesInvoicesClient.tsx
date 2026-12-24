@@ -32,7 +32,8 @@ import { basePartyType, markedPrice, optionOfParty, PARTY_OPTION_LABEL, PartyOpt
 import { applyLotSelection, catalogPrice, currentLotQuantities, LotAllocation } from "@/lib/lot-pricing";
 import { canViewCost } from "@/lib/profit-estimate";
 import { calculateSalesInvoiceLine, displayPrice, MASTER_PRICE_HINT, rateWithoutTax, savedLineTaxRate } from "@/lib/sales-invoice-calculations";
-import CashAccountNotice from "@/components/sales/CashAccountNotice";
+import { CollectOnline, PayWayPicker } from "@/components/payments/PayWay";
+import type { PayWay } from "@/lib/online-payment";
 import AnchoredDropdown from "@/components/ui/AnchoredDropdown";
 import BulkImportModal from "@/components/common/BulkImportModal";
 import { SALES_INVOICE_IMPORT } from "@/lib/bulk-import";
@@ -403,7 +404,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   const [description, setDescription] = useState("");
   const [showDesc, setShowDesc] = useState(false);
   const [roundOffEnabled, setRoundOffEnabled] = useState(true);
-  const [paymentType, setPaymentType] = useState<"CASH" | "CREDIT">("CASH");
+  const [paymentType, setPaymentType] = useState<"CASH" | "CREDIT" | "ONLINE">("CASH");
   // Cash received with a new invoice; null follows the grand total until it is typed.
   const [receivedInput, setReceivedInput] = useState<string | null>(null);
   const [showShareDrop, setShowShareDrop] = useState(false);
@@ -425,11 +426,9 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   // Receive Payment Modal State
   const [paymentModalInv, setPaymentModalInv] = useState<any | null>(null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
-  const [paymentMode, setPaymentMode] = useState<string>("CASH");
-  const [paymentAccountId, setPaymentAccountId] = useState<string>("");
+  const [paymentMode, setPaymentMode] = useState<PayWay>("CASH");
   const [paymentDate, setPaymentDate] = useState<string>("");
   const [paymentNote, setPaymentNote] = useState<string>("");
-  const [accounts, setAccounts] = useState<any[]>([]);
   const [submittingPayment, setSubmittingPayment] = useState(false);
 
   // Cancel Confirmation Modal State
@@ -776,7 +775,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     const loadDeepLinked = async () => {
       try {
         const res = await api.get(`/api/sales/invoices/${id}`);
-        if (res.data) setViewInvoice(res.data);
+        if (res.data && searchParams.get("collect") === "online") openReceivePayment(res.data, "ONLINE");
+        else if (res.data) setViewInvoice(res.data);
       } catch {
         try {
           const allRes = await api.get("/api/sales/invoices");
@@ -864,20 +864,6 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (paymentModalInv) {
-      api.get("/api/accounts")
-        .then(res => {
-          const accs = Array.isArray(res.data) ? res.data : (res.data?.data || []);
-          setAccounts(accs);
-          if (accs.length > 0 && !paymentAccountId) {
-            setPaymentAccountId(accs[0].id);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [paymentModalInv, paymentAccountId]);
-
   const handleConfirmReceivePayment = async () => {
     if (!paymentModalInv) return;
     const outstanding = invoiceOutstanding(paymentModalInv);
@@ -891,7 +877,6 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
       await api.post("/api/accounting/payments", {
         amount: paymentAmount,
         flow: "IN",
-        sourceAccount: paymentAccountId || undefined,
         method: paymentMode,
         sourceModule: "POS",
         linkedDocType: "INVOICE",
@@ -995,6 +980,10 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
   const payableTotal = Math.round(finalTotal * 100) / 100;
   // A franchise order's payments are kept on the order itself, not collected here.
   const collectsCash = paymentType === "CASH" && !sourceFranchiseOrderId;
+  const sellerIsBranch = isFranchiseUser || franchises.some((f: any) => f.id === selectedFranchiseId && !f.isHQ);
+  // Razorpay pays into HQ's bank, so it is offered on HQ's own invoices only.
+  const canCollectOnline = !sellerIsBranch;
+  useEffect(() => { if (paymentType === "ONLINE" && sellerIsBranch) setPaymentType("CASH"); }, [paymentType, sellerIsBranch]);
   const receivedNow = !collectsCash ? 0 : receivedInput === null ? payableTotal : Math.round((Number(receivedInput) || 0) * 100) / 100;
   const receivedInvalid = receivedNow < 0 || receivedNow > payableTotal;
 
@@ -1286,7 +1275,8 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
         // Today is left out, so a draft finished on a later day gets that day's date.
         invoiceDate: canBackdate && invoiceDate !== purchaseBusinessDate() ? invoiceDate : undefined,
         stateOfSupply: stateOfSupply || undefined,
-        paymentType,
+        // Online: owed until Razorpay confirms the payment, which is asked for right after saving.
+        paymentType: paymentType === "ONLINE" ? "CREDIT" : paymentType,
         ...(collectsCash && !isDraft ? { receivedAmount: receivedNow, paymentMode: "CASH" } : {}),
         deliveryCharge: deliveryChargeNum,
         // The server derives the round-off amount itself from its own total.
@@ -1352,6 +1342,14 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     }
   };
 
+  const openReceivePayment = (inv: any, way: PayWay) => {
+    setPaymentModalInv(inv);
+    setPaymentAmount(invoiceOutstanding(inv));
+    setPaymentMode(way);
+    setPaymentDate(new Date().toISOString().slice(0, 10));
+    setPaymentNote("");
+  };
+
   // ── Save & Print / Share ─────────────────────────────────────────────────
   // Both act on the SAVED invoice (full record from the API, with items and
   // party), not the editing form — the old Print called window.print() on
@@ -1364,6 +1362,13 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
     } catch {
       return created;
     }
+  };
+
+  const saveAndCollect = async () => {
+    const saved = await handleSave(false);
+    if (paymentType !== "ONLINE" || !saved?.id) return;
+    if (initialView === "create") { router.push(`/sales/invoices?id=${saved.id}&collect=online`); return; }
+    openReceivePayment(await loadFullInvoice(saved), "ONLINE");
   };
 
   const saveAndPrint = async () => {
@@ -2593,8 +2598,10 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                   className="border border-gray-300 dark:border-white/10 rounded-xl px-3 py-2 text-xs sm:text-sm outline-none bg-white dark:bg-[#13151f] text-gray-800 dark:text-slate-200 focus:border-orange-400"
                 >
                   <option value="CASH" className="dark:bg-card">Cash</option>
+                  {canCollectOnline && <option value="ONLINE" className="dark:bg-card">Online (Razorpay)</option>}
                   <option value="CREDIT" className="dark:bg-card">Credit</option>
                 </select>
+                {paymentType === "ONLINE" && <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">Save the invoice, then collect the money or send a payment link.</p>}
               </div>
             </div>
 
@@ -2663,7 +2670,6 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                     </div>
                   </div>
                   {receivedInvalid && <p className="text-[11px] text-rose-600 dark:text-rose-400 text-right">Enter an amount between ₹0 and the grand total</p>}
-                  {isFranchiseUser && <CashAccountNotice />}
                 </>
               )}
               {!sourceFranchiseOrderId && !receivedInvalid && (
@@ -2781,7 +2787,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
 
             <button
               type="button"
-              onClick={() => handleSave(false)}
+              onClick={saveAndCollect}
               disabled={saving}
               title="Save invoice; fulfilment is handled separately"
               className="flex items-center gap-1.5 px-5 sm:px-6 py-2 text-xs sm:text-sm font-bold text-white bg-[#f58220] hover:bg-[#e8740e] rounded-xl shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none transition-all cursor-pointer"
@@ -3065,11 +3071,7 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                                       disabled={balance <= 0 || inv.status === "PAID" || inv.status === "CANCELLED"}
                                       onClick={() => {
                                         setOpenActionMenu(null);
-                                        setPaymentModalInv(inv);
-                                        setPaymentAmount(balance);
-                                        setPaymentMode("CASH");
-                                        setPaymentDate(new Date().toISOString().split("T")[0]);
-                                        setPaymentNote("");
+                                        openReceivePayment(inv, "CASH");
                                       }}
                                       className={clsx(
                                         "w-full text-left px-3 py-2 text-xs font-semibold rounded-xl flex items-center justify-between transition-all",
@@ -3576,40 +3578,20 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold text-gray-700 dark:text-slate-300 mb-1">Payment Mode</label>
-                    <select
-                      value={paymentMode}
-                      onChange={(e) => setPaymentMode(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-200 dark:border-white/10 rounded-xl outline-none focus:border-orange-500 bg-white dark:bg-[#13151f] text-gray-900 dark:text-white"
-                    >
-                      <option value="CASH">Cash</option>
-                      <option value="UPI">UPI / Online</option>
-                      <option value="BANK_TRANSFER">Bank Transfer</option>
-                      <option value="CHEQUE">Cheque</option>
-                      <option value="CARD">Card</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-gray-700 dark:text-slate-300 mb-1">Account</label>
-                    <select
-                      value={paymentAccountId}
-                      onChange={(e) => setPaymentAccountId(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-200 dark:border-white/10 rounded-xl outline-none focus:border-orange-500 bg-white dark:bg-[#13151f] text-gray-900 dark:text-white"
-                    >
-                      {accounts.length === 0 ? (
-                        <option value="">Default Cash Account</option>
-                      ) : (
-                        accounts.map(acc => (
-                          <option key={acc.id} value={acc.id}>{acc.name} ({acc.type})</option>
-                        ))
-                      )}
-                    </select>
-                  </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 dark:text-slate-300 mb-1">Payment Mode</label>
+                  <PayWayPicker value={paymentMode} onChange={setPaymentMode} online={!isFranchiseUser && !(paymentModalInv.order?.franchise && !paymentModalInv.order.franchise.isHQ)} />
                 </div>
 
+                {paymentMode === "ONLINE" ? (
+                  <CollectOnline
+                    invoiceId={paymentModalInv.id}
+                    amount={paymentAmount}
+                    disabled={paymentAmount > invoiceOutstanding(paymentModalInv)}
+                    prefill={{ name: getPartyDisplayName(paymentModalInv.order, paymentModalInv), contact: paymentModalInv.order?.customer?.phone || paymentModalInv.order?.customerPhone }}
+                    onDone={() => { setPaymentModalInv(null); void fetchData(); }}
+                  />
+                ) : (<>
                 <div>
                   <label className="block font-semibold text-gray-700 dark:text-slate-300 mb-1">Payment Date</label>
                   <input
@@ -3624,12 +3606,13 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                   <label className="block font-semibold text-gray-700 dark:text-slate-300 mb-1">Notes / Transaction Reference</label>
                   <input
                     type="text"
-                    placeholder="e.g. UPI Ref 9482710482"
+                    placeholder="Optional note"
                     value={paymentNote}
                     onChange={(e) => setPaymentNote(e.target.value)}
                     className="w-full px-3 py-2 border border-gray-200 dark:border-white/10 rounded-xl outline-none focus:border-orange-500 bg-white dark:bg-[#13151f] text-gray-900 dark:text-white"
                   />
                 </div>
+                </>)}
               </div>
 
               {/* Buttons */}
@@ -3640,13 +3623,13 @@ export default function SalesInvoicesClient({ initialView = "list" }: { initialV
                 >
                   Cancel
                 </button>
-                <button
+                {paymentMode === "CASH" && <button
                   disabled={submittingPayment || paymentAmount <= 0 || paymentAmount > invoiceOutstanding(paymentModalInv)}
                   onClick={handleConfirmReceivePayment}
                   className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
                 >
                   {submittingPayment ? "Recording..." : "Record Payment"}
-                </button>
+                </button>}
               </div>
             </div>
           </div>

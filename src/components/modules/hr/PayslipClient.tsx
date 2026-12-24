@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { ArrowLeft, Printer, Check, X } from "lucide-react";
 import api, { accountsApi } from "@/lib/api";
+import { PayFrom } from "@/components/payments/PayWay";
 import { toast } from "react-hot-toast";
 import { formatDate } from "@/lib/utils";
 
@@ -26,7 +27,6 @@ export default function PayslipClient() {
     }
     accountsApi.getAll().then((res) => {
       setAccounts(res.data || []);
-      if (res.data?.length > 0) setSelectedAccountId(res.data[0].id);
     }).catch(() => {});
   }, [id]);
 
@@ -149,16 +149,8 @@ export default function PayslipClient() {
             </div>
             <div className="p-5 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Pay From Account</label>
-                <select
-                  value={selectedAccountId}
-                  onChange={(e) => setSelectedAccountId(e.target.value)}
-                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                >
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>{a.name} (₹{(a.balance || 0).toLocaleString()})</option>
-                  ))}
-                </select>
+                <p className="block text-sm font-medium text-gray-700 mb-1">Paid from</p>
+                <PayFrom accounts={accounts} accountId={selectedAccountId} need={payslip.netSalary || 0} onChange={setSelectedAccountId} />
               </div>
               <div className="flex gap-3">
                 <button

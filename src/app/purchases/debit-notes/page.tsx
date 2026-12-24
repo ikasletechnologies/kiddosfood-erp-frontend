@@ -93,7 +93,7 @@ const TAX_RATES = [
   { label: "GST@18%", value: "18" },
   { label: "GST@28%", value: "28" },
 ];
-const PAYMENT_TYPES = ["Cash", "Bank Transfer", "UPI", "Cheque", "Card"];
+const PAYMENT_TYPES = ["Cash", "Online", "Credit"];
 const NOTE_TYPES = ["All", "Debit Note", "Purchase Return"];
 
 const STATUS_STYLES: Record<string, { label: string; color: string; bg: string; border: string }> = {

@@ -17,7 +17,6 @@ vi.mock("@/lib/api", () => ({
 vi.mock("@/components/branch/BranchScope", () => ({ usePurchaseBranch: () => null }));
 vi.mock("@/lib/api/user.api", () => ({ settingsApi: { getCompanyProfile: async () => ({ data: { state: "Tamil Nadu" } }) } }));
 vi.mock("@/components/documents/GSTInvoice", () => ({ default: (props: any) => { mocks.preview(props); return null; } }));
-vi.mock("@/components/modals/AccountFormModal", () => ({ default: () => null }));
 import Page from "../page";
 
 const bill = { id: "b1", grnId: "g1", vendorId: "v1", vendor: { name: "Alpha" }, invoiceNumber: "BILL-PO-1-000001", billDate: "2026-12-10T06:30:00.000Z", amount: 1050, outstanding: 1050, discountAmount: 0, freightCost: 0, status: "PENDING" };

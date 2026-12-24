@@ -61,13 +61,13 @@ describe("PO payment terms are required", () => {
     if (advance) {
       expect(screen.getByRole("button", { name: "Create PO" })).toBeDisabled();
       await waitFor(() => expect(screen.getByRole("option", { name: /Main Bank/ })).toBeInTheDocument());
-      fireEvent.change(screen.getByLabelText(/Payment mode/), { target: { value: "NEFT" } });
+      fireEvent.change(screen.getByLabelText(/Payment mode/), { target: { value: "ONLINE" } });
       fireEvent.change(screen.getByLabelText(/Reference/), { target: { value: "UTR1" } });
     }
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create PO" })); });
     const sent = h.create.mock.calls[0][0];
     expect(sent.paymentTerms).toBe(value);
-    expect(sent.advancePayment).toEqual(advance ? { amount: advance, accountId: "bank1", paymentMode: "NEFT", reference: "UTR1" } : undefined);
+    expect(sent.advancePayment).toEqual(advance ? { amount: advance, accountId: "bank1", paymentMode: "ONLINE", reference: "UTR1" } : undefined);
   });
 
   it("editing shows what was already paid, not a new payment", async () => {

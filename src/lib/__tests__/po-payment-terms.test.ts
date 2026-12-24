@@ -51,12 +51,11 @@ describe("helpers", () => {
   });
   it("payment modes follow the account type", () => {
     expect(paymentModesFor("CASH").map(m => m.value)).toEqual(["CASH"]);
-    expect(paymentModesFor("BANK").map(m => m.value)).toContain("NEFT");
-    expect(accountTypesForMode("UPI").sort()).toEqual(["BANK", "UPI"]);
-    expect(accountTypesForMode("NEFT")).toEqual(["BANK"]);
+    expect(paymentModesFor("BANK").map(m => m.value)).toEqual(["ONLINE"]);
+    expect(accountTypesForMode("ONLINE")).toEqual(["BANK"]);
     expect(accountTypesForMode("CASH")).toEqual(["CASH"]);
     expect(isModeAllowedForAccount("CASH", "BANK")).toBe(false);
-    expect(isModeAllowedForAccount("upi", "BANK")).toBe(true);
+    expect(isModeAllowedForAccount("online", "BANK")).toBe(true);
   });
   it("labels", () => {
     expect(paymentTermsLabel("ADVANCE_PARTIAL")).toBe("Advance Payment (Partial)");

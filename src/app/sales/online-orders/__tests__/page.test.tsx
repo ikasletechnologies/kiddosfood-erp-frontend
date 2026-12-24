@@ -48,16 +48,14 @@ describe('Website Orders', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/online-orders/o1/pack', undefined));
   });
 
-  it('ships only after a bank account is chosen, with the tracking number', async () => {
+  it('ships with the tracking number, without asking for an account', async () => {
     get.mockResolvedValue(answer(order({ status: 'PACKED' })));
     await open();
     fireEvent.click(await screen.findByText('Ship and make invoice'));
     const send = await screen.findByRole('button', { name: /Ship and make invoice/ });
-    expect((send as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Tracking number (optional)'), { target: { value: 'T1' } });
-    fireEvent.change(screen.getByLabelText('Online payment goes to'), { target: { value: 'a2' } });
     fireEvent.click(send);
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/online-orders/o1/ship', { courierName: '', trackingNumber: 'T1', accountId: 'a2' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/online-orders/o1/ship', { courierName: '', trackingNumber: 'T1' }));
   });
 
   it('shows what stops an order and offers to check again instead of packing', async () => {

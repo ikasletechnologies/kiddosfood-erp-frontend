@@ -5,7 +5,6 @@ const mocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
   getOrders: vi.fn(),
   getCustomers: vi.fn(async () => ({ data: [] })),
-  getAccounts: vi.fn(),
   recordPayment: vi.fn(async (_payload: any) => ({ data: { id: 'pay-1' } })),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
@@ -24,7 +23,6 @@ vi.mock('@/lib/api/sales.api', () => ({
 
 vi.mock('@/lib/api/accounting.api', () => ({
   accountingApi: { recordPayment: mocks.recordPayment },
-  accountsApi: { getAll: mocks.getAccounts },
 }));
 
 vi.mock('react-hot-toast', () => ({
@@ -33,6 +31,9 @@ vi.mock('react-hot-toast', () => ({
     success: mocks.toastSuccess,
   },
 }));
+
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { role: 'SUPER_ADMIN' } }) }));
+vi.mock('@/lib/api', () => ({ default: { get: async () => ({ data: { enabled: true, mode: 'test', webhook: true } }) } }));
 
 import Page from '../page';
 
@@ -68,12 +69,6 @@ const salesOrderRow = {
 it('shows Collect only on invoice rows and sends exact Record Payment payload without createdBy', async () => {
   mocks.apiGet.mockResolvedValue({ data: [invoiceRow] });
   mocks.getOrders.mockResolvedValue({ data: [salesOrderRow] });
-  mocks.getAccounts.mockResolvedValue({
-    data: [
-      { id: 'acc-cash-1', name: 'Main Cash', accountCode: 'CSH-1', type: 'CASH', status: 'ACTIVE', balance: 5000 },
-      { id: 'acc-bank-1', name: 'HDFC Bank', accountCode: 'BNK-1', type: 'BANK', status: 'ACTIVE', balance: 20000 },
-    ],
-  });
 
   render(<Page />);
 
@@ -86,10 +81,6 @@ it('shows Collect only on invoice rows and sends exact Record Payment payload wi
   expect(collectButtons).toHaveLength(1);
 
   fireEvent.click(collectButtons[0]);
-  fireEvent.click(screen.getByRole('button', { name: 'BANK' }));
-
-  expect(await screen.findByText('HDFC Bank')).toBeInTheDocument();
-
   fireEvent.click(screen.getByRole('button', { name: 'Confirm Payment' }));
 
   await waitFor(() => expect(mocks.recordPayment).toHaveBeenCalledTimes(1));
@@ -99,8 +90,7 @@ it('shows Collect only on invoice rows and sends exact Record Payment payload wi
       amount: 800,
       flow: 'IN',
       status: 'PAID',
-      method: 'BANK_TRANSFER',
-      sourceAccount: 'acc-bank-1',
+      method: 'CASH',
       entityId: 'dlr-9',
       entityType: 'DEALER',
       entity: 'Metro Dealers',
@@ -114,24 +104,12 @@ it('shows Collect only on invoice rows and sends exact Record Payment payload wi
   expect(payload).not.toHaveProperty('createdBy');
 });
 
-it('blocks saving with a toast when there is no compatible account for the selected mode', async () => {
+it('Online is collected through Razorpay, never typed in by hand', async () => {
   mocks.apiGet.mockResolvedValue({ data: [invoiceRow] });
   mocks.getOrders.mockResolvedValue({ data: [] });
-  mocks.getAccounts.mockResolvedValue({
-    data: [
-      { id: 'acc-cash-1', name: 'Main Cash', accountCode: 'CSH-1', type: 'CASH', status: 'ACTIVE', balance: 5000 },
-    ],
-  });
-
   render(<Page />);
-
   fireEvent.click(await screen.findByRole('button', { name: 'Collect' }));
-  fireEvent.click(screen.getByRole('button', { name: 'UPI' }));
-
-  expect(screen.getByText(/No active UPI account found/i)).toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm Payment' }));
-
-  expect(mocks.toastError).toHaveBeenCalledWith('No active UPI account available for UPI');
-  expect(mocks.recordPayment).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Online' }));
+  expect(screen.queryByRole('button', { name: 'Confirm Payment' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Payment link' })).toBeInTheDocument();
 });
