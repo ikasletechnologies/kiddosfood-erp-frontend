@@ -29,3 +29,11 @@ it('stays hidden until a request arrives, then lists it, and hides again once de
   await act(async () => { window.dispatchEvent(new CustomEvent('erp:refresh-franchise-orders')); });
   expect(container).toBeEmptyDOMElement();
 });
+
+it('lists a branch payment HQ has to confirm', async () => {
+  mocks.get.mockResolvedValue({ data: { requests: 0, orders: 0, payments: 1, latest: [{ kind: 'PAYMENT', id: 'o1', number: 'FO-1', franchise: 'Salem', createdAt: '2026-12-24T05:00:00Z', amount: 1500, items: [] }] } });
+  render(<FranchiseWaitingCard />);
+  expect((await screen.findByText('Salem')).closest('a')).toHaveAttribute('href', '/franchise-orders?search=FO-1');
+  expect(screen.getByText(/Paid ₹1,500.00, confirm receipt · FO-1/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Payments to confirm\s*1/ })).toBeInTheDocument();
+});

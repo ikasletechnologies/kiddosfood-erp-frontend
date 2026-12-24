@@ -122,3 +122,25 @@ it("alerts HQ once per failed delivery attempt", () => {
   }
   expect(seen.map((n) => n.link)).toEqual(["/shipping/s", "/shipping/s"]);
 });
+
+it('tells HQ once that a branch paid, and tells that branch only when HQ has the money', () => {
+  const pay = (step: string, extra = {}) => ({ id: 'p1', step, amount: 1500, number: 'FO-1', franchiseId: 'b1', franchise: { name: 'Salem' }, ...extra });
+  start(HQ);
+  say('franchise-payment', pay('PAID'));
+  say('franchise-payment', pay('PAID'));
+  say('franchise-payment', pay('ONLINE', { id: 'p2' }));
+  say('franchise-payment', pay('RECEIVED'));
+  expect(seen.map(n => [n.title, n.link])).toEqual([
+    ['Online payment from Salem: ₹1,500.00', '/franchise-orders?search=FO-1'],
+    ['Payment from Salem: ₹1,500.00', '/franchise-orders?search=FO-1'],
+  ]);
+  cleanup();
+  start(BRANCH);
+  say('franchise-payment', pay('PAID'));
+  say('franchise-payment', pay('RECEIVED'));
+  expect(seen.map(n => n.title)).toEqual(['HQ received ₹1,500.00']);
+  cleanup();
+  start({ ...BRANCH, id: 'c', franchiseId: 'b2' });
+  say('franchise-payment', pay('RECEIVED'));
+  expect(seen).toHaveLength(0);
+});

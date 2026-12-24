@@ -73,7 +73,7 @@ export default function Sidebar() {
     chat: chatUnread,
     "website-orders": unseenWebsiteOrders,
     "franchise-requests": franchiseWaiting.requests,
-    "franchise-orders": franchiseWaiting.orders,
+    "franchise-orders": franchiseWaiting.orders + franchiseWaiting.payments,
   };
   const sections = isFranchiseUser ? franchiseMenuSections : SUPER_ADMIN_SIDEBAR;
 

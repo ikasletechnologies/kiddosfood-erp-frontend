@@ -5,6 +5,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { io } from "socket.io-client";
 import { useAuth } from "./AuthContext";
 import toast from "react-hot-toast";
+import { formatCurrency } from "@/lib/utils";
 import { WEBSITE_ORDER_ARRIVED, WEBSITE_ORDERS_SEEN } from "@/lib/use-unseen-website-orders";
 
 export interface Notification {
@@ -224,7 +225,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     const firstTime = (key: string) => !told.has(key) && !!told.add(key);
     const tellStep = (
       key: string,
-      step: { type: Notification["type"]; hq?: [string, string]; branch: [string, string]; branchLink?: string } | undefined,
+      step: { type: Notification["type"]; hq?: [string, string]; branch?: [string, string]; branchLink?: string } | undefined,
       franchiseId: string,
       link: string,
     ) => {
@@ -477,6 +478,21 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       tellStep(`fo-${order.id}-${order.status}`, steps[order.status], ordFid, `/franchise-orders?id=${order.id}`);
       window.dispatchEvent(new CustomEvent("erp:refresh-franchise-orders"));
       if (order.status === "CANCELLED") window.dispatchEvent(new CustomEvent("erp:refresh-finished-goods"));
+    });
+
+    // A branch paid HQ: HQ hears of the payment, the branch hears when HQ has it.
+    newSocket.on("franchise-payment", (p: any) => {
+      const fName = p.franchise?.name || "Franchise";
+      const amount = formatCurrency(Number(p.amount) || 0);
+      const on = p.number ? ` for ${p.number}` : "";
+      const steps: Record<string, { type: Notification["type"]; hq?: [string, string]; branch?: [string, string] }> = {
+        PAID: { type: "success", hq: [`Payment from ${fName}: ${amount}`, `${fName} paid ${amount}${on}. Press Mark Payment to confirm you received it.`] },
+        ONLINE: { type: "success", hq: [`Online payment from ${fName}: ${amount}`, `${fName} paid ${amount} online${on}. Already received, nothing to confirm.`] },
+        RECEIVED: { type: "success", branch: [`HQ received ${amount}`, `HQ confirmed your payment of ${amount}${on}.`] },
+      };
+      const search = String(p.number || "").startsWith("FO-") ? `?search=${encodeURIComponent(p.number)}` : "";
+      tellStep(`fpay-${p.id}-${p.step}`, steps[p.step], p.franchiseId, `/franchise-orders${search}`);
+      window.dispatchEvent(new CustomEvent("erp:refresh-franchise-orders"));
     });
 
     // Goods sold to a branch on a sale invoice travel on a delivery challan.
