@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { 
   ShieldCheck, 
   Search, 
@@ -103,14 +103,41 @@ const getDateRange = (preset: string, customStart: string, customEnd: string) =>
       to = new Date(2099, 11, 31, 23, 59, 59, 999);
   }
 
-  return {
-    from: from.toISOString().split("T")[0],
-    to: to.toISOString().split("T")[0],
-  };
+  return { from, to };
 };
+
+/** YYYY-MM-DD in this computer's time zone, for the date boxes. */
+const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+// The server returns at most this many events, newest first.
+const MAX_LOGS = 2000;
+const ROWS_STEP = 100;
+
+const showValue = (v: any) => (v === null || v === undefined || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v));
+const isRecord = (v: any): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** One line per field; a change recorded with before and after values reads "0 → 100". */
+function detailRows(details: any): [string, string][] {
+  if (!isRecord(details)) return details ? [["details", showValue(details)]] : [];
+  if (!("before" in details && "after" in details)) return Object.entries(details).map(([k, v]) => [k, showValue(v)]);
+  const { before, after } = details;
+  if ((before && !isRecord(before)) || (after && !isRecord(after))) {
+    return [["before", showValue(before)], ["after", showValue(after)]];
+  }
+  const was = before || {}, now = after || {};
+  // The actor is already shown above the details.
+  return Array.from(new Set([...Object.keys(was), ...Object.keys(now)])).filter(k => k !== "actor").map(k => {
+    const a = showValue(was[k]), b = showValue(now[k]);
+    if (!(k in now)) return [k, `${a} (before)`];
+    return [k, k in was && a !== b ? `${a} → ${b}` : b];
+  });
+}
 
 export default function AuditLogsPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [shownRows, setShownRows] = useState(ROWS_STEP);
+  const [todayCount, setTodayCount] = useState(0);
+  const loadId = useRef(0);
   const [loading, setLoading] = useState(true);
 
   // Search & Filter State
@@ -120,9 +147,9 @@ export default function AuditLogsPage() {
   const [datePreset, setDatePreset] = useState("All Time");
   const [customStartDate, setCustomStartDate] = useState(() => {
     const d = new Date();
-    return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().split("T")[0];
+    return localDay(new Date(d.getFullYear(), d.getMonth(), 1));
   });
-  const [customEndDate, setCustomEndDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [customEndDate, setCustomEndDate] = useState(() => localDay(new Date()));
 
   // Drawer inspection state
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
@@ -130,17 +157,25 @@ export default function AuditLogsPage() {
   const [showRawJson, setShowRawJson] = useState(false);
 
   const fetchLogs = useCallback(async () => {
+    const id = ++loadId.current;
     setLoading(true);
+    const read = async (preset: string) => {
+      const { from, to } = getDateRange(preset, customStartDate, customEndDate);
+      const period = preset === "All Time" ? {} : { startDate: from.toISOString(), endDate: to.toISOString() };
+      const res = await auditApi.getLogs({ take: MAX_LOGS, ...period });
+      return (Array.isArray(res.data) ? res.data : res.data?.logs || []) as AuditLog[];
+    };
     try {
-      const res = await auditApi.getLogs();
-      const raw = Array.isArray(res.data) ? res.data : res.data?.logs || [];
-      setLogs(raw);
+      const [rows, today] = await Promise.all([read(datePreset), datePreset === "Today" ? null : read("Today")]);
+      if (id !== loadId.current) return; // a newer filter was picked meanwhile
+      setLogs(rows);
+      setTodayCount((today || rows).length);
     } catch {
-      toast.error("Failed to fetch audit activity logs");
+      if (id === loadId.current) toast.error("Failed to fetch audit activity logs");
     } finally {
-      setLoading(false);
+      if (id === loadId.current) setLoading(false);
     }
-  }, []);
+  }, [datePreset, customStartDate, customEndDate]);
 
   useEffect(() => {
     fetchLogs();
@@ -191,24 +226,17 @@ export default function AuditLogsPage() {
         return false;
       }
 
-      // 4. Date Preset Filter
-      if (datePreset !== "All Time") {
-        const { from, to } = getDateRange(datePreset, customStartDate, customEndDate);
-        const logDate = new Date(log.createdAt).toISOString().split("T")[0];
-        if (logDate < from || logDate > to) return false;
-      }
-
       return true;
     });
-  }, [logs, searchQuery, selectedAction, selectedEntity, datePreset, customStartDate, customEndDate]);
+  }, [logs, searchQuery, selectedAction, selectedEntity]);
+
+  useEffect(() => { setShownRows(ROWS_STEP); }, [filteredLogs]);
+  const visibleLogs = filteredLogs.slice(0, shownRows);
 
   // KPI Calculations
   const kpis = useMemo(() => {
-    const now = new Date();
-    const todayStr = now.toISOString().split("T")[0];
-
     const totalEvents = filteredLogs.length;
-    const todayEvents = logs.filter(l => new Date(l.createdAt).toISOString().split("T")[0] === todayStr).length;
+    const todayEvents = todayCount;
 
     const uniqueUsers = new Set(logs.map(l => l.userId || l.user?.fullName).filter(Boolean)).size;
     const highRiskEvents = logs.filter(l => {
@@ -217,7 +245,7 @@ export default function AuditLogsPage() {
     }).length;
 
     return { totalEvents, todayEvents, uniqueUsers, highRiskEvents };
-  }, [logs, filteredLogs]);
+  }, [logs, filteredLogs, todayCount]);
 
   const handleCopy = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
@@ -244,14 +272,16 @@ export default function AuditLogsPage() {
       `"${(typeof l.details === "string" ? l.details : JSON.stringify(l.details || "")).replace(/"/g, '""')}"`
     ]);
 
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
+    // A file, not a data: link: a "#" in the details would cut the link short.
+    const csv = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
+    const fileUrl = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Audit_Logs_Security_Report_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("href", fileUrl);
+    link.setAttribute("download", `Audit_Logs_Security_Report_${localDay(new Date())}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(fileUrl);
     toast.success("Audit activity report exported to CSV");
   };
 
@@ -562,7 +592,7 @@ export default function AuditLogsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-white/5 text-xs">
-                    {filteredLogs.map(log => {
+                    {visibleLogs.map(log => {
                       const actStyle = getActionStyle(log.action);
                       return (
                         <tr key={log.id} className="hover:bg-indigo-50/20 dark:hover:bg-white/[0.02] transition-colors">
@@ -624,7 +654,7 @@ export default function AuditLogsPage() {
 
               {/* Mobile Cards View (< 768px) */}
               <div className="md:hidden divide-y divide-gray-100 dark:divide-white/5">
-                {filteredLogs.map(log => {
+                {visibleLogs.map(log => {
                   const actStyle = getActionStyle(log.action);
                   return (
                     <div key={log.id} className="p-4 space-y-2.5">
@@ -672,6 +702,22 @@ export default function AuditLogsPage() {
                   );
                 })}
               </div>
+
+              {filteredLogs.length > shownRows && (
+                <div className="p-3 text-center border-t border-gray-100 dark:border-white/5 print:hidden">
+                  <button
+                    onClick={() => setShownRows(n => n + ROWS_STEP)}
+                    className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-white/10 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer"
+                  >
+                    Show more ({filteredLogs.length - shownRows} left)
+                  </button>
+                </div>
+              )}
+              {logs.length >= MAX_LOGS && (
+                <p className="px-4 py-2 text-center text-[11px] text-gray-500 dark:text-slate-400 border-t border-gray-100 dark:border-white/5">
+                  Newest {MAX_LOGS} events loaded. Pick a date range to see older ones.
+                </p>
+              )}
             </>
           )}
         </div>
@@ -771,20 +817,12 @@ export default function AuditLogsPage() {
                       </div>
                     ) : (
                       <div className="p-3 bg-gray-50 dark:bg-white/[0.02] border border-gray-100 dark:border-white/5 rounded-xl space-y-2">
-                        {typeof selectedLog.details === "object" && selectedLog.details !== null ? (
-                          Object.entries(selectedLog.details).map(([key, val]) => (
-                            <div key={key} className="flex justify-between items-start text-xs border-b border-gray-100 dark:border-white/5 pb-1.5 last:border-0 last:pb-0">
-                              <span className="text-gray-400 font-semibold">{key}:</span>
-                              <span className="font-mono font-medium text-gray-800 dark:text-slate-200 text-right max-w-[240px] break-words">
-                                {typeof val === "object" ? JSON.stringify(val) : String(val)}
-                              </span>
-                            </div>
-                          ))
-                        ) : (
-                          <p className="text-gray-700 dark:text-slate-300 font-medium">
-                            {String(selectedLog.details)}
-                          </p>
-                        )}
+                        {detailRows(selectedLog.details).map(([key, val]) => (
+                          <div key={key} className="flex justify-between items-start gap-3 text-xs border-b border-gray-100 dark:border-white/5 pb-1.5 last:border-0 last:pb-0">
+                            <span className="text-gray-400 font-semibold">{key}:</span>
+                            <span className="font-mono font-medium text-gray-800 dark:text-slate-200 text-right max-w-[300px] break-words">{val}</span>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>

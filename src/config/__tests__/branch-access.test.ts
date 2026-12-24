@@ -76,7 +76,6 @@ describe("Franchise PROCUREMENT navigation and access", () => {
       "/purchases/grn",
       "/purchases/invoices",
       "/purchases/returns",
-      "/purchases/requests",
       "/purchases/debit-notes",
     ]);
   });

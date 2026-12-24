@@ -17,7 +17,6 @@ import {
   Truck,
   TrendingUp,
   PackageCheck,
-  CreditCard,
   Undo2,
   Clock,
   User,
@@ -141,8 +140,6 @@ const REPORT_GROUPS: { icon: any; label: string; items: { label: string; href: s
     items: [
       { label: "GST Report", href: reportLink("financial", "GST Report") },
       { label: "GST Rate Report", href: reportLink("financial", "GST Rate Report") },
-      { label: "TDS Payable", href: reportLink("financial", "TDS Payable") },
-      { label: "TDS Receivable", href: reportLink("financial", "TDS Receivable") },
     ],
   },
   {
@@ -151,7 +148,6 @@ const REPORT_GROUPS: { icon: any; label: string; items: { label: string; href: s
     items: [
       { label: "Expense Report", href: reportLink("financial", "Expense") },
       { label: "Expense Category Report", href: reportLink("financial", "Expense Category Report") },
-      { label: "Expense Item Report", href: reportLink("financial", "Expense Item Report") },
     ],
   },
   {
@@ -170,13 +166,6 @@ const REPORT_GROUPS: { icon: any; label: string; items: { label: string; href: s
     ],
   },
   {
-    icon: CreditCard,
-    label: "Loan Account Reports",
-    items: [
-      { label: "Loan Statement", href: reportLink("financial", "Loan Statement") },
-    ],
-  },
-  {
     icon: Receipt,
     label: "GST Reports",
     items: [
@@ -189,10 +178,10 @@ const REPORT_GROUPS: { icon: any; label: string; items: { label: string; href: s
   },
 ];
 
-// Franchise REPORTS mirrors HQ's REPORT_GROUPS, minus the two groups that are
-// intentionally HQ-only (franchise-wide rollups / loans aren't branch-level data).
+// Franchise REPORTS mirrors HQ's REPORT_GROUPS, minus the franchise-wide rollup,
+// which is not branch-level data.
 const FRANCHISE_REPORT_GROUPS = REPORT_GROUPS.filter(
-  (g) => g.label !== "Franchise Reports" && g.label !== "Loan Account Reports"
+  (g) => g.label !== "Franchise Reports"
 );
 
 // One collapsible "Reports" entry holding every report category (level 2)
@@ -501,12 +490,6 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
         badge: "franchise-orders",
       },
       {
-        icon: CreditCard,
-        label: "Settlement",
-        href: "/franchise/payments",
-        roles: SUPER_ONLY,
-      },
-      {
         icon: Landmark,
         label: "Outstanding",
         href: "/accounting/ledgers",
@@ -527,12 +510,6 @@ export const SUPER_ADMIN_SIDEBAR: MenuSection[] = [
         icon: Warehouse,
         label: "Warehouse",
         href: "/warehouse",
-        roles: SUPER_ONLY,
-      },
-      {
-        icon: Building2,
-        label: "Franchise Warehouses",
-        href: "/franchise/warehouses",
         roles: SUPER_ONLY,
       },
     ],
@@ -648,7 +625,6 @@ export const franchiseMenuSections: MenuSection[] = [
       { icon: PackageCheck, label: "GRN", href: "/purchases/grn", roles: FRANCHISE_ONLY },
       { icon: Receipt, label: "Purchase Bills", href: "/purchases/invoices", roles: FRANCHISE_ONLY },
       { icon: Undo2, label: "Purchase Returns", href: "/purchases/returns", roles: FRANCHISE_ONLY },
-      { icon: FileText, label: "Purchase Requests", href: "/purchases/requests", roles: FRANCHISE_ONLY },
       { icon: FileCheck2, label: "Debit Notes", href: "/purchases/debit-notes", roles: FRANCHISE_ONLY },
     ],
   },
