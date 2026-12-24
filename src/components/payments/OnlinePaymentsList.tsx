@@ -68,7 +68,7 @@ export function OnlinePaymentsList({ hq, onChanged }: { hq: boolean; onChanged?:
               <span className={clsx("rounded-full px-2.5 py-0.5 text-xs font-semibold", STATUS[p.status]?.[1])}>{STATUS[p.status]?.[0] || p.status}</span>
               <span className="flex gap-2">
                 {(p.status === "PAID" || p.status === "CREATED") && <button type="button" disabled={!!busy} className={button} onClick={() => retry(p)}>{p.status === "PAID" ? "Retry" : "Check"}</button>}
-                {(hq || p.collectorId) && (p.status === "PAID" || p.status === "POSTED") && <button type="button" disabled={!!busy} className={clsx(button, "text-rose-700 dark:text-rose-300")} onClick={() => refund(p)}>Refund</button>}
+                {(hq || p.collectorId) && (p.status === "PAID" || (p.status === "POSTED" && p.purpose !== "COUNTER_BILL")) && <button type="button" disabled={!!busy} className={clsx(button, "text-rose-700 dark:text-rose-300")} onClick={() => refund(p)}>Refund</button>}
               </span>
             </li>
           ))}
